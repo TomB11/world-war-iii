@@ -5,7 +5,7 @@ import { must, player, region, testState, TEST_ECONOMY_CONFIG, unitDef } from '.
 
 describe('EndTurnCommand', () => {
   const factions: Readonly<Record<string, Faction>> = {
-    f1: { id: 'f1', name: 'Faction One', color: '#fff', capitalRegionId: 'capital', teamId: 't1' },
+    f1: { id: 'f1', name: 'Faction One', color: '#fff', capitalRegionId: 'capital', teamId: 't1', startTreasury: 0 },
   };
   const unitCatalog: Readonly<Record<string, UnitDefinition>> = {
     infantry: unitDef({ id: 'infantry', movement: 1 }),

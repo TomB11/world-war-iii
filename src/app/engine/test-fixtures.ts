@@ -76,6 +76,7 @@ export function faction(overrides: Partial<Faction> & { id: string; teamId: stri
     name: overrides.id,
     color: '#888888',
     capitalRegionId: overrides.id,
+    startTreasury: 0,
     ...overrides,
   };
 }

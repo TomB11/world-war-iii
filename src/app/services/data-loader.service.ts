@@ -37,7 +37,6 @@ import { AiCyberActionTableData } from '../models/ai-cyber-action.model';
 import { AiThreatTrackData } from '../models/ai-threat-track.model';
 import { AiDifficultyData } from '../models/ai-difficulty.model';
 import { AiSabotageEffectsData } from '../models/ai-sabotage.model';
-import { RulesEngine } from '../engine/rules-engine';
 import { SoloSelection } from '../state/solo-setup/solo-setup.store';
 
 interface CountriesDataFile {
@@ -49,7 +48,6 @@ interface FactionsDataFile {
 }
 
 interface EconomyDataFile extends EconomyConfig {
-  readonly startingTreasury: number;
   readonly startingHackLevel: number;
   readonly startingCitizenSatisfaction: number;
 }
@@ -161,7 +159,7 @@ export class DataLoaderService {
       id: faction.id,
       factionId: faction.id,
       displayName: faction.name,
-      treasury: economy.startingTreasury,
+      treasury: faction.startTreasury,
       isEliminated: false,
       reserve: [],
       hackLevel: economy.startingHackLevel,
@@ -237,7 +235,7 @@ export class DataLoaderService {
           }
         : null;
 
-    const gameStateBeforeFirstIncome: GameState = {
+    const gameState: GameState = {
       regions,
       seaZones,
       straits: straitsFile.straits,
@@ -254,18 +252,6 @@ export class DataLoaderService {
       aiConfig,
       sabotagedRegionIds: [],
       attackRecords: [],
-    };
-
-    // The first active player's turn-1 income is credited immediately at
-    // game start (rather than waiting for an EndTurnCommand rotation into
-    // them, see PROJECT_RULES.md section 19), so Buy Units on turn 1 isn't
-    // stuck at zero treasury.
-    const firstTurnIncome = new RulesEngine().calculateIncome(gameStateBeforeFirstIncome, firstPlayer.id);
-    const gameState: GameState = {
-      ...gameStateBeforeFirstIncome,
-      players: players.map((player) =>
-        player.id === firstPlayer.id ? { ...player, treasury: player.treasury + firstTurnIncome } : player,
-      ),
     };
 
     const economyConfig: EconomyConfig = {

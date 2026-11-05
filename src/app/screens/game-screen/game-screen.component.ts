@@ -10,6 +10,8 @@ import { ThreatTrackComponent } from '../../ui/panels/threat-track/threat-track.
 import { HackLevelIndicatorComponent } from '../../ui/panels/hack-level-indicator/hack-level-indicator.component';
 import { CyberAttackPanelComponent } from '../../ui/panels/cyber-attack-panel/cyber-attack-panel.component';
 import { PhaseStepperComponent } from '../../ui/panels/phase-stepper/phase-stepper.component';
+import { PhaseGuideComponent } from '../../ui/overlays/phase-guide/phase-guide.component';
+import { PhaseGuideStore } from '../../state/phase-guide/phase-guide.store';
 import { VictoryBannerComponent } from '../../ui/overlays/victory-banner/victory-banner.component';
 import { CombatBoardComponent } from '../../ui/overlays/combat-board/combat-board.component';
 import { ToastHostComponent } from '../../ui/overlays/toast-host/toast-host.component';
@@ -38,6 +40,7 @@ import { SaveGameService } from '../../services/save-game.service';
     HackLevelIndicatorComponent,
     CyberAttackPanelComponent,
     PhaseStepperComponent,
+    PhaseGuideComponent,
     VictoryBannerComponent,
     CombatBoardComponent,
     ToastHostComponent,
@@ -51,6 +54,7 @@ import { SaveGameService } from '../../services/save-game.service';
 })
 export class GameScreenComponent implements OnInit {
   protected readonly gameCoreStore = inject(GameCoreStore);
+  protected readonly phaseGuideStore = inject(PhaseGuideStore);
   private readonly aiStore = inject(AiStore);
   private readonly combatStore = inject(CombatStore);
   private readonly mapUiStore = inject(MapUiStore);

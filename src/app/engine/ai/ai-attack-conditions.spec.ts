@@ -13,7 +13,7 @@ describe('evaluateAttackConditions', () => {
   };
   const conditionsData: AiAttackConditionsData = { numericalAdvantageDelta: 2, highValueThresholds: [5, 6] };
   const factions: Readonly<Record<string, Faction>> = {
-    p1: { id: 'p1', name: 'P1', color: '#fff', capitalRegionId: 'capital-region', teamId: 'team-a' },
+    p1: { id: 'p1', name: 'P1', color: '#fff', capitalRegionId: 'capital-region', teamId: 'team-a', startTreasury: 0 },
   };
 
   function baseState(targetOwnerId: string, targetValue: number, targetIsVictoryStar = false) {

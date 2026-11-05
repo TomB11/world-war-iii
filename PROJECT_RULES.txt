@@ -770,6 +770,10 @@ spending) and the Cyber Attack Phase (hacking/political influence costs).
 
 Money cannot become negative.
 
+Every faction begins the game with its own starting treasury
+(`startTreasury` in data/factions.json), equal to that faction's turn-1
+income from its starting regions — so no faction starts at 0.
+
 ---
 
 # 37. PLAYER RESERVE

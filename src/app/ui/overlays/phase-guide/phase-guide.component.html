@@ -1,0 +1,27 @@
+@if (phaseGuideStore.isOpen() && guide(); as currentGuide) {
+  <div class="phase-guide" (click)="phaseGuideStore.close()">
+    <div class="phase-guide__card" (click)="$event.stopPropagation()">
+      <button type="button" class="phase-guide__close" title="Close" (click)="phaseGuideStore.close()">✕</button>
+
+      <p class="phase-guide__kicker">Phase {{ phaseNumber() }} of {{ totalPhases }} · How to play</p>
+      <h1 class="phase-guide__title">{{ currentGuide.title }}</h1>
+      <p class="phase-guide__summary">{{ currentGuide.summary }}</p>
+
+      <ol class="phase-guide__steps">
+        @for (step of currentGuide.steps; track step) {
+          <li>{{ step }}</li>
+        }
+      </ol>
+
+      <p class="phase-guide__tip">💡 {{ currentGuide.tip }}</p>
+
+      <label class="phase-guide__auto-toggle">
+        <input type="checkbox" [checked]="phaseGuideStore.autoShowEnabled()" (change)="toggleAutoShow($event)" />
+        Show automatically when a new phase starts
+      </label>
+      <p class="phase-guide__reopen-hint">You can reopen this any time with the <b>i</b> button next to the turn sequence.</p>
+
+      <button type="button" class="phase-guide__got-it" (click)="phaseGuideStore.close()">Got it</button>
+    </div>
+  </div>
+}
