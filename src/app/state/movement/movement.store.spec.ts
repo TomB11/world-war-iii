@@ -119,4 +119,153 @@ describe('MovementStore', () => {
 
     expect(movementStore.legalAttackTargets('atk-1')).toEqual(['front']);
   });
+
+  it('starts and resolves an external attack drag from a unit detail card', async () => {
+    const { movementStore, gameCoreStore, mapUiStore } = setup(
+      fakeInitialGameData({
+        gameState: {
+          ...fakeInitialGameData().gameState,
+          phase: 'attackMoves',
+          units: [
+            unitInstance({ id: 'atk-1', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+            unitInstance({ id: 'def-1', unitId: 'infantry', ownerId: 'p2', regionId: 'front' }),
+          ],
+        },
+      }),
+    );
+    await gameCoreStore.initialize();
+
+    movementStore.startExternalUnitDrag('atk-1');
+
+    expect(mapUiStore.externalDrag()?.attackTargets).toEqual(['front']);
+    movementStore.resolveExternalDrop('front');
+    expect(gameCoreStore.state()?.units.find((unit) => unit.id === 'atk-1')?.regionId).toBe('front');
+    expect(mapUiStore.externalDrag()).toBeNull();
+  });
+
+  it('starts and resolves an external tactical move drag from a unit detail card', async () => {
+    const data = fakeInitialGameData({
+      gameState: testState({
+        phase: 'tacticalMoves',
+        players: [player({ id: 'p1' }), player({ id: 'p2' })],
+        regions: {
+          home: region({ id: 'home', ownerId: 'p1', neighbors: ['forward'] }),
+          forward: region({ id: 'forward', ownerId: 'p1', neighbors: ['home'] }),
+        },
+        units: [unitInstance({ id: 'u1', unitId: 'infantry', ownerId: 'p1', regionId: 'home' })],
+      }),
+    });
+    const { movementStore, gameCoreStore, mapUiStore } = setup(data);
+    await gameCoreStore.initialize();
+
+    movementStore.startExternalUnitDrag('u1');
+
+    expect(mapUiStore.externalDrag()?.moveDestinations).toEqual(['forward']);
+    movementStore.resolveExternalDrop('forward');
+    expect(gameCoreStore.state()?.units.find((unit) => unit.id === 'u1')?.regionId).toBe('forward');
+  });
+
+  it('lets a player resolve a submarine encounter by passing through or launching the attack', async () => {
+    const data = fakeInitialGameData({
+      gameState: testState({
+        phase: 'attackMoves',
+        players: [player({ id: 'p1' }), player({ id: 'p2' })],
+        regions: {},
+        seaZones: {
+          sea1: { id: 'sea1', label: '1', position: { x: 0, y: 0 }, neighbors: ['sea2'], adjacentRegionIds: [] },
+          sea2: { id: 'sea2', label: '2', position: { x: 0, y: 0 }, neighbors: ['sea1'], adjacentRegionIds: [] },
+        },
+        units: [
+          unitInstance({ id: 'sub', unitId: 'submarine', ownerId: 'p1', regionId: 'sea1', movesRemaining: 2 }),
+          unitInstance({ id: 'boat', unitId: 'stealth-boat', ownerId: 'p2', regionId: 'sea2' }),
+        ],
+      }),
+      units: {
+        submarine: unitDef({
+          id: 'submarine',
+          category: 'naval',
+          attack: 2,
+          movement: 2,
+          submarineSurpriseAttack: true,
+          navalBypassBlockedUnitIds: ['destroyer'],
+        }),
+        'stealth-boat': unitDef({ id: 'stealth-boat', category: 'naval', movement: 2 }),
+      },
+    });
+    const passSetup = setup(data);
+    await passSetup.gameCoreStore.initialize();
+
+    expect(passSetup.movementStore.beginSubmarineEncounter('p1', 'sub', 'sea2')).toBe(true);
+    passSetup.movementStore.passThroughSubmarineEncounter();
+
+    const passedSub = passSetup.gameCoreStore.state()?.units.find((unit) => unit.id === 'sub');
+    expect(passedSub?.regionId).toBe('sea2');
+    expect(passedSub?.hasFoughtThisTurn).toBe(false);
+    expect(passSetup.movementStore.submarineEncounter()).toBeNull();
+
+    TestBed.resetTestingModule();
+    const attackSetup = setup(data);
+    await attackSetup.gameCoreStore.initialize();
+    expect(attackSetup.movementStore.beginSubmarineEncounter('p1', 'sub', 'sea2')).toBe(true);
+    attackSetup.movementStore.attackSubmarineEncounter();
+
+    const attackingSub = attackSetup.gameCoreStore.state()?.units.find((unit) => unit.id === 'sub');
+    expect(attackingSub?.regionId).toBe('sea2');
+    expect(attackingSub?.hasFoughtThisTurn).toBe(true);
+    expect(attackSetup.gameCoreStore.state()?.attackRecords[0]?.kind).toBe('contest');
+  });
+
+  it('drags embarked cargo from transport detail and unloads it at a legal coast', async () => {
+    const data = fakeInitialGameData({
+      gameState: testState({
+        phase: 'tacticalMoves',
+        players: [player({ id: 'p1' }), player({ id: 'p2' })],
+        regions: {
+          coast: region({ id: 'coast', ownerId: 'p1' }),
+        },
+        seaZones: {
+          sea1: {
+            id: 'sea1',
+            label: '1',
+            position: { x: 0.5, y: 0.5 },
+            neighbors: [],
+            adjacentRegionIds: ['coast'],
+          },
+        },
+        units: [
+          unitInstance({ id: 'ship-1', unitId: 'transport', ownerId: 'p1', regionId: 'sea1' }),
+          unitInstance({
+            id: 'cargo-1',
+            unitId: 'infantry',
+            ownerId: 'p1',
+            regionId: 'sea1',
+            transportedBy: 'ship-1',
+          }),
+        ],
+      }),
+      units: {
+        infantry: unitDef({ id: 'infantry', category: 'land', movement: 1 }),
+        transport: unitDef({
+          id: 'transport',
+          category: 'naval',
+          movement: 1,
+          transportCapacity: 1,
+          transportLandCapacity: 1,
+        }),
+      },
+    });
+    const { movementStore, gameCoreStore, mapUiStore } = setup(data);
+    await gameCoreStore.initialize();
+
+    movementStore.startExternalUnitDrag('cargo-1');
+
+    expect(mapUiStore.externalDrag()?.moveDestinations).toEqual(['coast']);
+    expect(mapUiStore.externalDrag()?.unloadTargets).toEqual(['coast']);
+    movementStore.resolveExternalDrop('coast');
+
+    const cargo = gameCoreStore.state()?.units.find((unit) => unit.id === 'cargo-1');
+    expect(cargo?.regionId).toBe('coast');
+    expect(cargo?.transportedBy).toBeNull();
+    expect(cargo?.movesRemaining).toBe(0);
+  });
 });

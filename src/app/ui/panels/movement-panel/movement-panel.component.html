@@ -88,6 +88,27 @@
           }
         </ul>
       }
+
+      @if (tacticalMoves().length > 0) {
+        <h2>Tactical moves this turn</h2>
+        <ul class="unit-list">
+          @for (move of tacticalMoves(); track move.unitInstanceId) {
+            <li class="unit-row attack-row">
+              <wwiii-unit-icon [unitId]="move.unitId" [ownerId]="activePlayerFactionId()" [color]="activePlayerColor()" [size]="28" />
+              <span class="attack-row__label">{{ move.label }}</span>
+              <button
+                type="button"
+                class="cancel-attack-btn"
+                [disabled]="!move.canCancel"
+                [title]="move.reason ?? 'Undo this move and return the unit'"
+                (click)="cancelMove(move.unitInstanceId)"
+              >
+                Cancel
+              </button>
+            </li>
+          }
+        </ul>
+      }
     }
 
     @if (pendingActionHint(); as hint) {

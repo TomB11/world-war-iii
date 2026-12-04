@@ -126,4 +126,65 @@ describe('GameCoreStore', () => {
     const store = setup();
     expect(store.isHostileTo('p1', 'p2')).toBe(false);
   });
+
+  it('queues and dismisses a capital alert when rebels capture a capital', async () => {
+    const fakeData = fakeInitialGameData({
+      gameState: testState({
+        players: [
+          player({ id: 'p1' }),
+          player({ id: 'p2', citizenSatisfaction: 20, rebellionLevel: 2 }),
+        ],
+        regions: {
+          p2: region({ id: 'p2', name: 'Capital Two', ownerId: 'p2', neighbors: [] }),
+        },
+        phase: 'collectIncome',
+      }),
+      factions: [
+        faction({ id: 'p1', name: 'Player One', capitalRegionId: 'p1', teamId: 'team-east' }),
+        faction({ id: 'p2', name: 'Player Two', capitalRegionId: 'p2', teamId: 'team-west' }),
+      ],
+    });
+    const store = setup(fakeData);
+    await store.initialize();
+
+    store.endTurn('p1');
+
+    expect(store.capitalLostNotice()).toEqual({
+      id: 1,
+      playerId: 'p2',
+      playerName: 'p2',
+      regionId: 'p2',
+      regionName: 'Capital Two',
+      color: '#888888',
+    });
+
+    store.dismissCapitalLostNotice();
+
+    expect(store.capitalLostNotice()).toBeNull();
+  });
+
+  it('does not show a capital alert for an ordinary rebel capture', async () => {
+    const fakeData = fakeInitialGameData({
+      gameState: testState({
+        players: [player({ id: 'p1' })],
+        regions: {
+          home: region({ id: 'home', name: 'Home', ownerId: 'p1', neighbors: [] }),
+          front: region({ id: 'front', name: 'Front', ownerId: 'p1', neighbors: [] }),
+        },
+      }),
+      factions: [faction({ id: 'p1', capitalRegionId: 'home', teamId: 'team-west' })],
+    });
+    const store = setup(fakeData);
+    await store.initialize();
+
+    store.dispatch({
+      type: 'CaptureRegionForTest',
+      execute: (state) => ({
+        state,
+        events: [{ type: 'RegionCaptured', playerId: 'rebels', regionId: 'front', previousOwnerId: 'p1' }],
+      }),
+    });
+
+    expect(store.capitalLostNotice()).toBeNull();
+  });
 });

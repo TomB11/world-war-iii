@@ -6,6 +6,7 @@ import { RegionCombat } from './region-combat.model';
 import { SeaZone } from './sea-zone.model';
 import { Strait } from './strait.model';
 import { UnitInstance } from './unit-instance.model';
+import { TacticalMoveRecord } from './tactical-move-record.model';
 
 /**
  * Turn order exactly as defined in PROJECT_RULES.md section 3. Collect
@@ -68,4 +69,6 @@ export interface GameState {
   readonly sabotagedRegionIds: readonly string[];
   /** This turn's Attack Moves Phase attacks, oldest first — see models/attack-record.model.ts. Cleared when Tactical Moves begins. */
   readonly attackRecords: readonly AttackRecord[];
+  /** This turn's reversible Tactical Moves, oldest first. Cleared when the Tactical Moves phase ends. */
+  readonly tacticalMoveRecords: readonly TacticalMoveRecord[];
 }

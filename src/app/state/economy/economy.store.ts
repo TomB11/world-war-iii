@@ -49,7 +49,16 @@ export const EconomyStore = signalStore(
 
     return {
       purchaseUnit(playerId: string, unitId: string, quantity: number): void {
-        const events = gameCoreStore.dispatch(new PurchaseUnitCommand(playerId, unitId, quantity, gameCoreStore.units(), rules));
+        const events = gameCoreStore.dispatch(
+          new PurchaseUnitCommand(
+            playerId,
+            unitId,
+            quantity,
+            gameCoreStore.units(),
+            gameCoreStore.factions(),
+            rules,
+          ),
+        );
         handleEvents(events);
       },
       /** Public Spending (PROJECT_RULES.md section 5): spend treasury to raise the active player's own Citizen Satisfaction. */

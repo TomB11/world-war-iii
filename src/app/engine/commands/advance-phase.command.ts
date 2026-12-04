@@ -84,6 +84,8 @@ export class AdvancePhaseCommand implements Command {
     // Attack trajectories stay visible through the Attack phase, then go away.
     const nextAttackRecords =
       nextPhase === 'attackMoves' || nextPhase === 'tacticalMoves' ? [] : state.attackRecords;
+    const nextTacticalMoveRecords =
+      nextPhase === 'tacticalMoves' || state.phase === 'tacticalMoves' ? [] : state.tacticalMoveRecords;
     // Solo Command Mode: a Sabotage "spawn block" only lasts until the
     // victim's own next Place New Units phase ends — clear entries for
     // regions THIS departing player owns (regardless of who sabotaged them),
@@ -104,6 +106,7 @@ export class AdvancePhaseCommand implements Command {
         unitsDeployedThisTurn: nextUnitsDeployedThisTurn,
         sabotagedRegionIds: nextSabotagedRegionIds,
         attackRecords: nextAttackRecords,
+        tacticalMoveRecords: nextTacticalMoveRecords,
       },
       events,
     };

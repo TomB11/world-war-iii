@@ -7,6 +7,7 @@ import { Faction } from '../../models/faction.model';
 import { CombatCasualty, CombatStep, RegionCombat } from '../../models/region-combat.model';
 import { RulesEngine } from '../rules-engine';
 import { applyForceCaptureSatisfactionPenalty } from './shared/capture-penalties';
+import { REBEL_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constants';
 
 /**
  * Removes one unit as a casualty during a region's Attack Phase battle
@@ -64,11 +65,19 @@ export class RemoveCasualtyCommand implements Command {
     }
 
     const combat = state.combats[this.regionId];
-    const casualtySteps: readonly CombatStep[] = ['missileCasualty', 'defenderCasualty', 'attackerCasualty'];
+    const casualtySteps: readonly CombatStep[] = [
+      'missileCasualty',
+      'submarineSurpriseCasualty',
+      'defenderCasualty',
+      'attackerCasualty',
+    ];
     if (!combat || !casualtySteps.includes(combat.step)) {
       return reject('No casualties are pending in this region');
     }
-    const removesDefenderUnit = combat.step === 'missileCasualty' || combat.step === 'defenderCasualty';
+    const removesDefenderUnit =
+      combat.step === 'missileCasualty' ||
+      combat.step === 'submarineSurpriseCasualty' ||
+      combat.step === 'defenderCasualty';
     const pendingCount = removesDefenderUnit ? combat.pendingDefenderCasualties : combat.pendingAttackerCasualties;
     if (pendingCount <= 0) {
       return reject('No casualties are pending in this region');
@@ -134,7 +143,7 @@ export class RemoveCasualtyCommand implements Command {
 
     // A missile casualty is always exactly one and never touches the normal
     // round counters — move straight into round 1 of normal combat.
-    if (combat.step === 'missileCasualty') {
+    if (combat.step === 'missileCasualty' || combat.step === 'submarineSurpriseCasualty') {
       return this.checkWinnerOrContinue(
         state,
         nextUnits,
@@ -184,9 +193,16 @@ export class RemoveCasualtyCommand implements Command {
     casualtyEvent: GameEngineEvent,
     continuation: { step: CombatStep; round: number },
   ): CommandResult {
-    const regionUnits = nextUnits.filter((candidate) => candidate.regionId === this.regionId);
+    const regionUnits = nextUnits.filter(
+      (candidate) =>
+        candidate.regionId === this.regionId && this.rules.isCombatParticipant(candidate, this.unitCatalog),
+    );
     const defendersRemain = regionUnits.some((candidate) => this.isDefender(state, candidate));
     const attackersRemain = regionUnits.some((candidate) => candidate.ownerId === this.playerId);
+    const capturingAttackersRemain = regionUnits.some(
+      (candidate) =>
+        candidate.ownerId === this.playerId && this.unitCatalog[candidate.unitId]?.canCapture !== false,
+    );
 
     // The attacker only takes the region by wiping the defenders while
     // surviving themselves — a mutual wipeout (both sides hit zero in the
@@ -196,17 +212,73 @@ export class RemoveCasualtyCommand implements Command {
     // win there is a fleet victory, not a by-force annexation, and doesn't
     // carry the Citizen Satisfaction penalty a land capture does.
     if (!defendersRemain && attackersRemain) {
-      return state.regions[this.regionId]
-        ? this.resolveCapture(state, nextUnits, casualtyEvent)
-        : this.resolveNavalVictory(state, nextUnits, casualtyEvent);
+      if (!state.regions[this.regionId]) {
+        return this.resolveNavalVictory(state, nextUnits, casualtyEvent);
+      }
+      if (!capturingAttackersRemain) {
+        return this.resolveWithoutCapture(state, nextUnits, casualtyEvent);
+      }
+      return this.resolveCapture(state, nextUnits, casualtyEvent);
     }
     if (!attackersRemain) {
+      const rebelsRemain = regionUnits.some((candidate) => candidate.ownerId === REBEL_OWNER_ID);
+      if (rebelsRemain && state.regions[this.regionId]) {
+        const targetRegion = state.regions[this.regionId];
+        const previousOwnerId = targetRegion.ownerId;
+        const nextPlayers = applyForceCaptureSatisfactionPenalty(
+          state.players,
+          REBEL_OWNER_ID,
+          previousOwnerId,
+          this.economyConfig,
+        );
+        const { [this.regionId]: _removed, ...remainingCombats } = state.combats;
+        return {
+          state: {
+            ...state,
+            units: nextUnits,
+            players: nextPlayers,
+            attackRecords: state.attackRecords.filter((record) => record.toRegionId !== this.regionId),
+            missileDeclarations: this.clearMissileDeclaration(state),
+            regions: {
+              ...state.regions,
+              [this.regionId]: {
+                ...targetRegion,
+                ownerId: REBEL_OWNER_ID,
+                capturedOnTurn: state.turnNumber,
+              },
+            },
+            combats: remainingCombats,
+          },
+          events: [
+            casualtyEvent,
+            {
+              type: 'RegionCaptured',
+              playerId: REBEL_OWNER_ID,
+              regionId: this.regionId,
+              previousOwnerId,
+            },
+            {
+              type: 'RegionCombatResolved',
+              regionId: this.regionId,
+              attackerId: this.playerId,
+              captured: false,
+              attackerWon: false,
+            },
+          ],
+        };
+      }
       const { [this.regionId]: _removed, ...remainingCombats } = state.combats;
       return {
-        state: { ...state, units: nextUnits, combats: remainingCombats },
+        state: this.resolvedState(state, nextUnits, remainingCombats),
         events: [
           casualtyEvent,
-          { type: 'RegionCombatResolved', regionId: this.regionId, attackerId: this.playerId, captured: false },
+          {
+            type: 'RegionCombatResolved',
+            regionId: this.regionId,
+            attackerId: this.playerId,
+            captured: false,
+            attackerWon: false,
+          },
         ],
       };
     }
@@ -226,6 +298,28 @@ export class RemoveCasualtyCommand implements Command {
     };
   }
 
+  /** The defenders are gone, but the surviving attackers cannot hold ground (for example, a Fighter fighting alone). */
+  private resolveWithoutCapture(
+    state: GameState,
+    nextUnits: GameState['units'],
+    casualtyEvent: GameEngineEvent,
+  ): CommandResult {
+    const { [this.regionId]: _removed, ...remainingCombats } = state.combats;
+    return {
+      state: this.resolvedState(state, nextUnits, remainingCombats),
+      events: [
+        casualtyEvent,
+        {
+          type: 'RegionCombatResolved',
+          regionId: this.regionId,
+          attackerId: this.playerId,
+          captured: false,
+          attackerWon: true,
+        },
+      ],
+    };
+  }
+
   /** Defenders wiped out — the region flips to the attacker, same by-force penalties as an undefended AttackCommand capture. */
   private resolveCapture(
     state: GameState,
@@ -240,10 +334,16 @@ export class RemoveCasualtyCommand implements Command {
     if (previousOwnerId === this.playerId) {
       const { [this.regionId]: _cleared, ...combatsWithoutRegion } = state.combats;
       return {
-        state: { ...state, units: nextUnits, combats: combatsWithoutRegion },
+        state: this.resolvedState(state, nextUnits, combatsWithoutRegion),
         events: [
           casualtyEvent,
-          { type: 'RegionCombatResolved', regionId: this.regionId, attackerId: this.playerId, captured: true },
+          {
+            type: 'RegionCombatResolved',
+            regionId: this.regionId,
+            attackerId: this.playerId,
+            captured: true,
+            attackerWon: true,
+          },
         ],
       };
     }
@@ -266,10 +366,20 @@ export class RemoveCasualtyCommand implements Command {
     const events: readonly GameEngineEvent[] = [
       casualtyEvent,
       { type: 'RegionCaptured', playerId: this.playerId, regionId: this.regionId, previousOwnerId },
-      { type: 'RegionCombatResolved', regionId: this.regionId, attackerId: this.playerId, captured: true },
+      {
+        type: 'RegionCombatResolved',
+        regionId: this.regionId,
+        attackerId: this.playerId,
+        captured: true,
+        attackerWon: true,
+      },
     ];
     return {
-      state: { ...state, regions: nextRegions, units: nextUnits, players: nextPlayers, combats: remainingCombats },
+      state: {
+        ...this.resolvedState(state, nextUnits, remainingCombats),
+        regions: nextRegions,
+        players: nextPlayers,
+      },
       events,
     };
   }
@@ -283,11 +393,36 @@ export class RemoveCasualtyCommand implements Command {
     const { [this.regionId]: _removed, ...remainingCombats } = state.combats;
     const events: readonly GameEngineEvent[] = [
       casualtyEvent,
-      { type: 'RegionCombatResolved', regionId: this.regionId, attackerId: this.playerId, captured: true },
+      {
+        type: 'RegionCombatResolved',
+        regionId: this.regionId,
+        attackerId: this.playerId,
+        captured: true,
+        attackerWon: true,
+      },
     ];
     return {
-      state: { ...state, units: nextUnits, combats: remainingCombats },
+      state: this.resolvedState(state, nextUnits, remainingCombats),
       events,
     };
+  }
+
+  private resolvedState(
+    state: GameState,
+    units: GameState['units'],
+    combats: GameState['combats'],
+  ): GameState {
+    return {
+      ...state,
+      units,
+      combats,
+      attackRecords: state.attackRecords.filter((record) => record.toRegionId !== this.regionId),
+      missileDeclarations: this.clearMissileDeclaration(state),
+    };
+  }
+
+  private clearMissileDeclaration(state: GameState): GameState['missileDeclarations'] {
+    const { [this.regionId]: _resolved, ...missileDeclarations } = state.missileDeclarations;
+    return missileDeclarations;
   }
 }

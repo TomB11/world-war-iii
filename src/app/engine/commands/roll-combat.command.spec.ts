@@ -8,6 +8,15 @@ describe('RollCombatCommand', () => {
     infantry: unitDef({ id: 'infantry', category: 'land', attack: 1, defense: 2, movement: 1 }),
     fighter: unitDef({ id: 'fighter', category: 'air', attack: 3, defense: 2, movement: 4 }),
     destroyer: unitDef({ id: 'destroyer', category: 'naval', attack: 5, defense: 4, movement: 2 }),
+    submarine: unitDef({
+      id: 'submarine',
+      category: 'naval',
+      attack: 6,
+      defense: 2,
+      movement: 2,
+      submarineSurpriseAttack: true,
+      navalBypassBlockedUnitIds: ['destroyer'],
+    }),
     'land-transport': unitDef({
       id: 'land-transport',
       category: 'naval',
@@ -99,6 +108,30 @@ describe('RollCombatCommand', () => {
   });
 
   describe('naval battles — embarked cargo participation (PROJECT_RULES.md section 30 extension)', () => {
+    it('a submarine surprise roll creates immediate defender casualties without a defender roll', () => {
+      const state = testState({
+        phase: 'attack',
+        activePlayerId: 'attacker',
+        seaZones: {
+          'sea-1': { id: 'sea-1', label: 'Sea 1', position: { x: 0, y: 0 }, neighbors: [], adjacentRegionIds: [] },
+        },
+        units: [
+          unitInstance({ id: 'sub', unitId: 'submarine', ownerId: 'attacker', regionId: 'sea-1' }),
+          unitInstance({ id: 'def-transport', unitId: 'land-transport', ownerId: 'defender', regionId: 'sea-1' }),
+        ],
+        combats: {
+          'sea-1': baseCombat({ regionId: 'sea-1', step: 'submarineSurpriseRoll' }),
+        },
+      });
+
+      const result = new RollCombatCommand('attacker', 'sea-1', catalog).execute(state);
+      const combat = result.state.combats['sea-1'];
+
+      expect(combat.step).toBe('submarineSurpriseCasualty');
+      expect(combat.pendingDefenderCasualties).toBe(1);
+      expect(combat.lastDefenderRolls).toEqual([]);
+    });
+
     it('a naval battle with only embarked land cargo present on one side has no pending battle (cargo never fights)', () => {
       const state = testState({
         phase: 'attack',

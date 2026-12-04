@@ -13,11 +13,13 @@ import { clearsAllRejectionBanners } from '../shared/rejection-event-routing';
 interface CyberAttackSlice {
   readonly cyberAttackRejectionReason: string | null;
   readonly cyberAttackResultMessage: string | null;
+  readonly cyberAttackResultTone: 'info' | 'warning';
 }
 
 const initialState: CyberAttackSlice = {
   cyberAttackRejectionReason: null,
   cyberAttackResultMessage: null,
+  cyberAttackResultTone: 'info',
 };
 
 const rules = new RulesEngine();
@@ -57,6 +59,7 @@ export const CyberAttackStore = signalStore(
           case 'HackResolved':
             patchState(store, {
               cyberAttackRejectionReason: null,
+              cyberAttackResultTone: 'info',
               cyberAttackResultMessage: event.succeeded
                 ? `Hack succeeded (rolled ${event.attackRoll}) — stole ${event.moneyStolen} money.`
                 : `Hack failed (rolled ${event.attackRoll}).`,
@@ -65,6 +68,7 @@ export const CyberAttackStore = signalStore(
           case 'PoliticalInfluenceResolved':
             patchState(store, {
               cyberAttackRejectionReason: null,
+              cyberAttackResultTone: event.succeeded ? 'info' : 'warning',
               cyberAttackResultMessage: !event.succeeded
                 ? `Political Influence failed (rolled ${event.roll}).`
                 : event.capturedRegion
@@ -75,6 +79,7 @@ export const CyberAttackStore = signalStore(
           case 'HackLevelUpgraded':
             patchState(store, {
               cyberAttackRejectionReason: null,
+              cyberAttackResultTone: 'info',
               cyberAttackResultMessage: `Hack Level upgraded to ${event.hackLevel}.`,
             });
             break;

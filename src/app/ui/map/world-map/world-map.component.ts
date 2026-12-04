@@ -407,9 +407,21 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       const dropTarget = regionHit?.id ?? seaZoneHit?.id ?? null;
       const activePlayerId = this.gameCoreStore.state()?.activePlayerId;
       if (dropTarget && activePlayerId) {
-        const loadTransportId = this.draggingUnit.loadTargets.get(dropTarget);
+        const loadTransportId =
+          this.draggingUnit.loadTargets.get(dropTarget) ??
+          this.movementStore.transportDropTarget(this.draggingUnit.unitInstanceId, dropTarget);
         if (loadTransportId) {
           this.movementStore.loadUnit(activePlayerId, this.draggingUnit.unitInstanceId, loadTransportId);
+        } else if (
+          this.draggingUnit.attackTargets.includes(dropTarget) &&
+          this.draggingUnit.moveDestinations.includes(dropTarget) &&
+          this.movementStore.beginSubmarineEncounter(
+            activePlayerId,
+            this.draggingUnit.unitInstanceId,
+            dropTarget,
+          )
+        ) {
+          // A submarine decides in the encounter modal whether to attack or submerge past.
         } else if (this.draggingUnit.attackTargets.includes(dropTarget)) {
           this.movementStore.attackRegion(activePlayerId, this.draggingUnit.unitInstanceId, dropTarget);
         } else if (this.draggingUnit.moveDestinations.includes(dropTarget)) {
@@ -491,6 +503,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       originId: hit.originId,
       moveDestinations,
       attackTargets,
+      unloadTargets: [],
       loadTargets,
     };
   }
@@ -622,7 +635,13 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   /** Drag/placement targets and attack arrows are animated (see MapRenderer's target highlights and drawAttackTrajectory), which needs the repaint loop. */
   private hasPulsingTargets(): boolean {
     const drag = this.draggingUnit ?? this.mapUiStore.externalDrag();
-    if (drag !== null && (drag.attackTargets.length > 0 || drag.moveDestinations.length > 0)) {
+    if (
+      drag !== null &&
+      (drag.attackTargets.length > 0 ||
+        drag.moveDestinations.length > 0 ||
+        drag.unloadTargets.length > 0 ||
+        drag.loadTargets.size > 0)
+    ) {
       return true;
     }
     if ((this.mapUiStore.pendingAction()?.destinations.length ?? 0) > 0) {

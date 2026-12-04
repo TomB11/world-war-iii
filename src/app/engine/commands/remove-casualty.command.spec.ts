@@ -7,7 +7,7 @@ import { SeaZone } from '../../models/sea-zone.model';
 describe('RemoveCasualtyCommand', () => {
   const catalog: Readonly<Record<string, UnitDefinition>> = {
     infantry: unitDef({ id: 'infantry', category: 'land', attack: 1, defense: 2, movement: 1 }),
-    fighter: unitDef({ id: 'fighter', category: 'air', attack: 3, defense: 2, movement: 4 }),
+    fighter: unitDef({ id: 'fighter', category: 'air', attack: 3, defense: 2, movement: 4, canCapture: false }),
     destroyer: unitDef({ id: 'destroyer', category: 'naval', attack: 5, defense: 4, movement: 2 }),
     'land-transport': unitDef({
       id: 'land-transport',
@@ -50,6 +50,25 @@ describe('RemoveCasualtyCommand', () => {
         unitInstance({ id: 'def-1', unitId: 'infantry', ownerId: 'defender', regionId: 'battleground' }),
       ],
       combats: { battleground: baseCombat() },
+      attackRecords: [
+        {
+          kind: 'contest',
+          unitInstanceId: 'atk-1',
+          fromRegionId: 'home',
+          toRegionId: 'battleground',
+          movesBefore: 2,
+          hadFoughtBefore: false,
+        },
+        {
+          kind: 'contest',
+          unitInstanceId: 'other-atk',
+          fromRegionId: 'other',
+          toRegionId: 'other-battle',
+          movesBefore: 2,
+          hadFoughtBefore: false,
+        },
+      ],
+      missileDeclarations: { battleground: 'rocket-1', 'other-battle': 'rocket-2' },
     });
 
     const command = new RemoveCasualtyCommand('attacker', 'battleground', 'def-1', catalog, TEST_ECONOMY_CONFIG);
@@ -60,6 +79,8 @@ describe('RemoveCasualtyCommand', () => {
     expect(result.state.regions['battleground'].capturedOnTurn).toBe(4);
     expect(result.state.combats['battleground']).toBeUndefined();
     expect(result.state.units.some((u) => u.id === 'def-1')).toBe(false);
+    expect(result.state.attackRecords.map((record) => record.toRegionId)).toEqual(['other-battle']);
+    expect(result.state.missileDeclarations).toEqual({ 'other-battle': 'rocket-2' });
 
     const attacker = must(result.state.players.find((p) => p.id === 'attacker'), 'expected attacker in players');
     const defender = must(result.state.players.find((p) => p.id === 'defender'), 'expected defender in players');
@@ -97,6 +118,71 @@ describe('RemoveCasualtyCommand', () => {
     expect(defender.citizenSatisfaction).toBe(50);
 
     expect(result.events.some((e) => e.type === 'RegionCombatResolved' && e.captured === false)).toBe(true);
+  });
+
+  it('transfers a capital to the rebels when they destroy the last loyalist defender', () => {
+    const state = testState({
+      phase: 'attack',
+      activePlayerId: 'attacker',
+      regions: { battleground: region({ id: 'battleground', ownerId: 'attacker' }) },
+      players: [player({ id: 'attacker', citizenSatisfaction: 50 })],
+      units: [
+        unitInstance({ id: 'loyalist-1', unitId: 'infantry', ownerId: 'attacker', regionId: 'battleground' }),
+        unitInstance({ id: 'rebel-1', unitId: 'infantry', ownerId: 'rebels', regionId: 'battleground' }),
+      ],
+      combats: {
+        battleground: baseCombat({
+          step: 'attackerCasualty',
+          pendingDefenderCasualties: 0,
+          pendingAttackerCasualties: 1,
+        }),
+      },
+    });
+
+    const result = new RemoveCasualtyCommand(
+      'attacker',
+      'battleground',
+      'loyalist-1',
+      catalog,
+      TEST_ECONOMY_CONFIG,
+    ).execute(state);
+
+    expect(result.state.regions['battleground'].ownerId).toBe('rebels');
+    expect(result.state.units.map((unit) => unit.id)).toEqual(['rebel-1']);
+    expect(
+      result.events.some(
+        (event) => event.type === 'RegionCaptured' && event.playerId === 'rebels',
+      ),
+    ).toBe(true);
+  });
+
+  it('does not capture a region when only a Fighter survives the battle', () => {
+    const state = testState({
+      phase: 'attack',
+      activePlayerId: 'attacker',
+      regions: { battleground: region({ id: 'battleground', ownerId: 'defender' }) },
+      players: [player({ id: 'attacker', citizenSatisfaction: 50 }), player({ id: 'defender', citizenSatisfaction: 50 })],
+      units: [
+        unitInstance({ id: 'fighter-1', unitId: 'fighter', ownerId: 'attacker', regionId: 'battleground' }),
+        unitInstance({ id: 'def-1', unitId: 'infantry', ownerId: 'defender', regionId: 'battleground' }),
+      ],
+      combats: { battleground: baseCombat() },
+    });
+
+    const result = new RemoveCasualtyCommand(
+      'attacker',
+      'battleground',
+      'def-1',
+      catalog,
+      TEST_ECONOMY_CONFIG,
+    ).execute(state);
+
+    expect(result.state.regions['battleground'].ownerId).toBe('defender');
+    expect(result.state.units.some((unit) => unit.id === 'fighter-1')).toBe(true);
+    expect(result.state.combats['battleground']).toBeUndefined();
+    expect(result.events.some((event) => event.type === 'RegionCaptured')).toBe(false);
+    expect(result.events.some((event) => event.type === 'RegionCombatResolved' && !event.captured)).toBe(true);
+    expect(result.state.players.map((candidate) => candidate.citizenSatisfaction)).toEqual([50, 50]);
   });
 
   it('continues the battle (decrementing the pending count) when more casualties remain on the losing side', () => {
@@ -177,6 +263,37 @@ describe('RemoveCasualtyCommand', () => {
       const defender = must(result.state.players.find((p) => p.id === 'defender'), 'expected defender in players');
       expect(attacker.citizenSatisfaction).toBe(50);
       expect(defender.citizenSatisfaction).toBe(50);
+    });
+
+    it('resolves a submarine surprise casualty before normal combat and gives the defender no return roll', () => {
+      const state = seaZoneState({
+        units: [
+          unitInstance({ id: 'atk-sub', unitId: 'submarine', ownerId: 'attacker', regionId: 'sea-1' }),
+          unitInstance({ id: 'def-ship-1', unitId: 'destroyer', ownerId: 'defender', regionId: 'sea-1' }),
+          unitInstance({ id: 'def-ship-2', unitId: 'destroyer', ownerId: 'defender', regionId: 'sea-1' }),
+        ],
+        combats: {
+          'sea-1': baseCombat({
+            regionId: 'sea-1',
+            step: 'submarineSurpriseCasualty',
+            pendingDefenderCasualties: 1,
+          }),
+        },
+      });
+
+      const result = new RemoveCasualtyCommand(
+        'attacker',
+        'sea-1',
+        'def-ship-1',
+        catalog,
+        TEST_ECONOMY_CONFIG,
+      ).execute(state);
+      const combat = result.state.combats['sea-1'];
+
+      expect(result.state.units.some((unit) => unit.id === 'def-ship-1')).toBe(false);
+      expect(combat.step).toBe('attackerRoll');
+      expect(combat.pendingAttackerCasualties).toBe(0);
+      expect(combat.lastDefenderRolls).toEqual([]);
     });
 
     it('rejects choosing embarked land cargo as a casualty — it never fought', () => {

@@ -1,0 +1,106 @@
+import { LoadUnitCommand } from './load-unit.command';
+import { player, testState, unitDef, unitInstance } from '../test-fixtures';
+import { RulesEngine } from '../rules-engine';
+
+describe('LoadUnitCommand transport rules', () => {
+  const landTransport = unitDef({
+    id: 'land-transport',
+    category: 'naval',
+    transportCapacity: 3,
+    transportLandCapacity: 2,
+    transportAirCapacity: 1,
+    transportAllowedUnitIds: ['infantry', 'tank', 'rocket-system', 'helicopter'],
+    transportPassengerSlotCosts: {
+      infantry: 1,
+      tank: 2,
+      'rocket-system': 2,
+      helicopter: 1,
+    },
+  });
+  const catalog = {
+    infantry: unitDef({ id: 'infantry', category: 'land' }),
+    tank: unitDef({ id: 'tank', category: 'land' }),
+    'rocket-system': unitDef({ id: 'rocket-system', category: 'support' }),
+    helicopter: unitDef({ id: 'helicopter', category: 'air' }),
+    fighter: unitDef({ id: 'fighter', category: 'air', requiresCarrier: true }),
+    'land-transport': landTransport,
+  };
+
+  function stateWith(passengerId: string, passengerUnitId: string, cargo: readonly string[] = []) {
+    return testState({
+      phase: 'attackMoves',
+      activePlayerId: 'p1',
+      players: [player({ id: 'p1' })],
+      regions: { coast: { id: 'coast', name: 'Coast', ownerId: 'p1', value: 1, factory: 0, isVictoryStar: false, neighbors: [], position: { x: 0, y: 0 } } },
+      seaZones: {
+        sea: { id: 'sea', label: '1', position: { x: 1, y: 0 }, neighbors: [], adjacentRegionIds: ['coast'] },
+      },
+      units: [
+        unitInstance({ id: 'transport', unitId: 'land-transport', ownerId: 'p1', regionId: 'sea' }),
+        unitInstance({ id: passengerId, unitId: passengerUnitId, ownerId: 'p1', regionId: 'coast' }),
+        ...cargo.map((unitId, index) =>
+          unitInstance({
+            id: `cargo-${index}`,
+            unitId,
+            ownerId: 'p1',
+            regionId: 'sea',
+            transportedBy: 'transport',
+          }),
+        ),
+      ],
+    });
+  }
+
+  it('rejects a Fighter with an explicit allowed-passenger hint', () => {
+    const result = new LoadUnitCommand('p1', 'fighter-1', 'transport', catalog).execute(
+      stateWith('fighter-1', 'fighter'),
+    );
+
+    expect(result.events[0]).toEqual(
+      jasmine.objectContaining({
+        type: 'MovementRejected',
+        reason: jasmine.stringContaining('fighter cannot be loaded'),
+      }),
+    );
+  });
+
+  it('counts a Tank as both land slots', () => {
+    const state = stateWith('tank-1', 'tank', ['infantry']);
+
+    const result = new LoadUnitCommand('p1', 'tank-1', 'transport', catalog).execute(state);
+
+    expect(result.state).toBe(state);
+    expect(result.events[0]?.type).toBe('MovementRejected');
+  });
+
+  it('allows two Infantry in the two land slots', () => {
+    const state = stateWith('infantry-2', 'infantry', ['infantry']);
+
+    const result = new LoadUnitCommand('p1', 'infantry-2', 'transport', catalog).execute(state);
+
+    const loaded = result.state.units.find((unit) => unit.id === 'infantry-2');
+    expect(loaded?.transportedBy).toBe('transport');
+  });
+
+  it('does not treat a friendly naval ship as a transport target for another naval ship', () => {
+    const state = testState({
+      activePlayerId: 'p1',
+      seaZones: {
+        sea: { id: 'sea', label: '1', position: { x: 0, y: 0 }, neighbors: [], adjacentRegionIds: [] },
+      },
+      units: [
+        unitInstance({ id: 'destroyer-1', unitId: 'destroyer', ownerId: 'p1', regionId: 'sea' }),
+        unitInstance({ id: 'destroyer-2', unitId: 'destroyer', ownerId: 'p1', regionId: 'another' }),
+      ],
+    });
+    const destroyer = state.units[1];
+    const navalCatalog = {
+      destroyer: unitDef({ id: 'destroyer', category: 'naval', transportCapacity: 0 }),
+      'land-transport': landTransport,
+    };
+
+    const target = new RulesEngine().getTransportDropTarget(state, destroyer, 'sea', navalCatalog);
+
+    expect(target).toBeNull();
+  });
+});

@@ -93,4 +93,29 @@ describe('CombatStore', () => {
 
     expect(combatStore.missileStrikeMessage()).toBe('Missile strike declared on front.');
   });
+
+  it('surfaces a missed missile as a warning message and records a battle win separately', async () => {
+    const { combatStore, gameCoreStore } = setup();
+    await gameCoreStore.initialize();
+
+    combatStore.reactToEvents([
+      {
+        type: 'MissileStrikeResolved',
+        regionId: 'front',
+        missileId: 'missile-a',
+        attackRoll: 6,
+        outcome: 'miss',
+      },
+      {
+        type: 'RegionCombatResolved',
+        regionId: 'front',
+        attackerId: 'p1',
+        captured: false,
+        attackerWon: true,
+      },
+    ]);
+
+    expect(combatStore.missileWarningMessage()).toContain('missed its target');
+    expect(combatStore.combatOutcomeWon()).toBeTrue();
+  });
 });

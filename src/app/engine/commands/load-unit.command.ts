@@ -7,18 +7,9 @@ import { MOVEMENT_PHASES } from '../../core/constants/game.constants';
 
 /**
  * Embarks a unit onto a transport in the same region (PROJECT_RULES.md
- * sections 24/28-30). Capacity is typed: land/support units use the
- * transport's land slots, air units (Fighter, Helicopter) use its air
- * slots — so a Land Transport carries land units + 1 air, an Aircraft
- * Carrier carries only air, and a Stealth Boat 1 land or 1 air. Embarked
- * units move with the transport and cannot move independently. Nesting
- * transports inside transports is not allowed.
- *
- * SIMPLIFICATIONS vs the manual: the Stealth Boat's "1 land XOR 1 heli"
- * (section 24) is modelled as 1 land slot + 1 air slot (so it could hold
- * both, one more than the manual's exclusive-or), and the Destroyer's
- * "carries 2 Rocket Systems" (section 25) is deferred with the missile
- * system it depends on.
+ * sections 24/28-30). Every ship declares exact passenger ids and weighted
+ * slot costs in units.json, so both command validation and UI targeting use
+ * the same data-driven capacity rules.
  */
 export class LoadUnitCommand implements Command {
   readonly type = 'LoadUnit';
@@ -79,37 +70,31 @@ export class LoadUnitCommand implements Command {
       return reject('Transports cannot be loaded onto other transports');
     }
 
-    // Which slot type does this passenger need? Air units (Fighter,
-    // Helicopter) land on air slots; land/support units use land slots.
     const isAirPassenger = unitDef.category === 'air';
     const isLandPassenger = unitDef.category === 'land' || unitDef.category === 'support';
     if (!isAirPassenger && !isLandPassenger) {
       return reject(`${unitDef.name} cannot be transported`);
     }
 
-    const landCapacity = transportDef.transportLandCapacity ?? 0;
-    const airCapacity = transportDef.transportAirCapacity ?? 0;
-    const capacity = isAirPassenger ? airCapacity : landCapacity;
-    if (capacity <= 0) {
-      return reject(`${transportDef.name} cannot carry ${isAirPassenger ? 'air' : 'land'} units`);
+    if (
+      transportDef.transportAllowedUnitIds &&
+      !transportDef.transportAllowedUnitIds.includes(unit.unitId)
+    ) {
+      return reject(
+        `${unitDef.name} cannot be loaded onto ${transportDef.name}; this ship accepts only ${transportDef.transportAllowedUnitIds
+          .map((unitId) => this.unitCatalog[unitId]?.name ?? unitId)
+          .join(', ')}.`,
+      );
     }
 
-    // Fighters can only land on a carrier (PROJECT_RULES.md section 26);
-    // Helicopters can use any air-capable transport (section 22).
     if (isAirPassenger && unitDef.requiresCarrier && !transportDef.transportAcceptsFighters) {
-      return reject(`${unitDef.name} can only be carried by an Aircraft Carrier`);
+      return reject(`${unitDef.name} cannot be loaded onto ${transportDef.name}; Fighters require an Aircraft Carrier.`);
     }
 
-    const occupied = state.units.filter((u) => {
-      if (u.transportedBy !== this.transportInstanceId) {
-        return false;
-      }
-      const embarkedDef = this.unitCatalog[u.unitId];
-      const embarkedIsAir = embarkedDef?.category === 'air';
-      return isAirPassenger ? embarkedIsAir : !embarkedIsAir;
-    }).length;
-    if (occupied >= capacity) {
-      return reject(`${transportDef.name} has no free ${isAirPassenger ? 'air' : 'land'} slots`);
+    if (!this.rules.canLoadUnitOntoTransport(state, unit, transport, this.unitCatalog)) {
+      return reject(
+        `${transportDef.name} has no free ${isAirPassenger ? 'air' : 'land'} slot capacity for ${unitDef.name}.`,
+      );
     }
 
     // The passenger boards the ship: it now rides in the transport's sea

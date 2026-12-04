@@ -103,15 +103,29 @@ export class EndTurnCommand implements Command {
       return candidate;
     });
 
+    const nextRegions = spawn?.capitalTaken
+      ? {
+          ...state.regions,
+          [spawn.regionId]: {
+            ...state.regions[spawn.regionId],
+            ownerId: REBEL_OWNER_ID,
+            capturedOnTurn: nextTurnNumber,
+          },
+        }
+      : state.regions;
+
     const nextState: GameState = {
       ...state,
       phase: 'buyUnits',
       activePlayerId: nextPlayer.id,
       turnNumber: nextTurnNumber,
+      regions: nextRegions,
       players: nextPlayers,
       units: spawn ? [...state.units, ...spawn.units] : state.units,
       nextUnitInstanceId: spawn ? spawn.nextUnitInstanceId : state.nextUnitInstanceId,
       missileDeclarations: nextMissileDeclarations,
+      attackRecords: [],
+      tacticalMoveRecords: [],
     };
 
     const events: GameEngineEvent[] = [
@@ -131,16 +145,24 @@ export class EndTurnCommand implements Command {
     ];
     if (spawn) {
       events.push({ type: 'RebelArmySpawned', playerId: nextPlayer.id, regionId: spawn.regionId });
+      if (spawn.capitalTaken) {
+        events.push({
+          type: 'RegionCaptured',
+          playerId: REBEL_OWNER_ID,
+          regionId: spawn.regionId,
+          previousOwnerId: nextPlayer.id,
+        });
+      }
     }
     return { state: nextState, events };
   }
 
   /**
    * Spawns the configured rebel army (data/economy.json "rebelArmy") at the
-   * player's capital — only if they currently hold it. Purely a spawn: the
-   * rebels coexist with any defenders already there, same as an in-progress
-   * Attack (see attack.command.ts); actually resolving whether they take
-   * the capital is real combat resolution, which doesn't exist yet.
+   * player's capital — only if they currently hold it. Existing defenders
+   * contest the capital with the rebels in the coming Attack Phase. If no
+   * units are present, the rebels take ownership immediately and block that
+   * player's unit purchases until the capital is recaptured.
    */
   private spawnRebelArmy(
     state: GameState,
@@ -149,6 +171,7 @@ export class EndTurnCommand implements Command {
     readonly units: readonly UnitInstance[];
     readonly regionId: string;
     readonly nextUnitInstanceId: number;
+    readonly capitalTaken: boolean;
   } | null {
     const faction = this.factions[player.factionId];
     const capitalRegion = faction ? state.regions[faction.capitalRegionId] : undefined;
@@ -172,7 +195,12 @@ export class EndTurnCommand implements Command {
         counter += 1;
       }
     }
-    return { units, regionId: capitalRegion.id, nextUnitInstanceId: counter };
+    return {
+      units,
+      regionId: capitalRegion.id,
+      nextUnitInstanceId: counter,
+      capitalTaken: !state.units.some((unit) => unit.regionId === capitalRegion.id),
+    };
   }
 }
 

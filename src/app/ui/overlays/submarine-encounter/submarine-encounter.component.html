@@ -1,0 +1,20 @@
+@if (movementStore.submarineEncounter()) {
+  <div class="submarine-encounter" role="alertdialog" aria-modal="true" aria-labelledby="submarine-encounter-title">
+    <section class="submarine-encounter__card wwiii-panel">
+      <p class="submarine-encounter__kicker">Submarine Contact</p>
+      <h1 id="submarine-encounter-title" class="submarine-encounter__title">Sea Zone {{ seaZoneLabel() }}</h1>
+      <p class="submarine-encounter__text">
+        Enemy ships are present, but no Destroyer detected. Your Submarine may remain submerged and pass through,
+        or declare a surprise attack.
+      </p>
+      <div class="submarine-encounter__actions">
+        <button type="button" (click)="passThrough()">Submerge and Pass</button>
+        <button type="button" class="submarine-encounter__attack" (click)="attack()">Surprise Attack</button>
+      </div>
+      <p class="submarine-encounter__hint">
+        Surprise attack: Submarines roll first. Every hit removes an enemy sea unit before it can return fire. A
+        miss starts normal battle.
+      </p>
+    </section>
+  </div>
+}

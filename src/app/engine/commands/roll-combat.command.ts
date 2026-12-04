@@ -66,21 +66,29 @@ export class RollCombatCommand implements Command {
 
     const combat: RegionCombat =
       state.combats[this.regionId] ??
-      this.rules.createInitialCombat(state, this.regionId, this.playerId, this.unitCatalog);
+      this.rules.createInitialCombat(state, this.regionId, this.playerId, this.unitCatalog, this.factions);
 
-    if (combat.step !== 'attackerRoll' && combat.step !== 'defenderRoll') {
+    const isSurpriseRoll = combat.step === 'submarineSurpriseRoll';
+    if (combat.step !== 'attackerRoll' && combat.step !== 'defenderRoll' && !isSurpriseRoll) {
       return reject('Resolve the current step before rolling again');
     }
 
     const isAttackerRoll = combat.step === 'attackerRoll';
-    const rollingSide = isAttackerRoll ? attackers : defenders;
-    const opposingCount = isAttackerRoll ? defenders.length : attackers.length;
+    const attackerSideRoll = isAttackerRoll || isSurpriseRoll;
+    const rollingSide = isSurpriseRoll
+      ? attackers.filter((unit) => this.unitCatalog[unit.unitId]?.submarineSurpriseAttack === true)
+      : isAttackerRoll
+        ? attackers
+        : defenders;
+    const opposingCount = attackerSideRoll ? defenders.length : attackers.length;
 
     let seed = state.randomSeed;
     const rolls: CombatDieRoll[] = [];
     let hits = 0;
     for (const unit of rollingSide) {
-      const value = isAttackerRoll ? this.unitCatalog[unit.unitId]?.attack : this.unitCatalog[unit.unitId]?.defense;
+      const value = attackerSideRoll
+        ? this.unitCatalog[unit.unitId]?.attack
+        : this.unitCatalog[unit.unitId]?.defense;
       if (!value || value <= 0) {
         continue;
       }
@@ -100,7 +108,10 @@ export class RollCombatCommand implements Command {
     let pendingDefenderCasualties = combat.pendingDefenderCasualties;
     let pendingAttackerCasualties = combat.pendingAttackerCasualties;
 
-    if (isAttackerRoll) {
+    if (isSurpriseRoll) {
+      pendingDefenderCasualties = pendingCasualties;
+      nextStep = pendingCasualties > 0 ? 'submarineSurpriseCasualty' : 'attackerRoll';
+    } else if (isAttackerRoll) {
       pendingDefenderCasualties = pendingCasualties;
       nextStep = 'defenderRoll';
     } else {
@@ -125,8 +136,8 @@ export class RollCombatCommand implements Command {
       // Clearing the other side's stale roll from last round when a fresh
       // attacker roll starts a new round — otherwise it would keep showing
       // last round's numbers as if the defender had already rolled again.
-      lastAttackerRolls: isAttackerRoll ? rolls : combat.lastAttackerRolls,
-      lastDefenderRolls: isAttackerRoll ? [] : rolls,
+      lastAttackerRolls: isAttackerRoll || isSurpriseRoll ? rolls : combat.lastAttackerRolls,
+      lastDefenderRolls: isAttackerRoll || isSurpriseRoll ? [] : rolls,
       attackerCasualties: combat.attackerCasualties,
       defenderCasualties: combat.defenderCasualties,
       armedMissileUnitId: combat.armedMissileUnitId,

@@ -16,14 +16,18 @@ interface CombatSlice {
   readonly combatRegionId: string | null;
   readonly combatRejectionReason: string | null;
   readonly combatOutcomeMessage: string | null;
+  readonly combatOutcomeWon: boolean | null;
   readonly missileStrikeMessage: string | null;
+  readonly missileWarningMessage: string | null;
 }
 
 const initialState: CombatSlice = {
   combatRegionId: null,
   combatRejectionReason: null,
   combatOutcomeMessage: null,
+  combatOutcomeWon: null,
   missileStrikeMessage: null,
+  missileWarningMessage: null,
 };
 
 const rules = new RulesEngine();
@@ -58,7 +62,10 @@ export const CombatStore = signalStore(
         if (!state || !regionId || !playerId) {
           return null;
         }
-        return state.combats[regionId] ?? rules.createInitialCombat(state, regionId, playerId, gameCoreStore.units());
+        return (
+          state.combats[regionId] ??
+          rules.createInitialCombat(state, regionId, playerId, gameCoreStore.units(), gameCoreStore.factions())
+        );
       }),
     };
   }),
@@ -97,6 +104,18 @@ export const CombatStore = signalStore(
           case 'CasualtyRemoved':
             patchState(store, { combatRejectionReason: null });
             break;
+          case 'MissileStrikeResolved': {
+            const missileName = gameCoreStore.units()[event.missileId]?.name ?? event.missileId;
+            patchState(store, {
+              missileWarningMessage:
+                event.outcome === 'miss'
+                  ? `${missileName} missed its target${event.attackRoll === null ? '' : ` (rolled ${event.attackRoll})`}.`
+                  : event.outcome === 'intercepted'
+                    ? `${missileName} was intercepted before it reached the target.`
+                    : null,
+            });
+            break;
+          }
           case 'RegionCombatResolved': {
             // A sea zone isn't ownable — "captured" there means "won the naval
             // battle" (the enemy fleet was destroyed), not a territory flip.
@@ -107,13 +126,23 @@ export const CombatStore = signalStore(
                 : 'Your fleet was destroyed.'
               : event.captured
                 ? 'Region captured!'
-                : 'Attack failed — the region stays with its current owner.';
-            patchState(store, { combatRejectionReason: null, combatOutcomeMessage: message });
+                : event.attackerWon
+                  ? 'Enemy force destroyed! No surviving capture-capable unit remained, so ownership did not change.'
+                  : 'Attack failed — the region stays with its current owner.';
+            patchState(store, {
+              combatRejectionReason: null,
+              combatOutcomeMessage: message,
+              combatOutcomeWon: event.attackerWon,
+            });
             break;
           }
           case 'PhaseAdvanced':
           case 'TurnEnded':
-            patchState(store, { combatRejectionReason: null, missileStrikeMessage: null });
+            patchState(store, {
+              combatRejectionReason: null,
+              missileStrikeMessage: null,
+              missileWarningMessage: null,
+            });
             break;
           default:
             if (clearsAllRejectionBanners(event)) {
@@ -126,10 +155,15 @@ export const CombatStore = signalStore(
     return {
       /** Opens the combat board modal for a contested region (PROJECT_RULES.md sections 9-14). */
       openCombat(regionId: string): void {
-        patchState(store, { combatRegionId: regionId, combatOutcomeMessage: null, combatRejectionReason: null });
+        patchState(store, {
+          combatRegionId: regionId,
+          combatOutcomeMessage: null,
+          combatOutcomeWon: null,
+          combatRejectionReason: null,
+        });
       },
       closeCombat(): void {
-        patchState(store, { combatRegionId: null, combatOutcomeMessage: null });
+        patchState(store, { combatRegionId: null, combatOutcomeMessage: null, combatOutcomeWon: null });
       },
       /** Rolls the next round of dice for whichever side is up in a region's Attack Phase battle. */
       rollCombat(playerId: string, regionId: string): void {

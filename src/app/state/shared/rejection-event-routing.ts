@@ -21,6 +21,7 @@ const OWNED_EVENT_TYPES: ReadonlySet<GameEngineEvent['type']> = new Set<GameEngi
   'RegionContested',
   'MissileStrikeDeclared',
   'MissileFired',
+  'MissileStrikeResolved',
   'PurchaseRejected',
   'MovementRejected',
   'PublicSpendingRejected',

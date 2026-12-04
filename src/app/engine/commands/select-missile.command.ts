@@ -50,7 +50,7 @@ export class SelectMissileCommand implements Command {
 
     const combat: RegionCombat =
       state.combats[this.regionId] ??
-      this.rules.createInitialCombat(state, this.regionId, this.playerId, this.unitCatalog);
+      this.rules.createInitialCombat(state, this.regionId, this.playerId, this.unitCatalog, this.factions);
     if (combat.step !== 'missileChoice') {
       return reject('No missile strike is pending in this region');
     }

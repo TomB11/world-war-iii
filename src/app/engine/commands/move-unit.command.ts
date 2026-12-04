@@ -92,6 +92,18 @@ export class MoveUnitCommand implements Command {
         toRegionId: this.destinationRegionId,
       },
     ];
-    return { state: { ...state, units: nextUnits }, events };
+    const tacticalMoveRecords =
+      state.phase === 'tacticalMoves'
+        ? [
+            ...(state.tacticalMoveRecords ?? []),
+            {
+              unitInstanceId: this.unitInstanceId,
+              fromRegionId,
+              toRegionId: this.destinationRegionId,
+              movesBefore: unit.movesRemaining,
+            },
+          ]
+        : state.tacticalMoveRecords ?? [];
+    return { state: { ...state, units: nextUnits, tacticalMoveRecords }, events };
   }
 }

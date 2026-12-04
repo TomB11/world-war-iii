@@ -1,0 +1,63 @@
+:host {
+  display: contents;
+}
+
+.submarine-encounter {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(3, 8, 13, 0.84);
+  backdrop-filter: blur(4px);
+}
+
+.submarine-encounter__card {
+  width: min(500px, 92vw);
+  padding: 28px;
+}
+
+.submarine-encounter__kicker {
+  margin: 0 0 5px;
+  color: var(--wwiii-accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.submarine-encounter__title {
+  margin: 0;
+  color: var(--wwiii-text);
+  font-size: 24px;
+}
+
+.submarine-encounter__text {
+  margin: 16px 0 20px;
+  color: var(--wwiii-text);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.submarine-encounter__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+
+  button {
+    padding: 11px 12px;
+  }
+}
+
+.submarine-encounter__attack {
+  border-color: var(--wwiii-danger);
+}
+
+.submarine-encounter__hint {
+  margin: 16px 0 0;
+  color: var(--wwiii-text-dim);
+  font-size: 11px;
+  line-height: 1.5;
+}

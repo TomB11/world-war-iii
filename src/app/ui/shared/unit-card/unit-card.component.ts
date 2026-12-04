@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { UnitIconComponent } from '../unit-icon/unit-icon.component';
+import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
+import { GameCoreStore } from '../../../state/core/game-core.store';
 
 /**
  * One "unit + quantity" card — icon in a framed slot, name × count label
@@ -22,6 +24,8 @@ import { UnitIconComponent } from '../unit-icon/unit-icon.component';
   styleUrl: './unit-card.component.scss',
 })
 export class UnitCardComponent {
+  private readonly gameCoreStore = inject(GameCoreStore);
+
   readonly unitId = input.required<string>();
   readonly unitName = input.required<string>();
   readonly ownerId = input.required<string | null>();
@@ -34,8 +38,35 @@ export class UnitCardComponent {
   /** Owner's flag (same asset the map uses for owned regions); null for an unowned unit. */
   protected readonly flagPath = computed(() => {
     const ownerId = this.ownerId();
-    return ownerId ? `assets/flags/${ownerId}.png` : null;
+    return ownerId ? getOwnerFlagPath(ownerId) : null;
   });
+
+  protected readonly unitDefinition = computed(() => this.gameCoreStore.units()[this.unitId()] ?? null);
+  protected readonly unitType = computed(() => {
+    const category = this.unitDefinition()?.category;
+    return category ? `${category.charAt(0).toUpperCase()}${category.slice(1)}` : 'Unknown';
+  });
+  protected readonly attackLabel = computed(() => {
+    const attack = this.unitDefinition()?.attack ?? 0;
+    return attack > 0 ? `≤ ${attack} on d6` : 'Cannot attack';
+  });
+  protected readonly tooltipTitle = computed(
+    () => {
+      const unit = this.unitDefinition();
+      if (!unit) {
+        return `${this.unitName()} × ${this.quantity()}`;
+      }
+      const ability = unit.specialAbility ? `\nSpecial: ${unit.specialAbility}` : '';
+      return [
+        `${this.unitName()} × ${this.quantity()}`,
+        `Type: ${this.unitType()}`,
+        `Movement: ${unit.movement}`,
+        `Attack: ${this.attackLabel()}`,
+        `Defense: ${unit.defense > 0 ? `≤ ${unit.defense} on d6` : 'No defense roll'}`,
+        `Cost: ${unit.cost}${ability}`,
+      ].join('\n');
+    },
+  );
 
   readonly dragStart = output<PointerEvent>();
 }

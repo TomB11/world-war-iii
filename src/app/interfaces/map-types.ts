@@ -13,10 +13,9 @@ export interface MapPoint {
 
 /**
  * Tracks an in-progress unit drag (pick up -> drop on a legal destination).
- * The two destination sets are disjoint: dropping on a moveDestination does
- * a plain move, dropping on an attackTarget declares an attack (moving into
- * an enemy region — only populated during the Attack Moves phase). Which
- * action fires is decided by the drop target, not at pickup.
+ * Usually the two destination sets are disjoint. A Submarine is the
+ * intentional exception: an occupied sea zone without a Destroyer is both a
+ * legal pass-through move and an attack target, so the drop opens a choice.
  */
 export interface UnitDragState {
   readonly unitInstanceId: string;
@@ -24,6 +23,8 @@ export interface UnitDragState {
   readonly originId: string;
   readonly moveDestinations: readonly string[];
   readonly attackTargets: readonly string[];
+  /** Coastal regions that would unload this embarked unit instead of moving it normally. */
+  readonly unloadTargets: readonly string[];
   /** Sea-zone ids that would load this unit onto a transport there (seaZoneId -> transportId). */
   readonly loadTargets: ReadonlyMap<string, string>;
 }

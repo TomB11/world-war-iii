@@ -190,12 +190,8 @@ export class RulesEngine {
           candidate.regionId !== seaZone.id ||
           candidate.ownerId !== unit.ownerId ||
           (candidateDef?.transportCapacity ?? 0) <= 0 ||
-          !this.transportHasFreeSlot(state, candidate, isAir, unitCatalog)
+          !this.canLoadUnitOntoTransport(state, unit, candidate, unitCatalog)
         ) {
-          return false;
-        }
-        // Fighters need a carrier; helicopters/land units don't.
-        if (isAir && unitDef.requiresCarrier && !candidateDef?.transportAcceptsFighters) {
           return false;
         }
         return true;
@@ -205,6 +201,65 @@ export class RulesEngine {
       }
     }
     return targets;
+  }
+
+  /** Whether one exact passenger can use a free, correctly typed slot on this transport. */
+  canLoadUnitOntoTransport(
+    state: GameState,
+    passenger: UnitInstance,
+    transport: UnitInstance,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  ): boolean {
+    const passengerDef = unitCatalog[passenger.unitId];
+    const transportDef = unitCatalog[transport.unitId];
+    if (!passengerDef || !transportDef || transportDef.transportCapacity <= 0 || passengerDef.transportCapacity > 0) {
+      return false;
+    }
+    if (
+      transportDef.transportAllowedUnitIds &&
+      !transportDef.transportAllowedUnitIds.includes(passenger.unitId)
+    ) {
+      return false;
+    }
+    const isAirPassenger = passengerDef.category === 'air';
+    if (!isAirPassenger && passengerDef.category !== 'land' && passengerDef.category !== 'support') {
+      return false;
+    }
+    if (isAirPassenger && passengerDef.requiresCarrier && !transportDef.transportAcceptsFighters) {
+      return false;
+    }
+    return this.transportHasFreeSlotForUnit(state, transport, passenger, isAirPassenger, unitCatalog);
+  }
+
+  /** A same-owner naval unit at a sea-zone drop location, used to turn even invalid load drops into an informative command rejection. */
+  getTransportDropTarget(
+    state: GameState,
+    passenger: UnitInstance,
+    seaZoneId: string,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  ): string | null {
+    if (!state.seaZones[seaZoneId]) {
+      return null;
+    }
+    const passengerDef = unitCatalog[passenger.unitId];
+    if (
+      !passengerDef ||
+      passengerDef.category === 'naval' ||
+      passengerDef.category === 'missile' ||
+      passengerDef.transportCapacity > 0
+    ) {
+      return null;
+    }
+    const navalUnits = state.units.filter(
+      (candidate) =>
+        candidate.regionId === seaZoneId &&
+        candidate.ownerId === passenger.ownerId &&
+        unitCatalog[candidate.unitId]?.category === 'naval',
+    );
+    const transport =
+      navalUnits.find((candidate) => (unitCatalog[candidate.unitId]?.transportCapacity ?? 0) > 0) ??
+      navalUnits[0];
+    return transport?.id ?? null;
   }
 
   /**
@@ -244,9 +299,10 @@ export class RulesEngine {
     });
   }
 
-  private transportHasFreeSlot(
+  private transportHasFreeSlotForUnit(
     state: GameState,
     transport: UnitInstance,
+    passenger: UnitInstance,
     isAirPassenger: boolean,
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
   ): boolean {
@@ -257,17 +313,20 @@ export class RulesEngine {
     const capacity = isAirPassenger
       ? transportDef.transportAirCapacity ?? 0
       : transportDef.transportLandCapacity ?? 0;
-    if (capacity <= 0) {
-      return false;
-    }
-    const occupied = state.units.filter((u) => {
-      if (u.transportedBy !== transport.id) {
-        return false;
-      }
-      const embarkedIsAir = unitCatalog[u.unitId]?.category === 'air';
-      return isAirPassenger ? embarkedIsAir : !embarkedIsAir;
-    }).length;
-    return occupied < capacity;
+    const required = transportDef.transportPassengerSlotCosts?.[passenger.unitId] ?? 1;
+    const occupied = state.units
+      .filter((candidate) => {
+        if (candidate.transportedBy !== transport.id) {
+          return false;
+        }
+        const embarkedIsAir = unitCatalog[candidate.unitId]?.category === 'air';
+        return isAirPassenger ? embarkedIsAir : !embarkedIsAir;
+      })
+      .reduce(
+        (total, candidate) => total + (transportDef.transportPassengerSlotCosts?.[candidate.unitId] ?? 1),
+        0,
+      );
+    return capacity - occupied >= required;
   }
 
   /** Count of white-star regions (PROJECT_RULES.md section 2) currently owned by the given player. */
@@ -352,6 +411,17 @@ export class RulesEngine {
       if (!owners.has(playerId)) {
         continue;
       }
+      if (
+        state.seaZones[regionId] &&
+        !state.attackRecords.some((record) => {
+          if (record.toRegionId !== regionId || record.kind !== 'contest') {
+            return false;
+          }
+          return this.getUnitInstance(state, record.unitInstanceId)?.ownerId === playerId;
+        })
+      ) {
+        continue;
+      }
       const hasHostileOwner = [...owners].some(
         (ownerId) => ownerId !== playerId && !this.isAllied(state, ownerId, playerId, factions),
       );
@@ -403,17 +473,23 @@ export class RulesEngine {
     );
   }
 
-  /** A fresh RegionCombat for a newly-opened battle, starting with the missile sub-phase when one is pending (see hasPendingMissileStrike), otherwise straight into normal combat. */
+  /** A fresh RegionCombat for a newly-opened battle. */
   createInitialCombat(
     state: GameState,
     regionId: string,
     playerId: string,
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    factions: Readonly<Record<string, Faction>> = {},
   ): RegionCombat {
+    const hasSubmarineSurprise = this.hasPendingSubmarineSurprise(state, regionId, playerId, unitCatalog, factions);
     return {
       regionId,
       round: 1,
-      step: this.hasPendingMissileStrike(state, regionId, playerId, unitCatalog) ? 'missileChoice' : 'attackerRoll',
+      step: this.hasPendingMissileStrike(state, regionId, playerId, unitCatalog)
+        ? 'missileChoice'
+        : hasSubmarineSurprise
+          ? 'submarineSurpriseRoll'
+          : 'attackerRoll',
       pendingDefenderCasualties: 0,
       pendingAttackerCasualties: 0,
       lastAttackerRolls: [],
@@ -423,6 +499,42 @@ export class RulesEngine {
       armedMissileUnitId: null,
       missileResult: null,
     };
+  }
+
+  /** Whether a submarine declared this naval attack and the defending force does not contain a blocking warship. */
+  hasPendingSubmarineSurprise(
+    state: GameState,
+    regionId: string,
+    playerId: string,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    factions: Readonly<Record<string, Faction>> = {},
+  ): boolean {
+    if (!state.seaZones[regionId]) {
+      return false;
+    }
+    const attackingSubmarine = [...state.attackRecords].reverse().find((record) => {
+      if (record.toRegionId !== regionId || record.kind !== 'contest') {
+        return false;
+      }
+      const unit = this.getUnitInstance(state, record.unitInstanceId);
+      return (
+        unit !== null &&
+        unit.ownerId === playerId &&
+        unit.regionId === regionId &&
+        unitCatalog[unit.unitId]?.submarineSurpriseAttack === true
+      );
+    });
+    if (!attackingSubmarine) {
+      return false;
+    }
+    const attacker = this.getUnitInstance(state, attackingSubmarine.unitInstanceId);
+    const blockedUnitIds = attacker ? unitCatalog[attacker.unitId]?.navalBypassBlockedUnitIds ?? [] : [];
+    return !state.units.some(
+      (unit) =>
+        unit.regionId === regionId &&
+        this.isHostileTo(state, unit.ownerId, playerId, factions) &&
+        blockedUnitIds.includes(unit.unitId),
+    );
   }
 
   /**
@@ -464,7 +576,7 @@ export class RulesEngine {
   }
 
   /**
-   * Regions a Rocket System may declare a missile strike on this turn
+   * Regions a missile-capable launcher may declare a strike on this turn
    * (PROJECT_RULES.md section 15/16) — missiles fly over any terrain, so the
    * path may cross enemy/neutral regions, and the hop cap isn't the
    * launcher's own movesRemaining
@@ -514,10 +626,10 @@ export class RulesEngine {
 
   /**
    * Attack Moves targets (PROJECT_RULES.md sections 7/8): reachable hostile
-   * regions. A Rocket System (canDeclareMissile) doesn't attack by moving in
-   * — its "attack" is a missile declaration, so its targets come from
-   * getMissileStrikeTargets instead (whatever range its Reserve currently
-   * supports, section 16), not this unit's own movement reach.
+   * regions. A Rocket System only attacks by missile, so its targets come
+   * from getMissileStrikeTargets instead (whatever range its Reserve currently
+   * supports). A Destroyer keeps its normal naval attack targets as well as
+   * missile targets.
    */
   getLegalAttackTargets(
     state: GameState,
@@ -525,10 +637,17 @@ export class RulesEngine {
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
     factions: Readonly<Record<string, Faction>>,
   ): readonly string[] {
-    if (unitCatalog[unit.unitId]?.canDeclareMissile) {
+    const unitDef = unitCatalog[unit.unitId];
+    if (unitDef?.canDeclareMissile && unitDef.category !== 'naval') {
       return [...this.getMissileStrikeTargets(state, unit, unitCatalog, factions).keys()];
     }
-    return [...this.computeReach(state, unit, unitCatalog, factions).attacks.keys()];
+    const targets = new Set(this.computeReach(state, unit, unitCatalog, factions).attacks.keys());
+    if (unitDef?.canDeclareMissile) {
+      for (const target of this.getMissileStrikeTargets(state, unit, unitCatalog, factions).keys()) {
+        targets.add(target);
+      }
+    }
+    return [...targets];
   }
 
   /** Whether any unit not allied with `ownerId` (a different team, PROJECT_RULES.md section 2) currently sits in `regionId` — enemy defenders, or a neutral garrison. A teammate's units never count, even under a different player id. */
@@ -595,19 +714,32 @@ export class RulesEngine {
     return unitCatalog[unit.unitId]?.category === 'air';
   }
 
-  /** Can a path pass THROUGH this location? Air flies over anything; land needs friendly/empty; naval needs a sea zone free of hostile (non-allied) ships (a plain move can't sail through/into a contested zone — that's what AttackCommand's naval branch is for). */
+  /** Can a path pass THROUGH this location? Submarines ignore every hostile ship except unit ids listed in their data. */
   private isTraversable(
     state: GameState,
     id: string,
     ownerId: string,
     category: string | undefined,
+    unitDef: UnitDefinition | undefined,
     factions: Readonly<Record<string, Faction>>,
   ): boolean {
     if (category === 'naval') {
-      return id in state.seaZones && !this.isHostileSeaZone(state, id, ownerId, factions);
+      if (!(id in state.seaZones)) {
+        return false;
+      }
+      const blockedUnitIds = unitDef?.navalBypassBlockedUnitIds;
+      if (!blockedUnitIds) {
+        return !this.isHostileSeaZone(state, id, ownerId, factions);
+      }
+      return !state.units.some(
+        (unit) =>
+          unit.regionId === id &&
+          !this.isAllied(state, unit.ownerId, ownerId, factions) &&
+          blockedUnitIds.includes(unit.unitId),
+      );
     }
     if (category === 'air') {
-      return id in state.regions;
+      return id in state.regions || id in state.seaZones;
     }
     const region = state.regions[id];
     if (!region) {
@@ -634,7 +766,7 @@ export class RulesEngine {
     return region.ownerId === null && !state.units.some((u) => u.regionId === id);
   }
 
-  /** Category-specific one-hop neighbours of a location for path-finding (straits included per land/air rules). */
+  /** Category-specific one-hop neighbours of a location for path-finding (straits and sea-zone links included per land/air rules). */
   private oneHopNeighbours(
     state: GameState,
     unit: UnitInstance,
@@ -644,6 +776,26 @@ export class RulesEngine {
     if (category === 'naval') {
       const seaZone = state.seaZones[fromId];
       return seaZone ? seaZone.neighbors.filter((id) => id in state.seaZones) : [];
+    }
+    if (category === 'air') {
+      const seaZone = state.seaZones[fromId];
+      if (seaZone) {
+        return [
+          ...seaZone.neighbors.filter((id) => id in state.seaZones),
+          ...seaZone.adjacentRegionIds.filter((id) => id in state.regions),
+        ];
+      }
+      const region = state.regions[fromId];
+      if (!region) {
+        return [];
+      }
+      const adjacentSeaZones = Object.values(state.seaZones)
+        .filter((candidate) => candidate.adjacentRegionIds.includes(fromId))
+        .map((candidate) => candidate.id);
+      const straitLandings = state.straits.flatMap((strait) =>
+        strait.regionA === fromId ? [strait.regionB] : strait.regionB === fromId ? [strait.regionA] : [],
+      );
+      return [...region.neighbors, ...straitLandings, ...adjacentSeaZones];
     }
     const region = state.regions[fromId];
     if (!region) {
@@ -656,14 +808,10 @@ export class RulesEngine {
       if (!otherSide) {
         continue;
       }
-      if (category === 'air') {
-        result.push(otherSide); // air ignores terrain/strait ownership
-      } else {
-        const regionA = state.regions[strait.regionA];
-        const regionB = state.regions[strait.regionB];
-        if (regionA?.ownerId === unit.ownerId && regionB?.ownerId === unit.ownerId) {
-          result.push(otherSide);
-        }
+      const regionA = state.regions[strait.regionA];
+      const regionB = state.regions[strait.regionB];
+      if (regionA?.ownerId === unit.ownerId && regionB?.ownerId === unit.ownerId) {
+        result.push(otherSide);
       }
     }
     return result;
@@ -686,6 +834,7 @@ export class RulesEngine {
     categoryOverride?: string,
   ): { moves: Map<string, number>; attacks: Map<string, number> } {
     const category = categoryOverride ?? unitCatalog[unit.unitId]?.category;
+    const unitDef = unitCatalog[unit.unitId];
     const maxMoves = maxMovesOverride ?? unit.movesRemaining;
     const distance = new Map<string, number>([[unit.regionId, 0]]);
     const moves = new Map<string, number>();
@@ -713,7 +862,7 @@ export class RulesEngine {
             attacks.set(neighbour, nextDistance);
           }
         }
-        if (this.isTraversable(state, neighbour, unit.ownerId, category, factions)) {
+        if (this.isTraversable(state, neighbour, unit.ownerId, category, unitDef, factions)) {
           const existing = distance.get(neighbour);
           if (existing === undefined || nextDistance < existing) {
             distance.set(neighbour, nextDistance);

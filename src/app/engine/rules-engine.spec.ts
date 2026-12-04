@@ -10,6 +10,14 @@ describe('RulesEngine movement/attack reach (computeReach)', () => {
     infantry: unitDef({ id: 'infantry', category: 'land', movement: 2 }),
     fighter: unitDef({ id: 'fighter', category: 'air', movement: 3 }),
     destroyer: unitDef({ id: 'destroyer', category: 'naval', movement: 2 }),
+    submarine: unitDef({
+      id: 'submarine',
+      category: 'naval',
+      movement: 2,
+      navalBypassBlockedUnitIds: ['destroyer'],
+      submarineSurpriseAttack: true,
+    }),
+    'stealth-boat': unitDef({ id: 'stealth-boat', category: 'naval', movement: 2 }),
   };
 
   it('reaches an empty friendly-adjacent region as a move, multi-hop up to movesRemaining', () => {
@@ -96,6 +104,45 @@ describe('RulesEngine movement/attack reach (computeReach)', () => {
     const moves = rules.getReachableMoves(state, unit, catalog, {});
 
     expect(moves.get('c')).toBe(2);
+  });
+
+  it('an air unit can cross sea zones to attack from an island without land neighbors', () => {
+    const state = testState({
+      regions: {
+        island: region({ id: 'island', ownerId: 'p1', neighbors: [] }),
+        coast: region({ id: 'coast', ownerId: 'p2', neighbors: [] }),
+      },
+      seaZones: {
+        sea1: { id: 'sea1', label: '1', position: { x: 0, y: 0 }, neighbors: ['sea2'], adjacentRegionIds: ['island'] },
+        sea2: { id: 'sea2', label: '2', position: { x: 1, y: 0 }, neighbors: ['sea1'], adjacentRegionIds: ['coast'] },
+      },
+      units: [unitInstance({ id: 'fighter-1', unitId: 'fighter', ownerId: 'p1', regionId: 'island', movesRemaining: 3 })],
+    });
+
+    const attacks = rules.getReachableAttacks(state, state.units[0], catalog, {});
+
+    expect(attacks.get('coast')).toBe(3);
+  });
+
+  it('treats a surviving hostile Fighter as a battle defender when the region owner brings units back in', () => {
+    const state = testState({
+      activePlayerId: 'p2',
+      regions: {
+        home: region({ id: 'home', ownerId: 'p2', neighbors: ['occupied'] }),
+        occupied: region({ id: 'occupied', ownerId: 'p2', neighbors: ['home'] }),
+      },
+      units: [
+        unitInstance({ id: 'inf-1', unitId: 'infantry', ownerId: 'p2', regionId: 'home', movesRemaining: 1 }),
+        unitInstance({ id: 'inf-2', unitId: 'infantry', ownerId: 'p2', regionId: 'occupied' }),
+        unitInstance({ id: 'fighter-1', unitId: 'fighter', ownerId: 'p1', regionId: 'occupied' }),
+      ],
+    });
+
+    const attacks = rules.getLegalAttackTargets(state, state.units[0], catalog, {});
+    const contested = rules.getContestedRegionIds(state, 'p2', {});
+
+    expect(attacks).toContain('occupied');
+    expect(contested).toContain('occupied');
   });
 
   it('a naval unit moves only through sea zones, following SeaZone.neighbors', () => {
@@ -193,6 +240,48 @@ describe('RulesEngine movement/attack reach (computeReach)', () => {
     expect(moves.get('s2')).toBe(1);
     expect(attacks.has('s2')).toBe(false);
   });
+
+  it('a submarine can pass through a non-destroyer enemy ship and continue for its full two-zone movement', () => {
+    const state = testState({
+      seaZones: {
+        s1: { id: 's1', label: '1', position: { x: 0, y: 0 }, neighbors: ['s2'], adjacentRegionIds: [] },
+        s2: { id: 's2', label: '2', position: { x: 0, y: 0 }, neighbors: ['s1', 's3'], adjacentRegionIds: [] },
+        s3: { id: 's3', label: '3', position: { x: 0, y: 0 }, neighbors: ['s2'], adjacentRegionIds: [] },
+      },
+      units: [
+        unitInstance({ id: 'sub', unitId: 'submarine', ownerId: 'p1', regionId: 's1', movesRemaining: 2 }),
+        unitInstance({ id: 'enemy-boat', unitId: 'stealth-boat', ownerId: 'p2', regionId: 's2' }),
+      ],
+    });
+
+    const moves = rules.getReachableMoves(state, state.units[0], catalog, {});
+    const attacks = rules.getReachableAttacks(state, state.units[0], catalog, {});
+
+    expect(moves.get('s2')).toBe(1);
+    expect(moves.get('s3')).toBe(2);
+    expect(attacks.get('s2')).toBe(1);
+  });
+
+  it('an enemy Destroyer blocks a submarine from entering or passing through its sea zone', () => {
+    const state = testState({
+      seaZones: {
+        s1: { id: 's1', label: '1', position: { x: 0, y: 0 }, neighbors: ['s2'], adjacentRegionIds: [] },
+        s2: { id: 's2', label: '2', position: { x: 0, y: 0 }, neighbors: ['s1', 's3'], adjacentRegionIds: [] },
+        s3: { id: 's3', label: '3', position: { x: 0, y: 0 }, neighbors: ['s2'], adjacentRegionIds: [] },
+      },
+      units: [
+        unitInstance({ id: 'sub', unitId: 'submarine', ownerId: 'p1', regionId: 's1', movesRemaining: 2 }),
+        unitInstance({ id: 'enemy-destroyer', unitId: 'destroyer', ownerId: 'p2', regionId: 's2' }),
+      ],
+    });
+
+    const moves = rules.getReachableMoves(state, state.units[0], catalog, {});
+    const attacks = rules.getReachableAttacks(state, state.units[0], catalog, {});
+
+    expect(moves.has('s2')).toBe(false);
+    expect(moves.has('s3')).toBe(false);
+    expect(attacks.get('s2')).toBe(1);
+  });
 });
 
 describe('RulesEngine team alliance (PROJECT_RULES.md section 2 — teammates never fight each other)', () => {
@@ -285,6 +374,50 @@ describe('RulesEngine team alliance (PROJECT_RULES.md section 2 — teammates ne
 
     expect(rules.getContestedRegionIds(state, 'p1', factions)).toEqual(['front']);
   });
+
+  it('does not open combat for a submarine that only passed through an occupied sea zone', () => {
+    const state = testState({
+      phase: 'attack',
+      activePlayerId: 'p1',
+      players: [player({ id: 'p1' }), player({ id: 'p2' })],
+      seaZones: {
+        sea1: { id: 'sea1', label: '1', position: { x: 0, y: 0 }, neighbors: [], adjacentRegionIds: [] },
+      },
+      units: [
+        unitInstance({ id: 'sub', unitId: 'submarine', ownerId: 'p1', regionId: 'sea1' }),
+        unitInstance({ id: 'boat', unitId: 'stealth-boat', ownerId: 'p2', regionId: 'sea1' }),
+      ],
+    });
+
+    expect(rules.getContestedRegionIds(state, 'p1', {})).toEqual([]);
+  });
+
+  it('opens a naval battle when the co-location came from an explicit attack', () => {
+    const state = testState({
+      phase: 'attack',
+      activePlayerId: 'p1',
+      players: [player({ id: 'p1' }), player({ id: 'p2' })],
+      seaZones: {
+        sea1: { id: 'sea1', label: '1', position: { x: 0, y: 0 }, neighbors: [], adjacentRegionIds: [] },
+      },
+      units: [
+        unitInstance({ id: 'sub', unitId: 'submarine', ownerId: 'p1', regionId: 'sea1' }),
+        unitInstance({ id: 'boat', unitId: 'stealth-boat', ownerId: 'p2', regionId: 'sea1' }),
+      ],
+      attackRecords: [
+        {
+          kind: 'contest',
+          unitInstanceId: 'sub',
+          fromRegionId: 'sea2',
+          toRegionId: 'sea1',
+          movesBefore: 2,
+          hadFoughtBefore: false,
+        },
+      ],
+    });
+
+    expect(rules.getContestedRegionIds(state, 'p1', {})).toEqual(['sea1']);
+  });
 });
 
 describe('RulesEngine.isCombatParticipant (PROJECT_RULES.md section 30 extension: naval battles)', () => {
@@ -351,6 +484,40 @@ describe('RulesEngine.hasPendingMissileStrike / createInitialCombat (PROJECT_RUL
       players: [player({ id: 'p1', reserve: [{ unitId: 'missile-a', quantity: 1 }] })],
     });
     expect(rules.hasPendingMissileStrike(state, 'front', 'p1', catalog)).toBe(false);
+  });
+
+  it('opens a declared submarine attack with the surprise roll', () => {
+    const seaCatalog: Readonly<Record<string, UnitDefinition>> = {
+      submarine: unitDef({
+        id: 'submarine',
+        category: 'naval',
+        submarineSurpriseAttack: true,
+        navalBypassBlockedUnitIds: ['destroyer'],
+      }),
+      'stealth-boat': unitDef({ id: 'stealth-boat', category: 'naval' }),
+    };
+    const state = testState({
+      seaZones: {
+        'sea-1': { id: 'sea-1', label: '1', position: { x: 0, y: 0 }, neighbors: [], adjacentRegionIds: [] },
+      },
+      players: [player({ id: 'p1' }), player({ id: 'p2' })],
+      units: [
+        unitInstance({ id: 'sub', unitId: 'submarine', ownerId: 'p1', regionId: 'sea-1' }),
+        unitInstance({ id: 'boat', unitId: 'stealth-boat', ownerId: 'p2', regionId: 'sea-1' }),
+      ],
+      attackRecords: [
+        {
+          kind: 'contest',
+          unitInstanceId: 'sub',
+          fromRegionId: 'sea-2',
+          toRegionId: 'sea-1',
+          movesBefore: 2,
+          hadFoughtBefore: false,
+        },
+      ],
+    });
+
+    expect(rules.createInitialCombat(state, 'sea-1', 'p1', seaCatalog).step).toBe('submarineSurpriseRoll');
   });
 });
 

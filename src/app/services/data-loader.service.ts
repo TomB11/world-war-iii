@@ -252,6 +252,7 @@ export class DataLoaderService {
       aiConfig,
       sabotagedRegionIds: [],
       attackRecords: [],
+      tacticalMoveRecords: [],
     };
 
     const economyConfig: EconomyConfig = {

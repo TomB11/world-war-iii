@@ -78,6 +78,7 @@ export class MovementPanelComponent {
       this.isDeployPhase() ||
       this.loadedTransports().length > 0 ||
       this.declaredAttacks().length > 0 ||
+      this.tacticalMoves().length > 0 ||
       this.missileArsenal().length > 0,
   );
 
@@ -124,6 +125,43 @@ export class MovementPanelComponent {
     const playerId = this.gameCoreStore.state()?.activePlayerId;
     if (playerId) {
       this.movementStore.cancelAttack(playerId, unitInstanceId);
+    }
+  }
+
+  protected readonly tacticalMoves = computed<
+    readonly { unitInstanceId: string; unitId: string; label: string; canCancel: boolean; reason: string | null }[]
+  >(() => {
+    const state = this.gameCoreStore.state();
+    if (!state || state.phase !== 'tacticalMoves') {
+      return [];
+    }
+    const seen = new Set<string>();
+    const rows: { unitInstanceId: string; unitId: string; label: string; canCancel: boolean; reason: string | null }[] = [];
+    for (const record of [...(state.tacticalMoveRecords ?? [])].reverse()) {
+      if (seen.has(record.unitInstanceId)) {
+        continue;
+      }
+      seen.add(record.unitInstanceId);
+      const unit = state.units.find((candidate) => candidate.id === record.unitInstanceId);
+      if (!unit || unit.ownerId !== state.activePlayerId) {
+        continue;
+      }
+      const check = this.movementStore.cancelMoveCheck(record.unitInstanceId);
+      rows.push({
+        unitInstanceId: record.unitInstanceId,
+        unitId: unit.unitId,
+        label: `${this.unitName(unit.unitId)}: ${this.regionName(record.fromRegionId)} → ${this.regionName(record.toRegionId)}`,
+        canCancel: check.allowed,
+        reason: check.reason,
+      });
+    }
+    return rows.reverse();
+  });
+
+  protected cancelMove(unitInstanceId: string): void {
+    const playerId = this.gameCoreStore.state()?.activePlayerId;
+    if (playerId) {
+      this.movementStore.cancelMove(playerId, unitInstanceId);
     }
   }
 

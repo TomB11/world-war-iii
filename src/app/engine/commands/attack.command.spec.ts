@@ -191,6 +191,115 @@ describe('AttackCommand — Rocket System missile declaration (PROJECT_RULES.md 
   });
 });
 
+describe('AttackCommand — Destroyer missile declaration', () => {
+  const catalog: Readonly<Record<string, UnitDefinition>> = {
+    infantry: unitDef({ id: 'infantry', category: 'land', attack: 1, movement: 1 }),
+    destroyer: unitDef({
+      id: 'destroyer',
+      category: 'naval',
+      attack: 5,
+      defense: 4,
+      movement: 2,
+      canDeclareMissile: true,
+    }),
+    'missile-a': unitDef({ id: 'missile-a', category: 'missile', attack: 2, movement: 0 }),
+  };
+
+  it('launches Missile A in support from a coastal sea zone without moving the Destroyer', () => {
+    const state = testState({
+      phase: 'attackMoves',
+      activePlayerId: 'attacker',
+      players: [
+        player({ id: 'attacker', reserve: [{ unitId: 'missile-a', quantity: 1 }] }),
+        player({ id: 'defender' }),
+      ],
+      regions: {
+        front: region({ id: 'front', ownerId: 'defender', neighbors: [] }),
+      },
+      seaZones: {
+        sea: {
+          id: 'sea',
+          label: 'Sea',
+          position: { x: 0, y: 0 },
+          neighbors: [],
+          adjacentRegionIds: ['front'],
+        },
+      },
+      units: [
+        unitInstance({ id: 'destroyer-1', unitId: 'destroyer', ownerId: 'attacker', regionId: 'sea' }),
+        unitInstance({ id: 'atk-1', unitId: 'infantry', ownerId: 'attacker', regionId: 'front' }),
+        unitInstance({ id: 'def-1', unitId: 'infantry', ownerId: 'defender', regionId: 'front' }),
+      ],
+    });
+
+    const result = new AttackCommand(
+      'attacker',
+      'destroyer-1',
+      'front',
+      catalog,
+      TEST_ECONOMY_CONFIG,
+      {},
+    ).execute(state);
+
+    expect(result.events).toEqual([
+      {
+        type: 'MissileStrikeDeclared',
+        playerId: 'attacker',
+        regionId: 'front',
+        unitInstanceId: 'destroyer-1',
+      },
+    ]);
+    expect(result.state.units.find((unit) => unit.id === 'destroyer-1')?.regionId).toBe('sea');
+    expect(result.state.missileDeclarations['front']).toBe('destroyer-1');
+  });
+
+  it('attacks an enemy fleet normally instead of trying to launch a land missile', () => {
+    const state = testState({
+      phase: 'attackMoves',
+      activePlayerId: 'attacker',
+      players: [
+        player({ id: 'attacker', reserve: [{ unitId: 'missile-a', quantity: 1 }] }),
+        player({ id: 'defender' }),
+      ],
+      seaZones: {
+        home: {
+          id: 'home',
+          label: 'Home',
+          position: { x: 0, y: 0 },
+          neighbors: ['front'],
+          adjacentRegionIds: [],
+        },
+        front: {
+          id: 'front',
+          label: 'Front',
+          position: { x: 0, y: 0 },
+          neighbors: ['home'],
+          adjacentRegionIds: [],
+        },
+      },
+      units: [
+        unitInstance({ id: 'destroyer-1', unitId: 'destroyer', ownerId: 'attacker', regionId: 'home' }),
+        unitInstance({ id: 'enemy-ship', unitId: 'destroyer', ownerId: 'defender', regionId: 'front' }),
+      ],
+    });
+
+    const result = new AttackCommand(
+      'attacker',
+      'destroyer-1',
+      'front',
+      catalog,
+      TEST_ECONOMY_CONFIG,
+      {},
+    ).execute(state);
+
+    expect(result.events).toContain(
+      jasmine.objectContaining({ type: 'RegionContested', regionId: 'front' }),
+    );
+    expect(result.state.units.find((unit) => unit.id === 'destroyer-1')?.regionId).toBe('front');
+    expect(result.state.missileDeclarations['front']).toBeUndefined();
+  });
+});
+
 describe('AttackCommand — undefended capture stamps capturedOnTurn (PROJECT_RULES.md section 18)', () => {
   const catalog: Readonly<Record<string, UnitDefinition>> = {
     tank: unitDef({ id: 'tank', category: 'land', attack: 3, movement: 2 }),

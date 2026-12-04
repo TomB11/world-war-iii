@@ -275,6 +275,9 @@ export const MapUiStore = signalStore(
               pushFlagTransition(event.toRegionId, event.playerId);
             }
             break;
+          case 'MoveCancelled':
+            pushUnitMove(event.unitInstanceId, event.toRegionId, event.fromRegionId);
+            break;
           case 'UnitDeployed':
             pushMapEffect(event.regionId, 'spawn');
             break;
@@ -305,8 +308,15 @@ export const MapUiStore = signalStore(
             pushFlagTransition(event.regionId, event.previousOwnerId);
             break;
           case 'PhaseAdvanced':
+            patchState(store, {
+              pendingAction: null,
+              selectedRegionId:
+                event.phase === 'buyUnits' ? null : store.selectedRegionId(),
+            });
+            break;
           case 'TurnEnded':
-            patchState(store, { pendingAction: null });
+            // EndTurnCommand always begins the next player's Buy Units phase.
+            patchState(store, { pendingAction: null, selectedRegionId: null });
             break;
         }
       }

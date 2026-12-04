@@ -86,6 +86,24 @@ describe('CyberAttackStore', () => {
     expect(cyberAttackStore.cyberAttackResultMessage()).toMatch(/^Political Influence (succeeded|failed)/);
   });
 
+  it('marks a failed Political Influence result as a warning', async () => {
+    const { cyberAttackStore, gameCoreStore } = setup();
+    await gameCoreStore.initialize();
+
+    cyberAttackStore.reactToEvents([
+      {
+        type: 'PoliticalInfluenceResolved',
+        playerId: 'p1',
+        regionId: 'home',
+        roll: 6,
+        succeeded: false,
+        capturedRegion: false,
+      },
+    ]);
+
+    expect(cyberAttackStore.cyberAttackResultTone()).toBe('warning');
+  });
+
   it('armHack highlights only hostile capitals and toggles off on a second call', async () => {
     const { cyberAttackStore, gameCoreStore } = setup();
     await gameCoreStore.initialize();

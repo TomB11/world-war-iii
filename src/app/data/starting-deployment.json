@@ -3,6 +3,36 @@
     "euto": [
       {
         "unitId": "infantry",
+        "regionId": "greenland",
+        "quantity": 1
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "east-canada",
+        "quantity": 1
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "west-canada",
+        "quantity": 1
+      },
+      {
+        "unitId": "tank",
+        "regionId": "west-canada",
+        "quantity": 1
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "c-east-europe",
+        "quantity": 2
+      },
+      {
+        "unitId": "fighter",
+        "regionId": "c-east-europe",
+        "quantity": 1
+      },
+      {
+        "unitId": "helicopter",
         "regionId": "c-east-europe",
         "quantity": 1
       },
@@ -23,18 +53,33 @@
       },
       {
         "unitId": "tank",
+        "regionId": "great-britain",
+        "quantity": 1
+      },
+      {
+        "unitId": "tank",
         "regionId": "norway-sweden",
         "quantity": 1
       },
       {
         "unitId": "tank",
         "regionId": "turkey-europe",
+        "quantity": 2
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "turkey-europe",
         "quantity": 1
       },
       {
         "unitId": "tank",
         "regionId": "east-europe",
-        "quantity": 1
+        "quantity": 2
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "east-europe",
+        "quantity": 2
       },
       {
         "unitId": "fighter",
@@ -43,6 +88,16 @@
       },
       {
         "unitId": "rocket-system",
+        "regionId": "great-finland",
+        "quantity": 1
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "great-finland",
+        "quantity": 1
+      },
+      {
+        "unitId": "tank",
         "regionId": "great-finland",
         "quantity": 1
       },
@@ -71,15 +126,30 @@
       {
         "unitId": "infantry",
         "regionId": "south-usa",
+        "quantity": 2
+      },
+      {
+        "unitId": "tank",
+        "regionId": "south-usa",
         "quantity": 1
       },
       {
         "unitId": "infantry",
         "regionId": "north-usa",
+        "quantity": 2
+      },
+      {
+        "unitId": "tank",
+        "regionId": "north-usa",
         "quantity": 1
       },
       {
         "unitId": "infantry",
+        "regionId": "west-usa",
+        "quantity": 2
+      },
+      {
+        "unitId": "tank",
         "regionId": "west-usa",
         "quantity": 1
       },
@@ -115,6 +185,16 @@
       },
       {
         "unitId": "rocket-system",
+        "regionId": "israel",
+        "quantity": 1
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "israel",
+        "quantity": 1
+      },
+      {
+        "unitId": "helicopter",
         "regionId": "israel",
         "quantity": 1
       },
@@ -166,12 +246,32 @@
         "quantity": 1
       },
       {
+        "unitId": "tank",
+        "regionId": "russia",
+        "quantity": 1
+      },
+      {
+        "unitId": "helicopter",
+        "regionId": "russia",
+        "quantity": 1
+      },
+      {
         "unitId": "infantry",
+        "regionId": "cwest-russia",
+        "quantity": 2
+      },
+      {
+        "unitId": "tank",
         "regionId": "cwest-russia",
         "quantity": 1
       },
       {
         "unitId": "infantry",
+        "regionId": "swest-russia",
+        "quantity": 3
+      },
+      {
+        "unitId": "tank",
         "regionId": "swest-russia",
         "quantity": 1
       },
@@ -182,6 +282,16 @@
       },
       {
         "unitId": "tank",
+        "regionId": "nwest-russia",
+        "quantity": 1
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "nwest-russia",
+        "quantity": 2
+      },
+      {
+        "unitId": "fighter",
         "regionId": "nwest-russia",
         "quantity": 1
       },
@@ -235,7 +345,7 @@
       {
         "unitId": "infantry",
         "regionId": "north-china",
-        "quantity": 1
+        "quantity": 2
       },
       {
         "unitId": "infantry",
@@ -255,6 +365,16 @@
       {
         "unitId": "infantry",
         "regionId": "north-korea",
+        "quantity": 3
+      },
+      {
+        "unitId": "tank",
+        "regionId": "north-korea",
+        "quantity": 1
+      },
+      {
+        "unitId": "fighter",
+        "regionId": "north-korea",
         "quantity": 1
       },
       {
@@ -265,7 +385,12 @@
       {
         "unitId": "tank",
         "regionId": "south-china",
-        "quantity": 1
+        "quantity": 2
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "south-china",
+        "quantity": 2
       },
       {
         "unitId": "tank",
@@ -274,6 +399,11 @@
       },
       {
         "unitId": "tank",
+        "regionId": "north-china",
+        "quantity": 2
+      },
+      {
+        "unitId": "helicopter",
         "regionId": "north-china",
         "quantity": 1
       },
@@ -337,7 +467,7 @@
       {
         "unitId": "infantry",
         "regionId": "great-india",
-        "quantity": 1
+        "quantity": 2
       },
       {
         "unitId": "infantry",
@@ -347,22 +477,22 @@
       {
         "unitId": "infantry",
         "regionId": "great-japan",
-        "quantity": 1
+        "quantity": 2
       },
       {
         "unitId": "infantry",
         "regionId": "south-korea",
-        "quantity": 1
+        "quantity": 2
       },
       {
         "unitId": "infantry",
         "regionId": "philippines",
-        "quantity": 1
+        "quantity": 2
       },
       {
         "unitId": "tank",
         "regionId": "great-india",
-        "quantity": 1
+        "quantity": 2
       },
       {
         "unitId": "tank",
@@ -372,6 +502,16 @@
       {
         "unitId": "tank",
         "regionId": "great-japan",
+        "quantity": 2
+      },
+      {
+        "unitId": "tank",
+        "regionId": "south-korea",
+        "quantity": 1
+      },
+      {
+        "unitId": "helicopter",
+        "regionId": "philippines",
         "quantity": 1
       },
       {
@@ -417,17 +557,37 @@
         "quantity": 1
       },
       {
+        "unitId": "tank",
+        "regionId": "south-arabia",
+        "quantity": 1
+      },
+      {
         "unitId": "infantry",
+        "regionId": "neast-africa",
+        "quantity": 2
+      },
+      {
+        "unitId": "helicopter",
+        "regionId": "neast-africa",
+        "quantity": 1
+      },
+      {
+        "unitId": "fighter",
         "regionId": "neast-africa",
         "quantity": 1
       },
       {
         "unitId": "tank",
         "regionId": "north-arabia",
-        "quantity": 1
+        "quantity": 2
       },
       {
         "unitId": "tank",
+        "regionId": "nwest-africa",
+        "quantity": 2
+      },
+      {
+        "unitId": "infantry",
         "regionId": "nwest-africa",
         "quantity": 1
       },
@@ -444,10 +604,20 @@
       {
         "unitId": "infantry",
         "regionId": "north-arabia",
-        "quantity": 1
+        "quantity": 3
       },
       {
         "unitId": "tank",
+        "regionId": "center-arabia",
+        "quantity": 1
+      },
+      {
+        "unitId": "infantry",
+        "regionId": "center-arabia",
+        "quantity": 1
+      },
+      {
+        "unitId": "helicopter",
         "regionId": "center-arabia",
         "quantity": 1
       },

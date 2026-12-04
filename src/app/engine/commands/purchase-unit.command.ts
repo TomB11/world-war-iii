@@ -4,6 +4,7 @@ import { GameEngineEvent } from '../../interfaces/game-events';
 import { UnitDefinition } from '../../models/unit.model';
 import { RulesEngine } from '../rules-engine';
 import { mergeReserve } from './shared/reserve.util';
+import { Faction } from '../../models/faction.model';
 
 /**
  * Spends treasury on units, which enter the player's Reserve
@@ -18,6 +19,7 @@ export class PurchaseUnitCommand implements Command {
     private readonly unitId: string,
     private readonly quantity: number,
     private readonly unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    private readonly factions: Readonly<Record<string, Faction>>,
     private readonly rules: RulesEngine = new RulesEngine(),
   ) {}
 
@@ -38,6 +40,12 @@ export class PurchaseUnitCommand implements Command {
     const player = this.rules.getPlayer(state, this.playerId);
     if (!player) {
       return reject(`Unknown player "${this.playerId}"`);
+    }
+
+    const capitalRegionId = this.factions[player.factionId]?.capitalRegionId;
+    const capitalRegion = capitalRegionId ? state.regions[capitalRegionId] : undefined;
+    if (capitalRegion && capitalRegion.ownerId !== this.playerId) {
+      return reject('New units cannot be purchased until your capital region is recaptured');
     }
 
     if (!Number.isInteger(this.quantity) || this.quantity <= 0) {

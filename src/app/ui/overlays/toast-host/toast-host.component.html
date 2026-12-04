@@ -1,10 +1,15 @@
 <div class="toast-host" aria-live="assertive" role="alert">
   @for (toast of toasts(); track toast.id) {
-    <div class="toast" [class.toast--error]="toast.tone === 'error'" [class.toast--info]="toast.tone === 'info'">
-      <span class="toast__icon" aria-hidden="true">{{ toast.tone === 'error' ? '!' : 'i' }}</span>
+    <div
+      class="toast"
+      [class.toast--error]="toast.tone === 'error'"
+      [class.toast--info]="toast.tone === 'info'"
+      [class.toast--warning]="toast.tone === 'warning'"
+    >
+      <span class="toast__icon" aria-hidden="true">{{ toast.tone === 'info' ? 'i' : '!' }}</span>
       <div class="toast__body">
         <span class="toast__title">
-          {{ toast.tone === 'error' ? 'Action blocked' : 'Report' }}
+          {{ toast.tone === 'error' ? 'Action blocked' : toast.tone === 'warning' ? 'Warning' : 'Report' }}
           @if (toast.count > 1) {
             <span class="toast__count">×{{ toast.count }}</span>
           }

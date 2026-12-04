@@ -37,6 +37,7 @@
         <div class="game-screen__loading">Loading world map…</div>
       } @else {
         <wwiii-world-map />
+        <wwiii-region-info-panel />
         @if (gameCoreStore.state()?.phase === 'buyUnits') {
           <wwiii-economy-panel />
         }
@@ -57,10 +58,11 @@
     </aside>
   </div>
 
-  <wwiii-region-info-panel />
   <wwiii-victory-banner />
   <wwiii-combat-board />
   <wwiii-phase-guide />
   <wwiii-toast-host />
   <wwiii-ai-turn-summary />
+  <wwiii-rebel-capital-alert />
+  <wwiii-submarine-encounter />
 </div>

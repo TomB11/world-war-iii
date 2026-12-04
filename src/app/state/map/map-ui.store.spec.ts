@@ -101,6 +101,26 @@ describe('MapUiStore', () => {
     expect(mapUiStore.pendingAction()).toBeNull();
   });
 
+  it('closes the region detail whenever the turn cycle reaches Buy Units', () => {
+    const { mapUiStore } = setup();
+    mapUiStore.setSelected('home');
+
+    mapUiStore.reactToEvents([{ type: 'PhaseAdvanced', phase: 'buyUnits' }]);
+
+    expect(mapUiStore.selectedRegionId()).toBeNull();
+  });
+
+  it('closes the region detail when a turn ends into the next player Buy Units phase', () => {
+    const { mapUiStore } = setup();
+    mapUiStore.setSelected('front');
+
+    mapUiStore.reactToEvents([
+      { type: 'TurnEnded', previousPlayerId: 'p1', nextPlayerId: 'p2', turnNumber: 1 },
+    ]);
+
+    expect(mapUiStore.selectedRegionId()).toBeNull();
+  });
+
   it('movableUnitIds is empty outside a movement phase', async () => {
     const { mapUiStore, gameCoreStore } = setup(fakeInitialGameData({ gameState: testState({ phase: 'buyUnits' }) }));
     await gameCoreStore.initialize();

@@ -120,6 +120,7 @@ export function testState(overrides: Partial<GameState> = {}): GameState {
     aiConfig: null,
     sabotagedRegionIds: [],
     attackRecords: [],
+    tacticalMoveRecords: [],
     ...overrides,
   };
 }

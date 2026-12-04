@@ -104,6 +104,7 @@ export class AttackCommand implements Command {
     // isDefendedTargetForMissile branch below.
     const isDefendedTargetForMissile =
       unitDef.canDeclareMissile &&
+      this.targetRegionId in state.regions &&
       state.units.some(
         (candidate) =>
           candidate.regionId === this.targetRegionId &&
@@ -170,6 +171,44 @@ export class AttackCommand implements Command {
     });
     const recordsWith = (record: AttackRecord): readonly AttackRecord[] => [...state.attackRecords, record];
 
+    if (isDefendedTargetForMissile) {
+      const targetRegion = state.regions[this.targetRegionId];
+      if (!targetRegion) {
+        return reject(`Unknown region "${this.targetRegionId}"`);
+      }
+      const alreadyAttackingThere = state.units.some(
+        (candidate) => candidate.regionId === this.targetRegionId && candidate.ownerId === this.playerId,
+      );
+      if (!alreadyAttackingThere) {
+        const launcherLabel = unit.unitId === 'rocket-system' ? 'A Rocket System' : 'A Destroyer';
+        return reject(
+          `${launcherLabel} can only support an attack your own units have already opened on that region`,
+        );
+      }
+      if (!this.rules.hasAnyMissileInReserve(state, this.playerId, this.unitCatalog)) {
+        return reject('You have no missiles in Reserve to fire — purchase one before declaring a strike');
+      }
+      const nextUnits = state.units.map((candidate) =>
+        candidate.id === this.unitInstanceId ? { ...candidate, hasFoughtThisTurn: true } : candidate,
+      );
+      return {
+        state: {
+          ...state,
+          units: nextUnits,
+          missileDeclarations: { ...state.missileDeclarations, [this.targetRegionId]: this.unitInstanceId },
+          attackRecords: recordsWith(baseRecord('missile')),
+        },
+        events: [
+          {
+            type: 'MissileStrikeDeclared',
+            playerId: this.playerId,
+            regionId: this.targetRegionId,
+            unitInstanceId: this.unitInstanceId,
+          },
+        ],
+      };
+    }
+
     if (unitDef.category === 'naval') {
       if (!state.seaZones[this.targetRegionId]) {
         return reject(`Unknown sea zone "${this.targetRegionId}"`);
@@ -220,44 +259,6 @@ export class AttackCommand implements Command {
         candidate.regionId === this.targetRegionId &&
         this.rules.isHostileTo(state, candidate.ownerId, this.playerId, this.factions),
     );
-
-    // Rocket System "attacking" a defended region: declare a supporting
-    // missile strike instead of moving in. Only allowed once this player's
-    // own units are already fighting there — a Rocket System can never open
-    // a battle by itself (PROJECT_RULES.md section 15).
-    if (isDefendedTargetForMissile) {
-      const alreadyAttackingThere = state.units.some(
-        (candidate) => candidate.regionId === this.targetRegionId && candidate.ownerId === this.playerId,
-      );
-      if (!alreadyAttackingThere) {
-        return reject(
-          'A Rocket System can only support an attack your own units have already opened on that region',
-        );
-      }
-      if (!this.rules.hasAnyMissileInReserve(state, this.playerId, this.unitCatalog)) {
-        return reject('You have no missiles in Reserve to fire — purchase one before declaring a strike');
-      }
-      const nextUnits = state.units.map((candidate) =>
-        candidate.id === this.unitInstanceId ? { ...candidate, hasFoughtThisTurn: true } : candidate,
-      );
-      const events: readonly GameEngineEvent[] = [
-        {
-          type: 'MissileStrikeDeclared',
-          playerId: this.playerId,
-          regionId: this.targetRegionId,
-          unitInstanceId: this.unitInstanceId,
-        },
-      ];
-      return {
-        state: {
-          ...state,
-          units: nextUnits,
-          missileDeclarations: { ...state.missileDeclarations, [this.targetRegionId]: this.unitInstanceId },
-          attackRecords: recordsWith(baseRecord('missile')),
-        },
-        events,
-      };
-    }
 
     // DEFENDED: co-locate with the defenders (the region becomes contested).
     // Ownership does NOT change and no Citizen penalty applies yet — that

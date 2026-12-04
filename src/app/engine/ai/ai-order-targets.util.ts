@@ -98,8 +98,11 @@ export function pickAttackTargetRegion(
   unitCatalog: Readonly<Record<string, UnitDefinition>>,
   factions: Readonly<Record<string, Faction>>,
   rules: RulesEngine,
+  excludedTargetRegionIds: ReadonlySet<string> = new Set(),
 ): string | null {
-  const candidates = collectAttackCandidates(state, playerId, unitCatalog, factions, rules);
+  const candidates = collectAttackCandidates(state, playerId, unitCatalog, factions, rules).filter(
+    (candidate) => !excludedTargetRegionIds.has(candidate.targetRegionId),
+  );
   if (candidates.length === 0) {
     return null;
   }
@@ -107,6 +110,19 @@ export function pickAttackTargetRegion(
   const regionValue = (candidate: AttackCandidate): number => state.regions[candidate.targetRegionId]?.value ?? 0;
   const defenseValue = (candidate: AttackCandidate): number =>
     totalDefenseValue(state, candidate.targetRegionId, playerId, unitCatalog, rules);
+  const playerFactionId = state.players.find((player) => player.id === playerId)?.factionId;
+  const ownCapitalRegionId = playerFactionId ? factions[playerFactionId]?.capitalRegionId : undefined;
+  const capitalCandidates = ownCapitalRegionId
+    ? candidates.filter(
+        (candidate) =>
+          candidate.targetRegionId === ownCapitalRegionId &&
+          state.regions[ownCapitalRegionId]?.ownerId !== playerId,
+      )
+    : [];
+  if (capitalCandidates.length > 0) {
+    return capitalCandidates.reduce((best, candidate) => (candidate.hopCost < best.hopCost ? candidate : best))
+      .targetRegionId;
+  }
 
   let chosen: AttackCandidate | null;
   switch (action) {

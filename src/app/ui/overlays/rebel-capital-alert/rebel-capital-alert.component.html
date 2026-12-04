@@ -1,0 +1,21 @@
+@if (gameCoreStore.capitalLostNotice(); as notice) {
+  <div class="rebel-capital-alert" role="alertdialog" aria-modal="true" aria-labelledby="rebel-capital-alert-title">
+    <section class="rebel-capital-alert__card wwiii-panel" [style.--faction-color]="notice.color">
+      <div class="rebel-capital-alert__emblem" aria-hidden="true">!</div>
+      <p class="rebel-capital-alert__kicker">Capital Overrun</p>
+      <h1 id="rebel-capital-alert-title" class="rebel-capital-alert__title">Rebels Captured {{ notice.regionName }}</h1>
+      <p class="rebel-capital-alert__faction">{{ notice.playerName }}</p>
+
+      <div class="rebel-capital-alert__warning">
+        <p>The rebel flag now flies over this capital region. Rebel units are hostile to every faction and must be defeated.</p>
+        <ul>
+          <li>{{ notice.playerName }} cannot purchase new units while the capital is rebel-controlled.</li>
+          <li>Recapture {{ notice.regionName }} to restore production and normal unit purchases.</li>
+          <li>AI factions make recovering their own capital their highest attack priority.</li>
+        </ul>
+      </div>
+
+      <button type="button" class="rebel-capital-alert__acknowledge" (click)="acknowledge()">Understood</button>
+    </section>
+  </div>
+}

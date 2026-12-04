@@ -48,6 +48,10 @@
   --toast-color: var(--wwiii-accent);
 }
 
+.toast--warning {
+  --toast-color: var(--wwiii-warning);
+}
+
 .toast__icon {
   flex: none;
   display: grid;

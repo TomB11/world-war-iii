@@ -86,7 +86,29 @@ describe('EndTurnCommand', () => {
     const allIds = result.state.units.map((u) => u.id);
     expect(new Set(allIds).size).toBe(allIds.length);
     expect(result.state.nextUnitInstanceId).toBe(4);
+    expect(result.state.regions['capital'].ownerId).toBe('p2');
     expect(result.events.some((e) => e.type === 'RebelArmySpawned')).toBe(true);
+  });
+
+  it('turns an undefended capital into a rebel-owned region as soon as the army spawns', () => {
+    const { result } = run({
+      regions: { capital: region({ id: 'capital', ownerId: 'p2', factory: 1 }) },
+      players: [
+        player({ id: 'p1', factionId: 'f1' }),
+        player({ id: 'p2', factionId: 'f1', citizenSatisfaction: 20, rebellionLevel: 2 }),
+      ],
+    });
+
+    expect(result.state.regions['capital'].ownerId).toBe('rebels');
+    expect(result.state.units.filter((unit) => unit.ownerId === 'rebels')).toHaveSize(2);
+    expect(
+      result.events.some(
+        (event) =>
+          event.type === 'RegionCaptured' &&
+          event.regionId === 'capital' &&
+          event.playerId === 'rebels',
+      ),
+    ).toBe(true);
   });
 
   it('does not spawn a rebel army if the faction no longer holds its capital', () => {

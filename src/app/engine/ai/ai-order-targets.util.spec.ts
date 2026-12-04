@@ -1,6 +1,6 @@
 import { getCommittingUnitIds, pickAttackTargetRegion } from './ai-order-targets.util';
 import { RulesEngine } from '../rules-engine';
-import { region, testState, unitDef, unitInstance } from '../test-fixtures';
+import { player, region, testState, unitDef, unitInstance } from '../test-fixtures';
 import { UnitDefinition } from '../../models/unit.model';
 
 describe('pickAttackTargetRegion', () => {
@@ -46,6 +46,29 @@ describe('pickAttackTargetRegion', () => {
     expect(pickAttackTargetRegion(state, 'p1', 'attackNearest', catalog, {}, rules)).toBe('far');
   });
 
+  it('prioritizes recapturing the AI player capital before another reachable target', () => {
+    const factions = {
+      p1: { id: 'p1', name: 'P1', color: '#fff', capitalRegionId: 'capital', teamId: 'west', startTreasury: 0 },
+    };
+    const state = testState({
+      phase: 'attackMoves',
+      activePlayerId: 'p1',
+      players: [player({ id: 'p1' })],
+      regions: {
+        home: region({ id: 'home', ownerId: 'p1', neighbors: ['near', 'mid'] }),
+        near: region({ id: 'near', ownerId: 'enemy', neighbors: ['home'] }),
+        mid: region({ id: 'mid', ownerId: 'p1', neighbors: ['home', 'capital'] }),
+        capital: region({ id: 'capital', ownerId: 'rebels', neighbors: ['mid'] }),
+      },
+      units: [
+        unitInstance({ id: 'u1', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 2 }),
+        unitInstance({ id: 'rebel', unitId: 'infantry', ownerId: 'rebels', regionId: 'capital' }),
+      ],
+    });
+
+    expect(pickAttackTargetRegion(state, 'p1', 'attackNearest', catalog, factions, rules)).toBe('capital');
+  });
+
   it('attackRichestAdjacent picks the highest-value adjacent region even if defended', () => {
     const state = testState({
       phase: 'attackMoves',
@@ -81,6 +104,34 @@ describe('pickAttackTargetRegion', () => {
     });
     // "strong" has 2 infantry defenders (defense 2 each = 4 total); "weak" has 1 helicopter (defense 2 total).
     expect(pickAttackTargetRegion(state, 'p1', 'attackWeakestAdjacent', catalog, {}, rules)).toBe('weak');
+  });
+
+  it('can exclude an already considered target so an extra Aggressor attempt can use another region', () => {
+    const state = testState({
+      phase: 'attackMoves',
+      activePlayerId: 'p1',
+      regions: {
+        home: region({ id: 'home', ownerId: 'p1', neighbors: ['west', 'east'] }),
+        west: region({ id: 'west', ownerId: 'enemy', neighbors: ['home'] }),
+        east: region({ id: 'east', ownerId: 'enemy', neighbors: ['home'] }),
+      },
+      units: [
+        unitInstance({ id: 'west-attacker', unitId: 'infantry', ownerId: 'p1', regionId: 'home' }),
+        unitInstance({ id: 'east-attacker', unitId: 'infantry', ownerId: 'p1', regionId: 'home' }),
+      ],
+    });
+
+    expect(
+      pickAttackTargetRegion(
+        state,
+        'p1',
+        'attackWeakestAdjacent',
+        catalog,
+        {},
+        rules,
+        new Set(['west']),
+      ),
+    ).toBe('east');
   });
 
   it('returns null for order actions this build step does not attack on (reinforce/pressure-neutral/doctrine special)', () => {

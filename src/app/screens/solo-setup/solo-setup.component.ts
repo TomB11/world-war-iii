@@ -16,9 +16,21 @@ interface DifficultyOption {
 }
 
 const DOCTRINE_OPTIONS: readonly DoctrineOption[] = [
-  { id: 'aggressor', name: 'Aggressor', description: 'Prefers attacks, tanks and frontline pressure.' },
-  { id: 'fortress', name: 'Fortress', description: 'Prefers defense, rockets and reinforced borders.' },
-  { id: 'cyberState', name: 'Cyber State', description: 'Prefers hacking, sabotage and neutral influence.' },
+  {
+    id: 'aggressor',
+    name: 'Aggressor',
+    description: 'Slightly favors additional, favorable attacks without committing to losing battles.',
+  },
+  {
+    id: 'fortress',
+    name: 'Fortress',
+    description: 'Slightly favors reinforcing exposed borders while still taking viable attacks.',
+  },
+  {
+    id: 'cyberState',
+    name: 'Cyber State',
+    description: 'Slightly favors cyber operations and neutral influence without neglecting the front.',
+  },
 ];
 
 const DIFFICULTY_OPTIONS: readonly DifficultyOption[] = [

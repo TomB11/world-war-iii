@@ -54,7 +54,12 @@ export class RegionInfoPanelComponent {
    * no-op for anything that isn't the active player's own movable unit, so
    * it's safe to wire on every unit-card unconditionally.
    */
-  protected startDrag(entry: UnitGroup, event: PointerEvent, instanceId?: string): void {
+  protected startDrag(
+    entry: UnitGroup,
+    event: PointerEvent,
+    instanceId?: string,
+    transportId?: string,
+  ): void {
     const state = this.gameCoreStore.state();
     const regionId = this.mapUiStore.selectedRegionId();
     if (!state || !regionId || entry.ownerId !== state.activePlayerId || !MOVEMENT_PHASES.includes(state.phase)) {
@@ -63,7 +68,10 @@ export class RegionInfoPanelComponent {
     const candidate = (this.gameCoreStore.unitsByRegion()[regionId] ?? []).find((u) =>
       instanceId
         ? u.id === instanceId && u.transportedBy === null && u.movesRemaining > 0
-        : u.unitId === entry.unitId && u.ownerId === entry.ownerId && u.transportedBy === null && u.movesRemaining > 0,
+        : u.unitId === entry.unitId &&
+          u.ownerId === entry.ownerId &&
+          u.transportedBy === (transportId ?? null) &&
+          u.movesRemaining > 0,
     );
     if (!candidate) {
       return;
@@ -85,6 +93,10 @@ export class RegionInfoPanelComponent {
       event,
       transport.id,
     );
+  }
+
+  protected startCargoDrag(transport: LoadedTransport, cargo: UnitGroup, event: PointerEvent): void {
+    this.startDrag(cargo, event, undefined, transport.id);
   }
 
   protected readonly ownerName = computed(() => {

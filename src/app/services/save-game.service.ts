@@ -36,7 +36,11 @@ function isGameState(value: unknown): value is GameState {
 
 /** Saves written before a field existed lack it — fill in the empty default so the engine never sees `undefined`. */
 function withDefaults(state: GameState): GameState {
-  return Array.isArray(state.attackRecords) ? state : { ...state, attackRecords: [] };
+  return {
+    ...state,
+    attackRecords: Array.isArray(state.attackRecords) ? state.attackRecords : [],
+    tacticalMoveRecords: Array.isArray(state.tacticalMoveRecords) ? state.tacticalMoveRecords : [],
+  };
 }
 
 /**

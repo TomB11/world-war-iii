@@ -6,7 +6,7 @@ import { TOAST_DURATION_MS } from './toast-host.constants';
 import { getRejectionHint } from '../../../state/shared/rejection-hints';
 import { REJECTION_TOAST_MS, REJECTION_TOAST_WITH_HINT_MS } from '../../../state/shared/rejection-hints.constants';
 
-type ToastTone = 'error' | 'info';
+type ToastTone = 'error' | 'info' | 'warning';
 
 interface ToastEntry {
   readonly id: number;
@@ -49,8 +49,16 @@ export class ToastHostComponent {
         this.push(notice.reason, 'error');
       }
     });
-    this.watch(this.cyberAttackStore.cyberAttackResultMessage, 'info');
+    let previousCyberResult: string | null = null;
+    effect(() => {
+      const value = this.cyberAttackStore.cyberAttackResultMessage();
+      if (value !== null && value !== previousCyberResult) {
+        this.push(value, this.cyberAttackStore.cyberAttackResultTone());
+      }
+      previousCyberResult = value;
+    });
     this.watch(this.combatStore.missileStrikeMessage, 'info');
+    this.watch(this.combatStore.missileWarningMessage, 'warning');
   }
 
   protected dismiss(id: number): void {
@@ -72,7 +80,12 @@ export class ToastHostComponent {
   private push(text: string, tone: ToastTone): void {
     const id = this.nextId++;
     const hint = tone === 'error' ? getRejectionHint(text) : null;
-    const duration = tone === 'info' ? TOAST_DURATION_MS : hint ? REJECTION_TOAST_WITH_HINT_MS : REJECTION_TOAST_MS;
+    const duration =
+      tone === 'info' || tone === 'warning'
+        ? TOAST_DURATION_MS
+        : hint
+          ? REJECTION_TOAST_WITH_HINT_MS
+          : REJECTION_TOAST_MS;
     const repeated = this.toasts().find((toast) => toast.text === text && toast.tone === tone);
     const count = (repeated?.count ?? 0) + 1;
     this.toasts.update((list) => [...list.filter((toast) => toast !== repeated), { id, text, tone, hint, count }]);

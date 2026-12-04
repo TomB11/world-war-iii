@@ -119,5 +119,8 @@ describe('MoveUnitCommand', () => {
     const result = new MoveUnitCommand('p1', 'ship-1', 'sea-2', catalog, {}).execute(state);
 
     expect(result.state.units.find((u) => u.id === 'ship-1')?.regionId).toBe('sea-2');
+    expect(result.state.tacticalMoveRecords).toEqual([
+      { unitInstanceId: 'ship-1', fromRegionId: 'sea-1', toRegionId: 'sea-2', movesBefore: 2 },
+    ]);
   });
 });

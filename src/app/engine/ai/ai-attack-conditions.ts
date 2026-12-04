@@ -57,3 +57,30 @@ export function evaluateAttackConditions(
 
   return hasNumericalAdvantage || hasSupport || isHighValue || isKeyFront;
 }
+
+/** Whether the selected attacking force has at least the configured summed attack-to-defense ratio. */
+export function hasExpectedAttackAdvantage(
+  state: GameState,
+  playerId: string,
+  targetRegionId: string,
+  committingUnitIds: readonly string[],
+  unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  minimumRatio: number,
+  rules: RulesEngine,
+): boolean {
+  const defenders = rules
+    .getUnitsInRegion(state, targetRegionId)
+    .filter((unit) => unit.ownerId !== playerId && rules.isCombatParticipant(unit, unitCatalog));
+  if (defenders.length === 0) {
+    return true;
+  }
+  const attackingPower = committingUnitIds.reduce((total, unitId) => {
+    const unit = rules.getUnitInstance(state, unitId);
+    return total + (unit ? (unitCatalog[unit.unitId]?.attack ?? 0) : 0);
+  }, 0);
+  const defendingPower = defenders.reduce(
+    (total, unit) => total + (unitCatalog[unit.unitId]?.defense ?? 0),
+    0,
+  );
+  return defendingPower === 0 || attackingPower / defendingPower >= minimumRatio;
+}

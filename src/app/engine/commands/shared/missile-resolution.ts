@@ -51,7 +51,7 @@ export function resolveMissileStrike(
   return { interceptRoll, attackRoll, outcome, nextSeed: currentSeed };
 }
 
-/** Whether a hostile Rocket System (never a teammate of the launching player) sits in the target region or an adjacent one (PROJECT_RULES.md section 15). */
+/** Whether a hostile missile launcher sits in the target region, an adjacent region, or an adjacent sea zone. */
 export function hasInterceptor(
   state: GameState,
   targetRegionId: string,
@@ -62,6 +62,11 @@ export function hasInterceptor(
 ): boolean {
   const targetRegion = state.regions[targetRegionId];
   const neighborIds = new Set(targetRegion?.neighbors ?? []);
+  for (const seaZone of Object.values(state.seaZones)) {
+    if (seaZone.adjacentRegionIds.includes(targetRegionId)) {
+      neighborIds.add(seaZone.id);
+    }
+  }
   return state.units.some(
     (unit) =>
       rules.isHostileTo(state, unit.ownerId, playerId, factions) &&

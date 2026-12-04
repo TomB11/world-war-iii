@@ -24,6 +24,8 @@ export type CombatStep =
   | 'missileChoice'
   | 'missileRoll'
   | 'missileCasualty'
+  | 'submarineSurpriseRoll'
+  | 'submarineSurpriseCasualty'
   | 'attackerRoll'
   | 'defenderRoll'
   | 'defenderCasualty'

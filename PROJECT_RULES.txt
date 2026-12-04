@@ -124,11 +124,16 @@ rebellionLevel escalates by 1 (capped at 3) that turn:
   player's capital, if they still control it. This only spawns once per
   escalation to level 3, not every subsequent turn spent there.
 
-CURRENT IMPLEMENTATION STATUS: the rebel army spawns as real units (owned by
-a synthetic "rebels" id, never a real faction/player), but whether they
-actually take the capital is not resolved — same scope boundary as section 8
-(Attack Phase): full combat resolution against defended regions is future
-work, not faked here.
+If the capital already has loyalist units, they immediately become contested
+with the rebel army and must resolve that battle in the Attack Phase. If the
+capital has no defenders, the rebels take ownership immediately and the map
+shows a rebel flag. Rebels are hostile to every faction. The capital's faction
+cannot purchase new units while it does not own its capital; it must defeat the
+rebels or occupying army and recapture it first. Solo Command AI treats recovery
+of its own capital as the highest-priority attack target whenever reachable.
+Whenever rebels capture a capital, a blocking on-screen alert names the affected
+region and faction and explains both the purchase lock and the need to recapture
+the capital before continuing normally.
 
 During the Buy Units Phase, the player may spend money to raise their own
 Citizen marker back up: 1 money = 1 point (data/economy.json has no separate
@@ -220,13 +225,19 @@ Pathing rules for reaching a target:
   may cross a strait bridge only if they own both sides — data/straits.json).
 - Aircraft ignore terrain: they fly over anything (friendly, hostile, sea)
   within their movement range.
-- Naval units move through sea zones (data/sea-zones.json); naval combat is
-  not modelled yet, so they have no attack targets.
+- Naval units move through sea zones (data/sea-zones.json). Ordinary naval
+  units cannot pass through an enemy-occupied zone and must enter it as an
+  attack; Submarines use the special submerging and surprise-attack rules in
+  section 23.
 
 On the map, dragging a unit onto an ATTACK target (red highlight) attacks
 it. Only units that can reach a hostile region this phase are outlined in
 gold as movable — an interior unit with no reachable enemy has nothing to
 do during Attack Moves.
+
+Attack routes remain visible while their battles are pending. As soon as a
+battle is resolved, every attack arrow and missile preview pointing at that
+region disappears immediately; routes for other unresolved battles remain.
 
 ---
 
@@ -250,8 +261,9 @@ CURRENT IMPLEMENTATION STATUS: attacks are declared by moving a unit into
 the target region during the Attack Moves Phase (section 7) — the
 AttackCommand, dispatched by dragging a unit onto an enemy region or via
 the movement panel's Attack action, both valid only during Attack Moves.
-Land/air only — naval combat is not implemented, so naval units have zero
-attack targets. Two outcomes:
+Land/air and ship-to-ship naval combat share the same Attack Phase. Naval
+battles take place in a sea zone, never change sea-zone ownership, and use
+the same combat board. Two land outcomes plus naval fleet elimination:
 
 - UNDEFENDED target: the region is captured immediately, the attacking unit
   occupies it, and the by-force Citizen Satisfaction penalties apply
@@ -366,18 +378,19 @@ If none exists, retreat is impossible.
 
 # 15. MISSILES
 
-A Rocket System "attacks" a DEFENDED enemy region during Attack Moves
+A Rocket System or Destroyer "attacks" a DEFENDED enemy region during Attack Moves
 (section 7) to declare a supporting missile strike there instead of a
 normal attack — its own Attack value is 0, so this is the only offensive
 thing it can do. Unlike every other attacking unit, it does NOT physically
 enter the region: it stays exactly where it was. Declaring a strike is only
 allowed once this player's own units are already attacking that region (some
 other unit of theirs is already there) — a Rocket System can never open a
-battle by itself, only support one already underway.
+battle by itself, only support one already underway. A Destroyer can use the
+same missile action while retaining its normal sea-unit attacks.
 
 CURRENT IMPLEMENTATION STATUS: the declaration is recorded in
 GameState.missileDeclarations (target regionId -> the declaring Rocket
-System's unit id), not by co-location — see AttackCommand and
+launcher's unit id), not by co-location — see AttackCommand and
 RulesEngine.hasPendingMissileStrike. It's cleared for any units belonging to
 the player whose turn just ended (EndTurnCommand), so an unused declaration
 never carries over to a future battle in the same region.
@@ -393,7 +406,7 @@ Hit resolution: the attacker FIRST rolls against the missile's own Attack
 value (section 16). A miss ends the strike — no interception roll is made.
 
 Interception: only if the missile hit, and only if the defender has their
-OWN Rocket System in the targeted region or an adjacent one, the defender
+OWN Rocket System or Destroyer in range of the target, the defender
 rolls. Roll <= 2 shoots the missile down — nothing is destroyed. No
 defending Rocket System in range means no interception attempt at all. A
 hit that is not intercepted destroys one defending unit in the target
@@ -409,7 +422,7 @@ Missile A
 Hits on a roll of <= 2.
 
 Declaring a strike with one in Reserve reaches a defended region up to 1
-region away from the Rocket System (its usual declare range).
+region away from the Rocket System or Destroyer (its usual declare range).
 
 Missile B
 
@@ -440,7 +453,16 @@ and still have a friendly destination are outlined in gold as movable.
 
 Same movement allowance and terrain-connection rules as Attack Moves
 (section 7): movement allowance, terrain connections, strait bridges. Naval
-units are unrestricted between sea zones (sea zones have no owner).
+units use sea-zone movement (sea zones have no owner), with the Submarine
+and Destroyer encounter restrictions from section 23.
+
+Every Tactical Moves order can be cancelled until the phase is advanced.
+Cancellation returns the unit and any embarked cargo to the previous
+location and restores the movement points spent on that order.
+
+Dropping a naval unit into a sea zone occupied by friendly ships joins that
+fleet. Only a valid land or air passenger is eligible to load onto a
+transport; naval units do not enter the loading flow.
 
 Future work: per-unit exceptions to "fought units can't move" (e.g. Fighters
 returning to a friendly region after combat, per sections 20-30) are not yet
@@ -511,8 +533,8 @@ IMPLEMENTED — multi-hop air range (units.json movement: 3; RulesEngine BFS).
 Cannot capture a region on its own.
 
 IMPLEMENTED (units.json "canCapture": false; AttackCommand rejects it
-outright against an undefended target — though it CAN move into a defended
-region to join a contested battle, section 8).
+outright against an undefended target, and RemoveCasualtyCommand leaves
+ownership unchanged if a Helicopter is the only attacker left after combat).
 
 When transported, a Helicopter can be carried by ANY air-capable transport —
 Aircraft Carrier, Land Transport, or Stealth Boat (unlike the Fighter,
@@ -528,27 +550,36 @@ to modify.
 
 # 23. SUBMARINE
 
-May submerge (avoid combat/detection) if no enemy Helicopter or Stealth Boat
-is present in that fight.
+Movement is 2 sea zones. A Submarine may pass through or end in a sea zone
+occupied by enemy naval units without being stopped by those units. The only
+exception is an enemy Destroyer: a zone containing a Destroyer blocks further
+travel and the Submarine must enter that zone as an attack.
 
-May carry and fire a missile.
+When a Submarine enters a sea zone containing an enemy unit other than a
+Destroyer, the player chooses:
+- Submerge and pass through the zone without combat; or
+- Launch a surprise attack.
 
-CURRENT IMPLEMENTATION STATUS: not implemented — submerging is a defensive
-combat mechanic (needs section 9-14's dice resolution) and firing a missile
-needs the missile system (section 15/16), neither of which exists yet.
+For a surprise attack, every attacking Submarine rolls its normal Attack die
+first. Each hit immediately destroys one defending sea unit, and the removed
+unit gets no defensive roll or return fire. If defending units remain after
+all surprise casualties are removed, normal combat then begins. A surprise
+miss also immediately starts normal combat. Normal attacker and defender
+rounds continue under sections 9-14.
+
+IMPLEMENTED through unit-specific data in units.json: only a Destroyer blocks
+the Submarine's sea-zone bypass. The map prompts the player to pass or attack
+when both choices are legal, and the combat board handles the separate
+surprise-roll and casualty steps before normal combat.
 
 ---
 
-May either transfer one land unit across a sea zone, or carry one
-Helicopter — not both at once.
+Carries one approved land/support unit plus one Helicopter. Fighters are not
+accepted.
 
-PARTIALLY IMPLEMENTED (units.json transportLandCapacity 1 +
-transportAirCapacity 1; LoadUnitCommand enforces typed slots). It accepts a
-Helicopter but NOT a Fighter (its air slot is helicopter-only —
-transportAcceptsFighters is false; only the Aircraft Carrier accepts
-Fighters, section 26). Modelled as 1 land slot + 1 air slot, so it can
-currently hold BOTH (2 total) rather than the manual's strict XOR of 1 — a
-deliberate simplification until the XOR rule matters.
+IMPLEMENTED with exact passenger ids and separate land/air capacity in
+units.json. Invalid loading attempts always return a capacity-rule message and
+the toast explains the complete transport limits.
 
 ---
 
@@ -556,11 +587,11 @@ deliberate simplification until the XOR rule matters.
 
 May fire either Missile Type A or Missile Type B.
 
-May carry up to 2 Rocket System units.
+The Destroyer follows the same declaration, launch range and interception
+rules as a Rocket System. It does not move onto a land target when firing,
+and can still make its normal attacks against enemy sea units.
 
-CURRENT IMPLEMENTATION STATUS: not implemented — needs the missile system
-(section 15/16) and the same differentiated-transport-slot work as the
-Stealth Boat above.
+May carry no transported units in the current implementation.
 
 ---
 
@@ -580,10 +611,16 @@ Must always end its move on a friendly region.
 Cannot land on a region it just fought in this turn — it must land
 elsewhere (section 17).
 
-CURRENT IMPLEMENTATION STATUS: the "must end on friendly / can't land where
-it fought" landing constraints are not implemented — they depend on the
-dice-based combat system (section 17) existing first, so there's a real
-"just fought in" outcome to react to. Multi-hop range itself is done.
+Cannot capture or claim a region on its own. A Fighter may clear the
+defenders, but if no capture-capable land/support attacker remains, ownership
+does not change.
+
+IMPLEMENTED: Fighters route through adjacent and connected sea zones, so an
+isolated island is reachable by air. They cannot claim an undefended region
+and cannot take ownership after combat without a capture-capable unit
+remaining. Automatic relocation to a friendly region after fighting is not
+implemented; the surviving Fighter remains in the cleared region until the
+player moves it during Tactical Moves.
 
 ---
 
@@ -610,18 +647,16 @@ Fighter-specific defense bonus.
 
 # 28. LAND TRANSPORT CARRIER
 
-Capacity: 2 land units + 1 air unit.
+Capacity: 2 Infantry, or 1 Tank or Rocket System, plus 1 Helicopter.
 
 Example loadouts: 2x Infantry; or 1x Infantry + 1x Tank; or 1x Infantry +
 1x Rocket System.
 
 Transporting units does not reduce the carrier's own combat capability.
 
-IMPLEMENTED (units.json transportLandCapacity 2 + transportAirCapacity 1;
-LoadUnitCommand enforces per-category free slots). Land AND support units
-(e.g. Rocket System) use the 2 land slots; a Helicopter uses the 1 air slot.
-A Fighter CANNOT board a Land Transport (its air slot is helicopter-only —
-only the Aircraft Carrier accepts Fighters, sections 26/29).
+IMPLEMENTED with weighted passenger slot costs in units.json. Infantry costs
+one of the two land slots; a Tank or Rocket System costs both land slots.
+The separate air slot accepts one Helicopter and no Fighter.
 
 ---
 
@@ -633,12 +668,11 @@ Requires 2 hits to be destroyed (section 12).
 
 Transporting units does not reduce the carrier's own combat capability.
 
-PARTIALLY IMPLEMENTED: the 3-air-unit capacity is done (units.json
-"aircraft-carrier" transportAirCapacity 3, transportLandCapacity 0,
-transportAcceptsFighters true; LoadUnitCommand enforces it — Fighters AND
-Helicopters, no land units). The Aircraft Carrier is the ONLY transport a
-Fighter can board (sections 26). The "2 hits to destroy" multi-hit-point
-rule is still future work (needs the combat/hit-point system, section 12).
+PARTIALLY IMPLEMENTED: the carrier holds exactly 3 Fighters and/or Helicopters. No
+land/support units or other air variants are accepted. The Aircraft Carrier
+is the ONLY transport a Fighter can board (sections 26). The "2 hits to
+destroy" multi-hit-point rule is still future work (needs the combat/hit-point
+system, section 12).
 
 ---
 

@@ -77,6 +77,15 @@ export interface AttackCancelledEvent {
   readonly toRegionId: string;
 }
 
+/** A Tactical Moves Phase move was undone before the phase ended. */
+export interface MoveCancelledEvent {
+  readonly type: 'MoveCancelled';
+  readonly playerId: string;
+  readonly unitInstanceId: string;
+  readonly fromRegionId: string;
+  readonly toRegionId: string;
+}
+
 export interface UnitLoadedEvent {
   readonly type: 'UnitLoaded';
   readonly unitInstanceId: string;
@@ -201,6 +210,15 @@ export interface RegionCombatResolvedEvent {
   readonly regionId: string;
   readonly attackerId: string;
   readonly captured: boolean;
+  readonly attackerWon: boolean;
+}
+
+export interface MissileStrikeResolvedEvent {
+  readonly type: 'MissileStrikeResolved';
+  readonly regionId: string;
+  readonly missileId: string;
+  readonly attackRoll: number | null;
+  readonly outcome: 'hit' | 'miss' | 'intercepted';
 }
 
 /** Solo Command Mode: the AI rolled its Purchase Chart for this Buy Units phase (see engine/commands/roll-ai-purchase-chart.command.ts). */
@@ -292,6 +310,7 @@ export type GameEngineEvent =
   | UnitDeployedEvent
   | UnitMovedEvent
   | AttackCancelledEvent
+  | MoveCancelledEvent
   | UnitLoadedEvent
   | UnitUnloadedEvent
   | MovementRejectedEvent
@@ -311,6 +330,7 @@ export type GameEngineEvent =
   | CasualtyRemovedEvent
   | PhaseAdvanceRejectedEvent
   | RegionCombatResolvedEvent
+  | MissileStrikeResolvedEvent
   | AiPurchaseChartRolledEvent
   | AiOrderRolledEvent
   | AiCyberActionRolledEvent

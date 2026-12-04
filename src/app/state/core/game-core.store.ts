@@ -2,6 +2,7 @@ import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { GameEngine } from '../../engine/game-engine';
 import { RulesEngine } from '../../engine/rules-engine';
+import { getOwnerFlagPath } from '../../core/utils/owner-flag.util';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { GameState } from '../../models/game-state.model';
@@ -19,6 +20,16 @@ import { DataLoaderService, InitialGameData } from '../../services/data-loader.s
 import { SaveGameService } from '../../services/save-game.service';
 import { SoloSetupStore } from '../solo-setup/solo-setup.store';
 import { clearsAllRejectionBanners } from '../shared/rejection-event-routing';
+import { REBEL_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constants';
+
+interface CapitalLostNotice {
+  readonly id: number;
+  readonly playerId: string;
+  readonly playerName: string;
+  readonly regionId: string;
+  readonly regionName: string;
+  readonly color: string;
+}
 
 /** Shared by initialize() and loadGame() — both need a factionId -> Faction lookup built from freshly-loaded static data. */
 function buildFactionMap(factions: readonly Faction[]): Record<string, Faction> {
@@ -38,6 +49,7 @@ interface GameCoreSlice {
   readonly phaseAdvanceRejectionReason: string | null;
   /** Latest rejection shown as a toast; `id` increments so an identical repeated rejection still re-triggers it. */
   readonly rejectionNotice: { readonly id: number; readonly reason: string } | null;
+  readonly capitalLostNotices: readonly CapitalLostNotice[];
 }
 
 const initialState: GameCoreSlice = {
@@ -48,6 +60,7 @@ const initialState: GameCoreSlice = {
   economyConfig: null,
   phaseAdvanceRejectionReason: null,
   rejectionNotice: null,
+  capitalLostNotices: [],
 };
 
 /** Shared by every computed/method below — pure, stateless query classes (CODING_STANDARTS.txt §5), safe to share across the whole store's lifetime. */
@@ -137,10 +150,11 @@ export const GameCoreStore = signalStore(
       }
       const paths: Record<string, string> = {};
       for (const region of Object.values(state.regions)) {
-        paths[region.id] = region.ownerId ? `assets/flags/${region.ownerId}.png` : 'assets/flags/neutral.png';
+        paths[region.id] = getOwnerFlagPath(region.ownerId);
       }
       return paths;
     }),
+    capitalLostNotice: computed<CapitalLostNotice | null>(() => store.capitalLostNotices()[0] ?? null),
   })),
   withComputed((store) => ({
     /** Read-only preview of the active player's income (CODING_STANDARDS.md section 3) — purely informational, income is credited automatically (see EndTurnCommand). */
@@ -177,6 +191,30 @@ export const GameCoreStore = signalStore(
       const result = engine.execute(currentState, command);
       patchState(store, { state: result.state });
       for (const event of result.events) {
+        if (
+          event.type === 'RegionCaptured' &&
+          event.playerId === REBEL_OWNER_ID &&
+          event.previousOwnerId !== null
+        ) {
+          const player = result.state.players.find((candidate) => candidate.id === event.previousOwnerId);
+          const faction = player ? store.factions()[player.factionId] : undefined;
+          if (player && faction?.capitalRegionId === event.regionId) {
+            const previousId = store.capitalLostNotices().at(-1)?.id ?? 0;
+            patchState(store, {
+              capitalLostNotices: [
+                ...store.capitalLostNotices(),
+                {
+                  id: previousId + 1,
+                  playerId: event.previousOwnerId,
+                  playerName: player.displayName,
+                  regionId: event.regionId,
+                  regionName: result.state.regions[event.regionId]?.name ?? event.regionId,
+                  color: faction.color,
+                },
+              ],
+            });
+          }
+        }
         if (
           event.type === 'PurchaseRejected' ||
           event.type === 'MovementRejected' ||
@@ -219,6 +257,9 @@ export const GameCoreStore = signalStore(
         const previousId = store.rejectionNotice()?.id ?? 0;
         patchState(store, { rejectionNotice: { id: previousId + 1, reason } });
       },
+      dismissCapitalLostNotice(): void {
+        patchState(store, { capitalLostNotices: store.capitalLostNotices().slice(1) });
+      },
       advancePhase(playerId: string): readonly GameEngineEvent[] {
         return store.dispatch(new AdvancePhaseCommand(playerId, store.units(), store.factions(), rules));
       },
@@ -252,6 +293,7 @@ export const GameCoreStore = signalStore(
             economyConfig: data.economyConfig,
             loadError: null,
             phaseAdvanceRejectionReason: null,
+            capitalLostNotices: [],
           });
 
           if (data.gameState.aiConfig) {
@@ -299,6 +341,7 @@ export const GameCoreStore = signalStore(
             economyConfig: data.economyConfig,
             loadError: null,
             phaseAdvanceRejectionReason: null,
+            capitalLostNotices: [],
           });
 
           return data;

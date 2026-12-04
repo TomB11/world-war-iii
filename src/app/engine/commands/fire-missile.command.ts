@@ -113,6 +113,13 @@ export class FireMissileCommand implements Command {
       : undefined;
     const events: readonly GameEngineEvent[] = [
       { type: 'CombatRoundRolled', regionId: this.regionId },
+      {
+        type: 'MissileStrikeResolved',
+        regionId: this.regionId,
+        missileId: missileUnitId,
+        attackRoll: resolution.attackRoll,
+        outcome: resolution.outcome,
+      },
       ...(launcherRegionId ? [{ type: 'MissileFired' as const, regionId: this.regionId, launcherRegionId }] : []),
     ];
     return {

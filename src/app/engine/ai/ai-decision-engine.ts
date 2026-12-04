@@ -6,7 +6,7 @@ import { RulesEngine } from '../rules-engine';
 import { AiOrderAction } from '../../models/ai-order.model';
 import { AiAttackConditionsData } from '../../models/ai-attack-conditions.model';
 import { getCommittingUnitIds, pickAttackTargetRegion } from './ai-order-targets.util';
-import { evaluateAttackConditions } from './ai-attack-conditions';
+import { evaluateAttackConditions, hasExpectedAttackAdvantage } from './ai-attack-conditions';
 import { chooseTacticalDestination, pickMostThreatenedDestination } from './ai-tactical-move.util';
 import { chooseCasualtyUnit } from './ai-casualty-choice.util';
 import { NavalAssaultPlan, pickNavalAssaultPlan } from './ai-naval-assault.util';
@@ -29,8 +29,9 @@ export class AiDecisionEngine {
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
     factions: Readonly<Record<string, Faction>>,
     rules: RulesEngine,
+    excludedTargetRegionIds: ReadonlySet<string> = new Set(),
   ): string | null {
-    return pickAttackTargetRegion(state, playerId, action, unitCatalog, factions, rules);
+    return pickAttackTargetRegion(state, playerId, action, unitCatalog, factions, rules, excludedTargetRegionIds);
   }
 
   getCommittingUnitIds(
@@ -62,6 +63,26 @@ export class AiDecisionEngine {
       unitCatalog,
       factions,
       conditionsData,
+      rules,
+    );
+  }
+
+  hasExpectedAttackAdvantage(
+    state: GameState,
+    playerId: string,
+    targetRegionId: string,
+    committingUnitIds: readonly string[],
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    minimumRatio: number,
+    rules: RulesEngine,
+  ): boolean {
+    return hasExpectedAttackAdvantage(
+      state,
+      playerId,
+      targetRegionId,
+      committingUnitIds,
+      unitCatalog,
+      minimumRatio,
       rules,
     );
   }

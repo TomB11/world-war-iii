@@ -5,6 +5,7 @@ import { UnitInstance } from '../../../models/unit-instance.model';
 import { CombatCasualty, CombatDieRoll, CombatStep } from '../../../models/region-combat.model';
 import { CombatUnitSlotComponent } from './combat-unit-slot/combat-unit-slot.component';
 import { COMBAT_COLUMNS } from './combat-board.constants';
+import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 
 interface CombatUnit {
   readonly instanceId: string;
@@ -66,6 +67,14 @@ export class CombatBoardComponent {
 
   private readonly combat = this.combatStore.activeCombat;
   protected readonly resolved = computed(() => this.combatStore.combatOutcomeMessage() !== null);
+  protected readonly attackerWon = computed(() => this.combatStore.combatOutcomeWon() === true);
+  protected readonly outcomeFlagPath = computed(() => {
+    if (!this.resolved()) {
+      return null;
+    }
+    const winnerOwnerId = this.attackerWon() ? this.attackerId() : this.defenderOwnerId();
+    return getOwnerFlagPath(winnerOwnerId);
+  });
   protected readonly step = computed<CombatStep>(() => this.combat()?.step ?? 'attackerRoll');
   protected readonly round = computed(() => this.combat()?.round ?? 1);
   protected readonly pendingDefenderCasualties = computed(() => this.combat()?.pendingDefenderCasualties ?? 0);
@@ -74,14 +83,25 @@ export class CombatBoardComponent {
   protected readonly lastDefenderRolls = computed(() => this.combat()?.lastDefenderRolls ?? []);
 
   protected readonly canRoll = computed(
-    () => !this.resolved() && (this.step() === 'attackerRoll' || this.step() === 'defenderRoll'),
+    () =>
+      !this.resolved() &&
+      (this.step() === 'submarineSurpriseRoll' ||
+        this.step() === 'attackerRoll' ||
+        this.step() === 'defenderRoll'),
   );
-  protected readonly rollLabel = computed(() =>
-    this.step() === 'defenderRoll' ? 'Roll Defender Dice' : 'Roll Attacker Dice',
-  );
+  protected readonly rollLabel = computed(() => {
+    if (this.step() === 'submarineSurpriseRoll') {
+      return 'Roll Submarine Surprise';
+    }
+    return this.step() === 'defenderRoll' ? 'Roll Defender Dice' : 'Roll Attacker Dice';
+  });
   protected readonly attackerClickable = computed(() => !this.resolved() && this.step() === 'attackerCasualty');
   protected readonly defenderClickable = computed(
-    () => !this.resolved() && (this.step() === 'defenderCasualty' || this.step() === 'missileCasualty'),
+    () =>
+      !this.resolved() &&
+      (this.step() === 'defenderCasualty' ||
+        this.step() === 'missileCasualty' ||
+        this.step() === 'submarineSurpriseCasualty'),
   );
 
   protected readonly pendingMissileChoice = computed(() => !this.resolved() && this.step() === 'missileChoice');

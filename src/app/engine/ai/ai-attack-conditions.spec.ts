@@ -1,4 +1,4 @@
-import { evaluateAttackConditions } from './ai-attack-conditions';
+import { evaluateAttackConditions, hasExpectedAttackAdvantage } from './ai-attack-conditions';
 import { RulesEngine } from '../rules-engine';
 import { region, testState, unitDef, unitInstance } from '../test-fixtures';
 import { UnitDefinition } from '../../models/unit.model';
@@ -80,5 +80,31 @@ describe('evaluateAttackConditions', () => {
     let state = baseState('enemy', 1, true);
     state = { ...state, units: [unitInstance({ id: 'd1', unitId: 'infantry', ownerId: 'enemy', regionId: 'target', movesRemaining: 1 })] };
     expect(evaluateAttackConditions(state, 'p1', 'target', ['a1'], catalog, factions, conditionsData, rules)).toBe(true);
+  });
+
+  it('rejects an Aggressor attack whose summed attack power is below the configured ratio', () => {
+    const state = testState({
+      phase: 'attackMoves',
+      regions: { target: region({ id: 'target', ownerId: 'enemy' }) },
+      units: [
+        unitInstance({ id: 'a1', unitId: 'infantry', ownerId: 'p1', regionId: 'home' }),
+        unitInstance({ id: 'd1', unitId: 'tank', ownerId: 'enemy', regionId: 'target' }),
+      ],
+    });
+
+    expect(hasExpectedAttackAdvantage(state, 'p1', 'target', ['a1'], catalog, 1, rules)).toBe(false);
+  });
+
+  it('accepts an Aggressor attack whose attack power meets the configured ratio', () => {
+    const state = testState({
+      phase: 'attackMoves',
+      regions: { target: region({ id: 'target', ownerId: 'enemy' }) },
+      units: [
+        unitInstance({ id: 'a1', unitId: 'tank', ownerId: 'p1', regionId: 'home' }),
+        unitInstance({ id: 'd1', unitId: 'tank', ownerId: 'enemy', regionId: 'target' }),
+      ],
+    });
+
+    expect(hasExpectedAttackAdvantage(state, 'p1', 'target', ['a1'], catalog, 1, rules)).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import { LoadUnitCommand } from '../../engine/commands/load-unit.command';
 import { UnloadUnitCommand } from '../../engine/commands/unload-unit.command';
 import { AttackCommand } from '../../engine/commands/attack.command';
 import { CancelAttackCommand } from '../../engine/commands/cancel-attack.command';
+import { CancelMoveCommand } from '../../engine/commands/cancel-move.command';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { UnitDragState } from '../../interfaces/map-types';
@@ -18,10 +19,16 @@ import { clearsAllRejectionBanners } from '../shared/rejection-event-routing';
 
 interface MovementSlice {
   readonly movementRejectionReason: string | null;
+  readonly submarineEncounter: {
+    readonly playerId: string;
+    readonly unitInstanceId: string;
+    readonly targetSeaZoneId: string;
+  } | null;
 }
 
 const initialState: MovementSlice = {
   movementRejectionReason: null,
+  submarineEncounter: null,
 };
 
 const rules = new RulesEngine();
@@ -45,7 +52,7 @@ export const MovementStore = signalStore(
         switch (event.type) {
           case 'RegionContested':
           case 'MissileStrikeDeclared':
-            patchState(store, { movementRejectionReason: null });
+            patchState(store, { movementRejectionReason: null, submarineEncounter: null });
             break;
           case 'MovementRejected':
             patchState(store, { movementRejectionReason: event.reason });
@@ -53,6 +60,9 @@ export const MovementStore = signalStore(
           default:
             if (clearsAllRejectionBanners(event)) {
               patchState(store, { movementRejectionReason: null });
+            }
+            if (event.type === 'PhaseAdvanced' || event.type === 'TurnEnded') {
+              patchState(store, { submarineEncounter: null });
             }
         }
       }
@@ -121,6 +131,76 @@ export const MovementStore = signalStore(
           ),
         );
       },
+      /**
+       * A submarine entering an occupied sea zone can either submerge past
+       * non-detecting ships or contest it. This arms that choice only when
+       * the exact target is legal for both actions.
+       */
+      beginSubmarineEncounter(
+        playerId: string,
+        unitInstanceId: string,
+        targetSeaZoneId: string,
+      ): boolean {
+        const state = gameCoreStore.state();
+        const unit = state ? rules.getUnitInstance(state, unitInstanceId) : null;
+        if (
+          !state ||
+          !unit ||
+          unit.ownerId !== playerId ||
+          !gameCoreStore.units()[unit.unitId]?.submarineSurpriseAttack ||
+          !rules.getTacticalMoveDestinations(state, unit, gameCoreStore.units(), gameCoreStore.factions()).includes(
+            targetSeaZoneId,
+          ) ||
+          !rules.getLegalAttackTargets(state, unit, gameCoreStore.units(), gameCoreStore.factions()).includes(
+            targetSeaZoneId,
+          )
+        ) {
+          return false;
+        }
+        patchState(store, {
+          submarineEncounter: { playerId, unitInstanceId, targetSeaZoneId },
+        });
+        return true;
+      },
+      passThroughSubmarineEncounter(): void {
+        const encounter = store.submarineEncounter();
+        if (!encounter) {
+          return;
+        }
+        patchState(store, { submarineEncounter: null });
+        dispatchAndHandle(
+          new MoveUnitCommand(
+            encounter.playerId,
+            encounter.unitInstanceId,
+            encounter.targetSeaZoneId,
+            gameCoreStore.units(),
+            gameCoreStore.factions(),
+            rules,
+          ),
+        );
+      },
+      attackSubmarineEncounter(): void {
+        const encounter = store.submarineEncounter();
+        if (!encounter) {
+          return;
+        }
+        patchState(store, { submarineEncounter: null });
+        const economyConfig = gameCoreStore.economyConfig();
+        if (!economyConfig) {
+          return;
+        }
+        dispatchAndHandle(
+          new AttackCommand(
+            encounter.playerId,
+            encounter.unitInstanceId,
+            encounter.targetSeaZoneId,
+            gameCoreStore.units(),
+            economyConfig,
+            gameCoreStore.factions(),
+            rules,
+          ),
+        );
+      },
       /** Undoes this unit's last Attack Moves attack before the phase is advanced (see CancelAttackCommand). */
       cancelAttack(playerId: string, unitInstanceId: string): void {
         const economyConfig = gameCoreStore.economyConfig();
@@ -128,6 +208,10 @@ export const MovementStore = signalStore(
           return;
         }
         dispatchAndHandle(new CancelAttackCommand(playerId, unitInstanceId, economyConfig, rules));
+      },
+      /** Cancels this unit's latest Tactical Moves action and restores its prior movement points. */
+      cancelMove(playerId: string, unitInstanceId: string): void {
+        dispatchAndHandle(new CancelMoveCommand(playerId, unitInstanceId, rules));
       },
       /** Whether this unit's last attack can be cancelled right now, and if not, why (RulesEngine.checkCancelAttack). */
       cancelAttackCheck(unitInstanceId: string): { readonly allowed: boolean; readonly reason: string | null } {
@@ -137,6 +221,25 @@ export const MovementStore = signalStore(
         }
         const check = rules.checkCancelAttack(state, unitInstanceId);
         return { allowed: check.record !== null, reason: check.reason };
+      },
+      cancelMoveCheck(unitInstanceId: string): { readonly allowed: boolean; readonly reason: string | null } {
+        const state = gameCoreStore.state();
+        if (!state) {
+          return { allowed: false, reason: null };
+        }
+        if (state.phase !== 'tacticalMoves') {
+          return { allowed: false, reason: 'Tactical moves can only be cancelled during the Tactical Moves phase' };
+        }
+        const record = [...(state.tacticalMoveRecords ?? [])]
+          .reverse()
+          .find((candidate) => candidate.unitInstanceId === unitInstanceId);
+        const unit = state.units.find((candidate) => candidate.id === unitInstanceId);
+        if (!record || !unit) {
+          return { allowed: false, reason: 'This unit has no tactical move to cancel' };
+        }
+        return unit.regionId === record.toRegionId
+          ? { allowed: true, reason: null }
+          : { allowed: false, reason: 'This unit has moved again or is no longer at its destination' };
       },
       /**
        * Read-only preview of a unit's legal plain-move destinations. Plain
@@ -178,6 +281,14 @@ export const MovementStore = signalStore(
           return [];
         }
         return rules.getLoadableTransportTargets(state, unit, gameCoreStore.units());
+      },
+      /** Resolves a sea-zone drop to a same-owner naval unit even when loading is invalid, so the engine can explain the exact capacity rule. */
+      transportDropTarget(unitInstanceId: string, seaZoneId: string): string | null {
+        const state = gameCoreStore.state();
+        const unit = state ? rules.getUnitInstance(state, unitInstanceId) : null;
+        return state && unit
+          ? rules.getTransportDropTarget(state, unit, seaZoneId, gameCoreStore.units())
+          : null;
       },
       /** Coastal regions an embarked unit could disembark onto (PROJECT_RULES.md section 30). */
       unloadDestinations(unitInstanceId: string): readonly string[] {
@@ -271,9 +382,10 @@ export const MovementStore = signalStore(
      * unit card in RegionInfoPanelComponent) so it can be dropped onto a
      * region the same way a canvas-originated drag is — see
      * WorldMapComponent, which owns the actual region hit-testing once
-     * this is armed. No-op for a unit that isn't the active player's, is
-     * embarked, has no moves left, or if it's not currently a movement
-     * phase (mirrors WorldMapComponent.tryPickUpUnit).
+     * this is armed. Embarked units use the same drag but resolve legal
+     * coastal destinations as unloads. No-op for a unit that isn't the
+     * active player's, has no moves left, or if it's not currently a
+     * movement phase.
      */
     startExternalUnitDrag(unitInstanceId: string): void {
       const state = gameCoreStore.state();
@@ -281,14 +393,27 @@ export const MovementStore = signalStore(
         return;
       }
       const unit = rules.getUnitInstance(state, unitInstanceId);
-      if (!unit || unit.ownerId !== state.activePlayerId || unit.transportedBy !== null || unit.movesRemaining <= 0) {
+      if (!unit || unit.ownerId !== state.activePlayerId || unit.movesRemaining <= 0) {
         return;
       }
-      const moveDestinations = store.legalMoveDestinations(unitInstanceId);
-      const attackTargets = state.phase === 'attackMoves' ? store.legalAttackTargets(unitInstanceId) : [];
+      const embarked = unit.transportedBy !== null;
+      const unloadTargets = embarked ? store.unloadDestinations(unitInstanceId) : [];
+      const moveDestinations = embarked
+        ? state.phase === 'tacticalMoves'
+          ? unloadTargets
+          : []
+        : store.legalMoveDestinations(unitInstanceId);
+      const attackTargets =
+        state.phase === 'attackMoves'
+          ? embarked
+            ? unloadTargets
+            : store.legalAttackTargets(unitInstanceId)
+          : [];
       const loadTargets = new Map<string, string>();
-      for (const target of store.loadableTransportTargets(unitInstanceId)) {
-        loadTargets.set(target.seaZoneId, target.transportId);
+      if (!embarked) {
+        for (const target of store.loadableTransportTargets(unitInstanceId)) {
+          loadTargets.set(target.seaZoneId, target.transportId);
+        }
       }
       const drag: UnitDragState = {
         unitInstanceId,
@@ -296,6 +421,7 @@ export const MovementStore = signalStore(
         originId: unit.regionId,
         moveDestinations,
         attackTargets,
+        unloadTargets,
         loadTargets,
       };
       mapUiStoreForActions.startExternalDrag(drag);
@@ -305,15 +431,27 @@ export const MovementStore = signalStore(
       const drag = mapUiStoreForActions.externalDrag();
       const activePlayerId = gameCoreStore.state()?.activePlayerId;
       if (drag && dropTargetId && activePlayerId) {
-        const loadTransportId = drag.loadTargets.get(dropTargetId);
-        if (loadTransportId) {
-          store.loadUnit(activePlayerId, drag.unitInstanceId, loadTransportId);
-        } else if (drag.attackTargets.includes(dropTargetId)) {
-          store.attackRegion(activePlayerId, drag.unitInstanceId, dropTargetId);
-        } else if (drag.moveDestinations.includes(dropTargetId)) {
-          store.moveUnit(activePlayerId, drag.unitInstanceId, dropTargetId);
+        if (drag.unloadTargets.includes(dropTargetId)) {
+          store.unloadUnit(activePlayerId, drag.unitInstanceId, dropTargetId);
         } else {
-          store.reportInvalidDestination();
+          const loadTransportId =
+            drag.loadTargets.get(dropTargetId) ??
+            store.transportDropTarget(drag.unitInstanceId, dropTargetId);
+          if (loadTransportId) {
+            store.loadUnit(activePlayerId, drag.unitInstanceId, loadTransportId);
+          } else if (
+            drag.attackTargets.includes(dropTargetId) &&
+            drag.moveDestinations.includes(dropTargetId) &&
+            store.beginSubmarineEncounter(activePlayerId, drag.unitInstanceId, dropTargetId)
+          ) {
+            // The modal resolves the ambiguous submarine move as attack or pass-through.
+          } else if (drag.attackTargets.includes(dropTargetId)) {
+            store.attackRegion(activePlayerId, drag.unitInstanceId, dropTargetId);
+          } else if (drag.moveDestinations.includes(dropTargetId)) {
+            store.moveUnit(activePlayerId, drag.unitInstanceId, dropTargetId);
+          } else {
+            store.reportInvalidDestination();
+          }
         }
       }
       mapUiStoreForActions.endExternalDrag();

@@ -73,9 +73,11 @@ https://tomb11.github.io/world-war-iii/.
 - **Solo Command Mode**: pick which alliance you play (Western Allies or
   Eurasian Pact); the other alliance's 3 factions are driven entirely by an
   AI opponent. Before the game starts, choose:
-  - an **AI Doctrine** for the opposing alliance — Aggressor (attacks,
-    tanks, frontline pressure), Fortress (defense, rockets, reinforced
-    borders), or Cyber State (hacking, sabotage, neutral influence);
+  - an **AI Doctrine** for the opposing alliance — Aggressor (slightly
+    favors additional favorable attacks), Fortress (slightly favors
+    reinforcing exposed borders), or Cyber State (slightly favors cyber
+    operations and neutral influence). Doctrines bias priorities; they do
+    not replace the normal attack, defense and cyber decision flow.
   - an **AI Difficulty** — Easy (AI starts with -5 money), Normal (standard
     rules), Hard (+3 money/turn), or Nightmare (+5 money/turn plus a free
     bonus cyber attack every other turn).

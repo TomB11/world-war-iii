@@ -65,7 +65,7 @@
             @switch (missile.outcome) {
               @case ('intercepted') {
                 🛡 {{ missileName(missile.missileId) }} would have hit (rolled {{ missile.attackRoll }}) but was shot
-                down by a defending Rocket System (rolled {{ missile.interceptRoll }}).
+                down by a defending missile launcher (rolled {{ missile.interceptRoll }}).
               }
               @case ('hit') {
                 💥 {{ missileName(missile.missileId) }} struck home (rolled {{ missile.attackRoll }})!
@@ -91,11 +91,26 @@
         }
 
         @if (resolved()) {
-          <p class="combat-board__outcome">{{ combatStore.combatOutcomeMessage() }}</p>
-          <button type="button" class="combat-board__btn" (click)="close()">Back to Map</button>
+          <div
+            class="combat-board__result"
+            [class.combat-board__result--victory]="attackerWon()"
+            [class.combat-board__result--defeat]="!attackerWon()"
+          >
+            <div class="combat-board__result-emblem" aria-hidden="true">
+              <span class="combat-board__result-laurel">❧</span>
+              @if (outcomeFlagPath(); as flagPath) {
+                <img [src]="flagPath" alt="" />
+              }
+              <span class="combat-board__result-laurel combat-board__result-laurel--right">❧</span>
+            </div>
+            <span class="combat-board__result-kicker">Battle Report · {{ regionLabel() }}</span>
+            <h2>{{ attackerWon() ? 'Victory' : 'Defeat' }}</h2>
+            <p class="combat-board__outcome">{{ combatStore.combatOutcomeMessage() }}</p>
+            <button type="button" class="combat-board__btn" (click)="close()">Return to Map</button>
+          </div>
         } @else if (pendingMissileChoice()) {
           <p class="combat-board__prompt">
-            A Rocket System is declaring a missile strike here — choose which missile to fire, or resolve normal
+            A Rocket System or Destroyer is declaring a missile strike here — choose which missile to fire, or resolve normal
             combat instead.
           </p>
           <div class="combat-board__missile-choices">
@@ -122,6 +137,17 @@
           <p class="combat-board__round">Round {{ round() }}</p>
 
           @switch (step()) {
+            @case ('submarineSurpriseRoll') {
+              <p class="combat-board__prompt">
+                Submarine surprise attack — only Submarines roll. A hit destroys a defender before it can return fire.
+              </p>
+            }
+            @case ('submarineSurpriseCasualty') {
+              <p class="combat-board__prompt combat-board__prompt--danger">
+                Surprise hit — defender must remove {{ pendingDefenderCasualties() }}
+                casualt{{ pendingDefenderCasualties() === 1 ? 'y' : 'ies' }} without returning fire. Click a defending unit below.
+              </p>
+            }
             @case ('attackerRoll') {
               <p class="combat-board__prompt">Attacker rolls — one d6 per attacking unit.</p>
             }

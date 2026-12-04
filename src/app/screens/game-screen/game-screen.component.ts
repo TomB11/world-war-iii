@@ -16,6 +16,8 @@ import { VictoryBannerComponent } from '../../ui/overlays/victory-banner/victory
 import { CombatBoardComponent } from '../../ui/overlays/combat-board/combat-board.component';
 import { ToastHostComponent } from '../../ui/overlays/toast-host/toast-host.component';
 import { AiTurnSummaryComponent } from '../../ui/overlays/ai-turn-summary/ai-turn-summary.component';
+import { RebelCapitalAlertComponent } from '../../ui/overlays/rebel-capital-alert/rebel-capital-alert.component';
+import { SubmarineEncounterComponent } from '../../ui/overlays/submarine-encounter/submarine-encounter.component';
 import { TreasuryOverviewComponent } from '../../ui/panels/treasury-overview/treasury-overview.component';
 import { SaveLoadPanelComponent } from '../../ui/panels/save-load-panel/save-load-panel.component';
 import { GameCoreStore } from '../../state/core/game-core.store';
@@ -45,6 +47,8 @@ import { SaveGameService } from '../../services/save-game.service';
     CombatBoardComponent,
     ToastHostComponent,
     AiTurnSummaryComponent,
+    RebelCapitalAlertComponent,
+    SubmarineEncounterComponent,
     SaveLoadPanelComponent,
     TreasuryOverviewComponent,
   ],

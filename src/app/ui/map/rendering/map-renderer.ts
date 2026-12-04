@@ -12,6 +12,7 @@ import { ActiveMapEffect, drawMapEffects } from './effects-renderer';
 import { ActiveProjectile, drawProjectiles } from './projectile-renderer';
 import { ActiveUnitMove, unitMovePosition } from './unit-move-renderer';
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from './flag-transition';
+import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 
 export interface MapDrawParams {
   readonly context: CanvasRenderingContext2D;
@@ -541,9 +542,7 @@ export class MapRenderer {
     const elapsed = flagTransition ? now - flagTransition.startedAt : Infinity;
     if (flagTransition && elapsed >= 0 && elapsed < FLAG_TRANSITION_DURATION_MS) {
       const t = elapsed / FLAG_TRANSITION_DURATION_MS;
-      const previousPath = flagTransition.previousOwnerId
-        ? `assets/flags/${flagTransition.previousOwnerId}.png`
-        : 'assets/flags/neutral.png';
+      const previousPath = getOwnerFlagPath(flagTransition.previousOwnerId);
       const previousImage = getFlagImage(previousPath);
       const currentImage = getFlagImage(flagPath);
       context.save();

@@ -156,6 +156,8 @@
                 [ownerName]="cargo.ownerName"
                 [color]="cargo.color"
                 [quantity]="cargo.quantity"
+                [draggable]="cargo.ownerId === activePlayerId()"
+                (dragStart)="startCargoDrag(transport, cargo, $event)"
               />
             }
           </div>

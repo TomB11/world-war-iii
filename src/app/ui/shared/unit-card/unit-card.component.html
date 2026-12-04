@@ -1,7 +1,8 @@
 <div
   class="unit-card"
   [class.unit-card--draggable]="draggable()"
-  [title]="unitName() + ' × ' + quantity() + ' (' + ownerName() + ')'"
+  tabindex="0"
+  [attr.aria-label]="tooltipTitle()"
   (pointerdown)="dragStart.emit($event)"
 >
   <span class="unit-card__frame">
@@ -12,4 +13,17 @@
   </span>
   <span class="unit-card__label">{{ unitName() }} × {{ quantity() }}</span>
   <span class="unit-card__faction" [style.color]="color()">{{ ownerName() }}</span>
+  @if (unitDefinition(); as unit) {
+    <span class="unit-card__tooltip" role="tooltip">
+      <strong>{{ unitName() }}</strong>
+      <span>Type: {{ unitType() }}</span>
+      <span>Movement: {{ unit.movement }} region{{ unit.movement === 1 ? '' : 's' }}</span>
+      <span>Attack: {{ attackLabel() }}</span>
+      <span>Defense: {{ unit.defense > 0 ? '≤ ' + unit.defense + ' on d6' : 'No defense roll' }}</span>
+      <span>Cost: {{ unit.cost }}</span>
+      @if (unit.specialAbility) {
+        <span class="unit-card__ability">{{ unit.specialAbility }}</span>
+      }
+    </span>
+  }
 </div>

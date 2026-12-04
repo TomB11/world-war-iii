@@ -14,11 +14,12 @@
       "id": "infantry-airborne",
       "name": "Airborne Infantry",
       "category": "air",
-      "cost": 10,
+      "cost": 8,
       "attack": 1,
       "defense": 2,
       "movement": 3,
-      "transportCapacity": 0
+      "transportCapacity": 0,
+      "specialAbility": "Airborne: ignores land and sea terrain while moving."
     },
     {
       "id": "tank",
@@ -30,7 +31,8 @@
       "movement": 2,
       "transportCapacity": 0,
       "captureThrough": true,
-      "aiAttackSupport": true
+      "aiAttackSupport": true,
+      "specialAbility": "Capture-through: may continue into a second undefended region after capturing the first."
     },
     {
       "id": "helicopter",
@@ -41,7 +43,8 @@
       "defense": 2,
       "movement": 3,
       "transportCapacity": 0,
-      "canCapture": false
+      "canCapture": false,
+      "specialAbility": "Cannot capture or claim land by itself."
     },
     {
       "id": "submarine",
@@ -51,83 +54,113 @@
       "attack": 2,
       "defense": 2,
       "movement": 2,
-      "transportCapacity": 0
+      "transportCapacity": 0,
+      "navalBypassBlockedUnitIds": ["destroyer"],
+      "submarineSurpriseAttack": true,
+      "specialAbility": "May pass beneath enemy ships except Destroyers. May launch a surprise attack and roll before the defender."
     },
     {
       "id": "stealth-boat",
       "name": "Stealth Boat",
       "category": "naval",
-      "cost": 10,
+      "cost": 8,
       "attack": 3,
       "defense": 3,
       "movement": 2,
       "transportCapacity": 2,
       "transportLandCapacity": 1,
-      "transportAirCapacity": 1
+      "transportAirCapacity": 1,
+      "transportAllowedUnitIds": ["infantry", "tank", "rocket-system", "helicopter"],
+      "transportPassengerSlotCosts": {
+        "infantry": 1,
+        "tank": 1,
+        "rocket-system": 1,
+        "helicopter": 1
+      },
+      "specialAbility": "Carries 1 allowed land unit or support unit plus 1 Helicopter."
     },
     {
       "id": "destroyer",
       "name": "Destroyer",
       "category": "naval",
-      "cost": 15,
+      "cost": 11,
       "attack": 5,
       "defense": 4,
       "movement": 2,
-      "transportCapacity": 0
+      "transportCapacity": 0,
+      "canDeclareMissile": true,
+      "specialAbility": "May attack ships normally and launch either Missile A or Missile B in support of a friendly battle."
     },
     {
       "id": "fighter",
       "name": "Fighter",
       "category": "air",
-      "cost": 10,
+      "cost": 8,
       "attack": 4,
       "defense": 4,
       "movement": 4,
       "transportCapacity": 0,
       "requiresCarrier": true,
-      "aiAttackSupport": true
+      "canCapture": false,
+      "aiAttackSupport": true,
+      "specialAbility": "Flies over land and sea. Must be carried by an Aircraft Carrier and cannot capture land alone."
     },
     {
       "id": "rocket-system",
       "name": "Rocket System",
       "category": "support",
-      "cost": 10,
+      "cost": 8,
       "attack": 0,
       "defense": 2,
       "movement": 1,
       "transportCapacity": 0,
-      "canDeclareMissile": true
+      "canDeclareMissile": true,
+      "specialAbility": "Declares missile strikes against battles without moving into the target region."
     },
     {
       "id": "land-transport",
       "name": "Land Transport",
       "category": "naval",
-      "cost": 15,
+      "cost": 11,
       "attack": 0,
       "defense": 1,
       "movement": 2,
       "transportCapacity": 3,
       "transportLandCapacity": 2,
-      "transportAirCapacity": 1
+      "transportAirCapacity": 1,
+      "transportAllowedUnitIds": ["infantry", "tank", "rocket-system", "helicopter"],
+      "transportPassengerSlotCosts": {
+        "infantry": 1,
+        "tank": 2,
+        "rocket-system": 2,
+        "helicopter": 1
+      },
+      "specialAbility": "Carries 2 Infantry, or 1 Tank or Rocket System, plus 1 Helicopter."
     },
     {
       "id": "aircraft-carrier",
       "name": "Aircraft Carrier",
       "category": "naval",
-      "cost": 18,
+      "cost": 14,
       "attack": 0,
       "defense": 1,
       "movement": 2,
       "transportCapacity": 3,
       "transportLandCapacity": 0,
       "transportAirCapacity": 3,
-      "transportAcceptsFighters": true
+      "transportAllowedUnitIds": ["fighter", "helicopter"],
+      "transportPassengerSlotCosts": {
+        "fighter": 1,
+        "helicopter": 1
+      },
+      "transportAcceptsFighters": true,
+      "specialAbility": "Carries up to 3 Fighters and/or Helicopters."
     },
     {
       "id": "missile-a",
       "name": "Missile Type A",
       "category": "missile",
-      "cost": 15,
+      "cost": 11,
       "attack": 2,
       "defense": 0,
       "movement": 0,
@@ -137,7 +170,7 @@
       "id": "missile-b",
       "name": "Missile Type B",
       "category": "missile",
-      "cost": 20,
+      "cost": 15,
       "attack": 4,
       "defense": 0,
       "movement": 0,

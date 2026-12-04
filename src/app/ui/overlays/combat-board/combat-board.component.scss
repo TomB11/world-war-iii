@@ -452,10 +452,103 @@
 }
 
 .combat-board__outcome {
-  margin: 0 0 10px;
-  color: var(--wwiii-accent);
-  font-size: 16px;
+  margin: 8px auto 18px;
+  color: var(--wwiii-text);
+  font-size: 15px;
   font-weight: 600;
+  line-height: 1.45;
+}
+
+.combat-board__result {
+  position: relative;
+  padding: 16px 18px 18px;
+  overflow: hidden;
+  border: 1px solid var(--wwiii-border);
+  background:
+    radial-gradient(circle at 50% 15%, color-mix(in srgb, var(--result-color) 24%, transparent), transparent 42%),
+    rgba(0, 0, 0, 0.28);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(135deg, transparent 0 12px, rgba(255, 255, 255, 0.025) 12px 13px);
+    pointer-events: none;
+  }
+
+  h2 {
+    position: relative;
+    margin: 0;
+    color: var(--result-color);
+    font-size: clamp(30px, 6vw, 52px);
+    font-weight: 900;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    text-shadow: 0 0 22px color-mix(in srgb, var(--result-color) 55%, transparent);
+    animation: combat-result-reveal 0.55s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  }
+}
+
+.combat-board__result--victory {
+  --result-color: #d8bd63;
+}
+
+.combat-board__result--defeat {
+  --result-color: var(--wwiii-danger);
+}
+
+.combat-board__result-emblem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 58px;
+  margin-bottom: 4px;
+
+  img {
+    width: 86px;
+    height: 56px;
+    object-fit: cover;
+    border: 2px solid var(--result-color);
+    border-radius: 4px;
+    box-shadow: 0 0 24px color-mix(in srgb, var(--result-color) 45%, transparent);
+  }
+}
+
+.combat-board__result-laurel {
+  color: var(--result-color);
+  font-size: 46px;
+  line-height: 1;
+  transform: rotate(-28deg);
+
+  &--right {
+    transform: scaleX(-1) rotate(-28deg);
+  }
+}
+
+.combat-board__result-kicker {
+  position: relative;
+  display: block;
+  margin-bottom: 4px;
+  color: var(--wwiii-text-dim);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+@keyframes combat-result-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+    letter-spacing: 0.38em;
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    letter-spacing: 0.18em;
+  }
 }
 
 /* Angular "tactical" button with a chamfered shape. */
@@ -481,7 +574,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .combat-board__card {
+  .combat-board__card,
+  .combat-board__result h2 {
     animation: none;
   }
 }

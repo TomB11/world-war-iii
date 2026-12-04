@@ -1,4 +1,6 @@
-import { resolveMissileStrike } from './missile-resolution';
+import { hasInterceptor, resolveMissileStrike } from './missile-resolution';
+import { RulesEngine } from '../../rules-engine';
+import { region, testState, unitDef, unitInstance } from '../../test-fixtures';
 
 describe('resolveMissileStrike', () => {
   const seeds = Array.from({ length: 200 }, (_, index) => index + 1);
@@ -40,5 +42,33 @@ describe('resolveMissileStrike', () => {
       expect(result.interceptRoll).toBeNull();
       expect(['hit', 'miss']).toContain(result.outcome);
     }
+  });
+
+  it('counts an enemy Destroyer in an adjacent coastal sea zone as an interceptor', () => {
+    const state = testState({
+      regions: { coast: region({ id: 'coast', ownerId: 'attacker', neighbors: [] }) },
+      seaZones: {
+        sea: {
+          id: 'sea',
+          label: 'Sea',
+          position: { x: 0, y: 0 },
+          neighbors: [],
+          adjacentRegionIds: ['coast'],
+        },
+      },
+      units: [
+        unitInstance({
+          id: 'destroyer-1',
+          unitId: 'destroyer',
+          ownerId: 'defender',
+          regionId: 'sea',
+        }),
+      ],
+    });
+    const catalog = {
+      destroyer: unitDef({ id: 'destroyer', category: 'naval', canDeclareMissile: true }),
+    };
+
+    expect(hasInterceptor(state, 'coast', 'attacker', catalog, new RulesEngine(), {})).toBeTrue();
   });
 });

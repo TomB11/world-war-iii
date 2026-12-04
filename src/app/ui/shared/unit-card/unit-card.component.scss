@@ -3,11 +3,13 @@
 }
 
 .unit-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   width: calc(var(--unit-card-size, 96px) + 12px);
+  outline: none;
 }
 
 .unit-card__frame {
@@ -64,4 +66,60 @@
   text-align: center;
   line-height: 1.2;
   letter-spacing: 0.03em;
+}
+
+.unit-card__tooltip {
+  position: absolute;
+  z-index: 200;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 250px;
+  padding: 10px 12px;
+  color: var(--wwiii-text);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  background: var(--wwiii-bg-panel);
+  border: 1px solid var(--wwiii-accent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 6px);
+  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    width: 10px;
+    height: 10px;
+    background: var(--wwiii-bg-panel);
+    border-right: 1px solid var(--wwiii-accent);
+    border-bottom: 1px solid var(--wwiii-accent);
+    transform: translate(-50%, -5px) rotate(45deg);
+  }
+
+  strong {
+    color: var(--wwiii-accent);
+    font-size: 14px;
+  }
+}
+
+.unit-card:hover .unit-card__tooltip,
+.unit-card:focus-visible .unit-card__tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.unit-card__ability {
+  margin-top: 5px;
+  padding-top: 6px;
+  color: var(--wwiii-text-dim);
+  border-top: 1px solid var(--wwiii-border);
 }
