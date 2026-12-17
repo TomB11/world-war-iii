@@ -1,4 +1,4 @@
-<div class="choose-side">
+<div class="choose-side" [class.choose-side--configured]="selectedSide() !== null">
   <img class="choose-side__bg" [src]="backgroundImage" alt="" />
   <div class="choose-side__scrim"></div>
 
@@ -49,7 +49,33 @@
   </div>
 
   @if (selectedSide()) {
-    <button type="button" class="choose-side__continue" (click)="continue()">
+    <section class="choose-side__factions" aria-labelledby="faction-selection-heading">
+      <h2 id="faction-selection-heading">Choose your factions</h2>
+      <p>Every faction you do not select will be controlled by the AI.</p>
+      <div class="choose-side__faction-list">
+        @for (faction of selectedAlliance()?.factions ?? []; track faction.id) {
+          <button
+            type="button"
+            class="choose-side__faction"
+            [class.choose-side__faction--selected]="isFactionSelected(faction.id)"
+            [attr.aria-pressed]="isFactionSelected(faction.id)"
+            (click)="toggleFaction(faction.id)"
+          >
+            <span class="choose-side__faction-check" aria-hidden="true">
+              {{ isFactionSelected(faction.id) ? '✓' : '' }}
+            </span>
+            <span>{{ faction.name }}</span>
+          </button>
+        }
+      </div>
+    </section>
+
+    <button
+      type="button"
+      class="choose-side__continue"
+      [disabled]="selectedFactionIds().length === 0"
+      (click)="continue()"
+    >
       <span>Continue</span>
       <span aria-hidden="true">→</span>
     </button>

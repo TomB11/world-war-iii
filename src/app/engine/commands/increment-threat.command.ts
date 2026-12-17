@@ -5,7 +5,7 @@ import { AiThreatTrackData } from '../../models/ai-threat-track.model';
 
 /**
  * Solo Command Mode's "Increase Threat by 1" (rulebook section 2, step 1):
- * a single counter shared by the whole AI-controlled alliance
+ * a single counter shared by all AI-controlled factions
  * (GameState.aiConfig.threatLevel, not per-faction), incremented once at the
  * start of every AI faction's own turn. Capped at threatTrackData.maxLevel —
  * reaching it sets aiConfig.totalWarActive permanently (the rulebook doesn't

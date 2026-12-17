@@ -43,10 +43,9 @@ const DIFFICULTY_OPTIONS: readonly DifficultyOption[] = [
 /**
  * Second half of Solo Command Mode's pre-game setup (app.routes.ts path
  * 'solo-setup', reached from ChooseSideComponent): pick an AI Doctrine and
- * Difficulty for the alliance ChooseSideComponent did NOT select — that
- * alliance's 3 factions will be entirely AI-driven (services/ai-turn.service.ts)
- * once /game loads. "Skip" bypasses AI setup entirely and preserves today's
- * full hotseat play (every faction human-controlled).
+ * Difficulty for every faction the player did not select for human control
+ * (including the whole opposing alliance). "Skip" bypasses AI setup entirely
+ * and preserves full hotseat play (every faction human-controlled).
  */
 @Component({
   selector: 'wwiii-solo-setup',
@@ -81,10 +80,11 @@ export class SoloSetupComponent {
     const doctrine = this.selectedDoctrine();
     const difficulty = this.selectedDifficulty();
     const humanTeamId = this.soloSetup.humanTeamId();
-    if (!doctrine || !difficulty || !humanTeamId) {
+    const humanFactionIds = this.soloSetup.humanFactionIds();
+    if (!doctrine || !difficulty || !humanTeamId || humanFactionIds.length === 0) {
       return;
     }
-    this.soloSetup.setSelection({ humanTeamId, doctrine, difficulty });
+    this.soloSetup.setSelection({ humanTeamId, humanFactionIds, doctrine, difficulty });
     void this.router.navigateByUrl('/game');
   }
 

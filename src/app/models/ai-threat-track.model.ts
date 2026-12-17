@@ -1,6 +1,6 @@
 /**
  * Solo Command Mode's "Threat Track" (rulebook section 7): a shared counter
- * for the whole AI-controlled alliance (GameState.aiConfig.threatLevel, not
+ * for all AI-controlled factions (GameState.aiConfig.threatLevel, not
  * per-faction), increased by 1 at the start of every AI faction's turn.
  * Crossing a threshold grants a one-time bonus; reaching maxLevel also sets
  * aiConfig.totalWarActive permanently (the rulebook doesn't say what happens

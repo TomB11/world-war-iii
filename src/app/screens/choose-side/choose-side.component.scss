@@ -230,6 +230,61 @@
   transform: translateX(4px);
 }
 
+.choose-side--configured .choose-side__half {
+  padding-bottom: clamp(250px, 34vh, 340px);
+}
+
+.choose-side__factions {
+  position: absolute;
+  z-index: 3;
+  bottom: clamp(76px, 10vh, 92px);
+  left: 50%;
+  width: min(calc(100% - 48px), 720px);
+  padding: 14px 18px 12px;
+  background: #080c13;
+  border: 1px solid rgba(220, 231, 244, 0.25);
+  font-size: 11px;
+  transform: translateX(-50%);
+}
+
+.choose-side__faction-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.choose-side__faction {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  color: rgba(230, 233, 240, 0.65);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(220, 231, 244, 0.18);
+  font-size: 11px;
+
+  &--selected {
+    color: var(--wwiii-text);
+    background: rgba(79, 184, 224, 0.13);
+    border-color: rgba(79, 184, 224, 0.7);
+  }
+}
+
+.choose-side__faction-check {
+  display: inline-grid;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  color: #071018;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+
+  .choose-side__faction--selected & {
+    background: var(--wwiii-accent);
+  }
+}
+
 .choose-side__continue {
   position: absolute;
   z-index: 3;
@@ -253,7 +308,15 @@
   transform: translateX(-50%);
   transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 
-  &:hover {
+  &:disabled {
+    color: rgba(7, 16, 24, 0.55);
+    background: rgba(79, 184, 224, 0.55);
+    border-color: rgba(79, 184, 224, 0.55);
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  &:not(:disabled):hover {
     color: #071018;
     background: var(--wwiii-accent-hover);
     border-color: var(--wwiii-accent-hover);
@@ -308,9 +371,13 @@
   }
 
   .choose-side__halves {
-    inset: 36% 16px 94px;
+    inset: 32% 16px 94px;
     flex-direction: column;
     gap: 12px;
+  }
+
+  .choose-side--configured .choose-side__halves {
+    bottom: 330px;
   }
 
   .choose-side__half {
@@ -356,6 +423,23 @@
   .choose-side__select {
     padding-top: 10px;
     font-size: 9px;
+  }
+
+  .choose-side--configured .choose-side__half {
+    padding-bottom: 0;
+  }
+
+  .choose-side__factions {
+    bottom: 82px;
+    width: calc(100% - 32px);
+  }
+
+  .choose-side__faction-list {
+    grid-template-columns: 1fr;
+  }
+
+  .choose-side__faction {
+    padding: 7px 9px;
   }
 
   .choose-side__continue {

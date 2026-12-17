@@ -26,6 +26,7 @@ import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from '../rendering/
 import { MapPoint, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
 import { clamp } from '../../../core/utils/math.util';
 import { CLICK_DRAG_THRESHOLD_PX } from './world-map.constants';
+import { clampViewTransform } from '../interaction/clamp-view-transform.util';
 
 function latestEventId(events: readonly { readonly id: number }[]): number {
   return events.reduce((latest, entry) => Math.max(latest, entry.id), 0);
@@ -62,6 +63,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   private readonly geometry = new MapGeometry(this.config);
   private readonly renderer = new MapRenderer(this.config, this.geometry);
   private readonly unitIconImages = new UnitIconImageCache(() => this.redrawCurrentState());
+  private readonly ambientAnimationEnabled =
+    typeof matchMedia !== 'function' || !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   private context: CanvasRenderingContext2D | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -244,6 +247,9 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     this.resizeObserver.observe(this.canvasRef().nativeElement);
     this.syncCanvasResolution();
     this.loadMapImage();
+    if (this.ambientAnimationEnabled) {
+      this.ensureAnimationLoopRunning();
+    }
   }
 
   ngOnDestroy(): void {
@@ -325,11 +331,11 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     const zoomFactor = Math.exp(-event.deltaY * this.config.zoom.step);
     const newScale = clamp(this.view.scale * zoomFactor, this.config.zoom.min, this.config.zoom.max);
 
-    this.view = {
+    this.view = clampViewTransform({
       scale: newScale,
       panX: screenX - worldX * newScale,
       panY: screenY - worldY * newScale,
-    };
+    }, this.config.mapViewBoxWidth, this.config.mapViewBoxHeight);
     this.redrawCurrentState();
   }
 
@@ -389,7 +395,11 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       const rect = canvas.getBoundingClientRect();
       const dx = ((event.clientX - this.lastPointerX) / rect.width) * this.config.mapViewBoxWidth;
       const dy = ((event.clientY - this.lastPointerY) / rect.height) * this.config.mapViewBoxHeight;
-      this.view = { ...this.view, panX: this.view.panX + dx, panY: this.view.panY + dy };
+      this.view = clampViewTransform(
+        { ...this.view, panX: this.view.panX + dx, panY: this.view.panY + dy },
+        this.config.mapViewBoxWidth,
+        this.config.mapViewBoxHeight,
+      );
       this.redrawCurrentState();
     }
 
@@ -600,12 +610,9 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Keeps repainting every frame while any of the animations above is still
-   * live, or a contested region's border still needs to "march" — nothing
-   * else drives a redraw during that window, since the underlying game
-   * state isn't changing frame-to-frame. Stops itself once every animation
-   * queue is empty AND no contested region remains (checked each tick, since
-   * a battle can resolve or a new one can open while this loop is running).
+   * Keeps repainting while ambient motion or a transient/effect animation is
+   * active. Reduced-motion users stop the loop once the one-shot queues and
+   * contested-region highlights are finished.
    */
   private ensureAnimationLoopRunning(): void {
     if (this.animationRafHandle !== null) {
@@ -626,7 +633,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
         this.activeProjectiles.length > 0 ||
         Object.keys(this.activeFlagTransitions).length > 0 ||
         this.mapUiStore.contestedRegionIds().size > 0 ||
-        this.hasPulsingTargets();
+        this.hasPulsingTargets() ||
+        this.ambientAnimationEnabled;
       this.animationRafHandle = stillAnimating ? requestAnimationFrame(tick) : null;
     };
     this.animationRafHandle = requestAnimationFrame(tick);
@@ -686,6 +694,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       activeProjectiles: this.activeProjectiles,
       activeUnitMoves: this.activeUnitMoves,
       activeFlagTransitions: this.activeFlagTransitions,
+      ambientAnimationEnabled: this.ambientAnimationEnabled,
       now: performance.now(),
       getFlagImage: (path) => this.getFlagImage(path),
       getUnitIcon: (unitId, ownerId, color) => this.unitIconImages.getTintedIcon(unitId, ownerId, color),

@@ -13,6 +13,7 @@ import { ActiveProjectile, drawProjectiles } from './projectile-renderer';
 import { ActiveUnitMove, unitMovePosition } from './unit-move-renderer';
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from './flag-transition';
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
+import { drawAmbientClouds, drawWavingFlag } from './ambient-map-animation';
 
 export interface MapDrawParams {
   readonly context: CanvasRenderingContext2D;
@@ -54,6 +55,7 @@ export interface MapDrawParams {
   readonly activeUnitMoves: readonly ActiveUnitMove[];
   /** Regions currently crossfading from their previous owner's flag to the current one. */
   readonly activeFlagTransitions: Readonly<Record<string, ActiveFlagTransition>>;
+  readonly ambientAnimationEnabled: boolean;
   /** performance.now() at the moment this frame is being painted — every animation above computes its own elapsed time from it. */
   readonly now: number;
   readonly getFlagImage: (path: string) => HTMLImageElement;
@@ -90,6 +92,10 @@ export class MapRenderer {
       context.fillRect(0, 0, w, h);
     }
 
+    if (params.ambientAnimationEnabled) {
+      drawAmbientClouds(context, w, h, params.now);
+    }
+
     // A unit currently sliding between regions (activeUnitMoves) is drawn
     // separately as a traveling ghost below — omit it from its destination's
     // cluster here so it doesn't pop in there before the slide finishes.
@@ -115,6 +121,7 @@ export class MapRenderer {
         view.scale,
         params.now,
         params.activeFlagTransitions[region.id] ?? null,
+        params.ambientAnimationEnabled,
         {
           isSelected,
           isNeighbor,
@@ -511,6 +518,7 @@ export class MapRenderer {
     scale: number,
     now: number,
     flagTransition: ActiveFlagTransition | null,
+    ambientAnimationEnabled: boolean,
     flags: {
       isSelected: boolean;
       isNeighbor: boolean;
@@ -545,20 +553,49 @@ export class MapRenderer {
       const previousPath = getOwnerFlagPath(flagTransition.previousOwnerId);
       const previousImage = getFlagImage(previousPath);
       const currentImage = getFlagImage(flagPath);
-      context.save();
       if (previousImage.complete && previousImage.naturalWidth > 0) {
-        context.globalAlpha = 1 - t;
-        context.drawImage(previousImage, left, top, boxWidth, boxHeight);
+        drawWavingFlag(
+          context,
+          previousImage,
+          left,
+          top,
+          boxWidth,
+          boxHeight,
+          now,
+          region.id,
+          1 - t,
+          ambientAnimationEnabled,
+        );
       }
       if (currentImage.complete && currentImage.naturalWidth > 0) {
-        context.globalAlpha = t;
-        context.drawImage(currentImage, left, top, boxWidth, boxHeight);
+        drawWavingFlag(
+          context,
+          currentImage,
+          left,
+          top,
+          boxWidth,
+          boxHeight,
+          now,
+          region.id,
+          t,
+          ambientAnimationEnabled,
+        );
       }
-      context.restore();
     } else {
       const flagImage = getFlagImage(flagPath);
       if (flagImage.complete && flagImage.naturalWidth > 0) {
-        context.drawImage(flagImage, left, top, boxWidth, boxHeight);
+        drawWavingFlag(
+          context,
+          flagImage,
+          left,
+          top,
+          boxWidth,
+          boxHeight,
+          now,
+          region.id,
+          1,
+          ambientAnimationEnabled,
+        );
       } else {
         context.fillStyle = '#111319';
         context.fillRect(left, top, boxWidth, boxHeight);

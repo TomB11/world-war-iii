@@ -24,7 +24,7 @@ describe('IncrementThreatCommand', () => {
       phase: 'attackMoves',
       activePlayerId: 'p1',
       players: [player({ id: 'p1' })],
-      aiConfig: aiConfig({ aiTeamId: 'team-west' }),
+      aiConfig: aiConfig(),
     });
     const result = new IncrementThreatCommand('p1', threatTrackData).execute(state);
     expect(result.events).toEqual([]);
@@ -35,7 +35,7 @@ describe('IncrementThreatCommand', () => {
       phase: 'buyUnits',
       activePlayerId: 'p1',
       players: [player({ id: 'p1' })],
-      aiConfig: aiConfig({ aiTeamId: 'team-west', threatLevel: 1 }),
+      aiConfig: aiConfig({ threatLevel: 1 }),
     });
     const result = new IncrementThreatCommand('p1', threatTrackData).execute(state);
     expect(result.state.aiConfig?.threatLevel).toBe(2);
@@ -52,7 +52,7 @@ describe('IncrementThreatCommand', () => {
       phase: 'buyUnits',
       activePlayerId: 'p1',
       players: [player({ id: 'p1' })],
-      aiConfig: aiConfig({ aiTeamId: 'team-west', threatLevel: 2 }),
+      aiConfig: aiConfig({ threatLevel: 2 }),
     });
     const result = new IncrementThreatCommand('p1', threatTrackData).execute(state);
     const event = result.events[0];
@@ -68,7 +68,7 @@ describe('IncrementThreatCommand', () => {
       phase: 'buyUnits',
       activePlayerId: 'p1',
       players: [player({ id: 'p1' })],
-      aiConfig: aiConfig({ aiTeamId: 'team-west', threatLevel: 9 }),
+      aiConfig: aiConfig({ threatLevel: 9 }),
     });
     const result = new IncrementThreatCommand('p1', threatTrackData).execute(state);
     expect(result.state.aiConfig?.threatLevel).toBe(10);
@@ -80,7 +80,7 @@ describe('IncrementThreatCommand', () => {
       phase: 'buyUnits',
       activePlayerId: 'p1',
       players: [player({ id: 'p1', aiTurnCounter: 4 })],
-      aiConfig: aiConfig({ aiTeamId: 'team-west', threatLevel: 10, totalWarActive: true }),
+      aiConfig: aiConfig({ threatLevel: 10, totalWarActive: true }),
     });
     const result = new IncrementThreatCommand('p1', threatTrackData).execute(state);
     expect(result.events).toEqual([]);
@@ -93,7 +93,7 @@ describe('IncrementThreatCommand', () => {
       phase: 'buyUnits',
       activePlayerId: 'p1',
       players: [player({ id: 'p1' })],
-      aiConfig: aiConfig({ aiTeamId: 'team-west', threatLevel: 1 }),
+      aiConfig: aiConfig({ threatLevel: 1 }),
     });
     const result = new IncrementThreatCommand('p1', threatTrackData).execute(state);
     expect(result.state.players.find((p) => p.id === 'p1')?.aiTurnCounter).toBe(1);

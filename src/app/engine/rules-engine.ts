@@ -32,22 +32,23 @@ export class RulesEngine {
     return state.players.find((player) => player.id === playerId) ?? null;
   }
 
-  /**
-   * Whether this player is driven by the AI (Solo Command Mode) rather than
-   * a human. Derived from GameState.aiConfig.aiTeamId against the player's
-   * Faction.teamId rather than a stored flag on PlayerState, so there is
-   * only one source of truth for "who is AI" per game.
-   */
+  /** Whether this player is driven by the AI in Solo Command Mode. */
   isAiControlled(state: GameState, playerId: string, factions: Readonly<Record<string, Faction>>): boolean {
-    const aiTeamId = state.aiConfig?.aiTeamId;
-    if (!aiTeamId) {
+    if (!state.aiConfig) {
+      return false;
+    }
+    if (state.aiConfig.aiFactionIds?.includes(playerId)) {
+      return true;
+    }
+    const legacyAiTeamId = state.aiConfig.aiTeamId;
+    if (!legacyAiTeamId) {
       return false;
     }
     const player = this.getPlayer(state, playerId);
     if (!player) {
       return false;
     }
-    return factions[player.factionId]?.teamId === aiTeamId;
+    return factions[player.factionId]?.teamId === legacyAiTeamId;
   }
 
   /**

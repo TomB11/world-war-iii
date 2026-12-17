@@ -52,11 +52,16 @@ function realDefenders(
   targetRegionId: string,
   playerId: string,
   unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  factions: Readonly<Record<string, Faction>>,
   rules: RulesEngine,
 ): readonly UnitInstance[] {
   return rules
     .getUnitsInRegion(state, targetRegionId)
-    .filter((unit) => unit.ownerId !== playerId && rules.isCombatParticipant(unit, unitCatalog));
+    .filter(
+      (unit) =>
+        rules.isHostileTo(state, unit.ownerId, playerId, factions) &&
+        rules.isCombatParticipant(unit, unitCatalog),
+    );
 }
 
 function isUndefended(
@@ -64,9 +69,10 @@ function isUndefended(
   targetRegionId: string,
   playerId: string,
   unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  factions: Readonly<Record<string, Faction>>,
   rules: RulesEngine,
 ): boolean {
-  return realDefenders(state, targetRegionId, playerId, unitCatalog, rules).length === 0;
+  return realDefenders(state, targetRegionId, playerId, unitCatalog, factions, rules).length === 0;
 }
 
 function totalDefenseValue(
@@ -74,9 +80,10 @@ function totalDefenseValue(
   targetRegionId: string,
   playerId: string,
   unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  factions: Readonly<Record<string, Faction>>,
   rules: RulesEngine,
 ): number {
-  return realDefenders(state, targetRegionId, playerId, unitCatalog, rules).reduce(
+  return realDefenders(state, targetRegionId, playerId, unitCatalog, factions, rules).reduce(
     (sum, unit) => sum + (unitCatalog[unit.unitId]?.defense ?? 0),
     0,
   );
@@ -109,7 +116,7 @@ export function pickAttackTargetRegion(
 
   const regionValue = (candidate: AttackCandidate): number => state.regions[candidate.targetRegionId]?.value ?? 0;
   const defenseValue = (candidate: AttackCandidate): number =>
-    totalDefenseValue(state, candidate.targetRegionId, playerId, unitCatalog, rules);
+    totalDefenseValue(state, candidate.targetRegionId, playerId, unitCatalog, factions, rules);
   const playerFactionId = state.players.find((player) => player.id === playerId)?.factionId;
   const ownCapitalRegionId = playerFactionId ? factions[playerFactionId]?.capitalRegionId : undefined;
   const capitalCandidates = ownCapitalRegionId
@@ -169,7 +176,7 @@ export function getCommittingUnitIds(
   factions: Readonly<Record<string, Faction>>,
   rules: RulesEngine,
 ): readonly string[] {
-  const undefended = isUndefended(state, targetRegionId, playerId, unitCatalog, rules);
+  const undefended = isUndefended(state, targetRegionId, playerId, unitCatalog, factions, rules);
   const canJoin = (unitInstanceId: string): boolean => {
     if (!undefended) {
       return true;

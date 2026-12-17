@@ -68,7 +68,13 @@ describe('GameCoreStore', () => {
       gameState: testState({
         players: [player({ id: 'p1', treasury: 10 }), player({ id: 'p2', treasury: 10 })],
         regions: {},
-        aiConfig: { doctrine: 'aggressor', difficulty: 'easy', aiTeamId: 'team-west', threatLevel: 0, totalWarActive: false },
+        aiConfig: {
+          doctrine: 'aggressor',
+          difficulty: 'easy',
+          aiFactionIds: ['p2'],
+          threatLevel: 0,
+          totalWarActive: false,
+        },
       }),
       factions: [faction({ id: 'p1', teamId: 'team-east' }), faction({ id: 'p2', teamId: 'team-west' })],
     });

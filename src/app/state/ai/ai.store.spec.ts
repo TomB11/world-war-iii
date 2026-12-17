@@ -40,7 +40,13 @@ function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialG
       phase: 'buyUnits',
       activePlayerId: 'p1',
       players: [player({ id: 'p1', treasury: 10 }), player({ id: 'p2' })],
-      aiConfig: { doctrine: 'aggressor', difficulty: 'hard', aiTeamId: 'team-east', threatLevel: 0, totalWarActive: false },
+      aiConfig: {
+        doctrine: 'aggressor',
+        difficulty: 'hard',
+        aiFactionIds: ['p1'],
+        threatLevel: 0,
+        totalWarActive: false,
+      },
       randomSeed: 1,
     }),
     factions: [faction({ id: 'p1', teamId: 'team-east' }), faction({ id: 'p2', teamId: 'team-west' })],
@@ -90,7 +96,7 @@ describe('AiStore', () => {
     expect(aiStore.aiOrderTable()).toEqual(ORDER_TABLE);
   });
 
-  it('isActivePlayerAiControlled reflects the active player\'s team vs. aiConfig.aiTeamId', async () => {
+  it('isActivePlayerAiControlled reflects aiConfig.aiFactionIds', async () => {
     const { aiStore, gameCoreStore } = setup();
     await gameCoreStore.initialize();
 

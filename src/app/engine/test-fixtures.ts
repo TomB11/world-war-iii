@@ -125,10 +125,11 @@ export function testState(overrides: Partial<GameState> = {}): GameState {
   };
 }
 
-export function aiConfig(overrides: Partial<AiConfig> & { aiTeamId: string }): AiConfig {
+export function aiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
   return {
     doctrine: 'aggressor',
     difficulty: 'normal',
+    aiFactionIds: [],
     threatLevel: 0,
     totalWarActive: false,
     ...overrides,

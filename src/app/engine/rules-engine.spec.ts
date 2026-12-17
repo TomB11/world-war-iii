@@ -3,6 +3,58 @@ import { faction, player, region, unitDef, unitInstance, testState } from './tes
 import { UnitDefinition } from '../models/unit.model';
 import { Faction } from '../models/faction.model';
 
+describe('RulesEngine AI control', () => {
+  const rules = new RulesEngine();
+
+  it('supports AI and human factions within the same alliance', () => {
+    const state = testState({
+      players: [
+        player({ id: 'euto', factionId: 'euto' }),
+        player({ id: 'usa', factionId: 'usa' }),
+        player({ id: 'seato', factionId: 'seato' }),
+        player({ id: 'russia', factionId: 'russia' }),
+      ],
+      aiConfig: {
+        doctrine: 'aggressor',
+        difficulty: 'normal',
+        aiFactionIds: ['seato', 'russia'],
+        threatLevel: 0,
+        totalWarActive: false,
+      },
+    });
+    const factions: Readonly<Record<string, Faction>> = {
+      euto: faction({ id: 'euto', teamId: 'team-west' }),
+      usa: faction({ id: 'usa', teamId: 'team-west' }),
+      seato: faction({ id: 'seato', teamId: 'team-west' }),
+      russia: faction({ id: 'russia', teamId: 'team-east' }),
+    };
+
+    expect(rules.isAiControlled(state, 'euto', factions)).toBe(false);
+    expect(rules.isAiControlled(state, 'usa', factions)).toBe(false);
+    expect(rules.isAiControlled(state, 'seato', factions)).toBe(true);
+    expect(rules.isAiControlled(state, 'russia', factions)).toBe(true);
+  });
+
+  it('keeps recognizing AI teams from legacy saves', () => {
+    const state = testState({
+      players: [player({ id: 'russia', factionId: 'russia' })],
+      aiConfig: {
+        doctrine: 'fortress',
+        difficulty: 'normal',
+        aiFactionIds: [],
+        aiTeamId: 'team-east',
+        threatLevel: 0,
+        totalWarActive: false,
+      },
+    });
+    const factions = {
+      russia: faction({ id: 'russia', teamId: 'team-east' }),
+    };
+
+    expect(rules.isAiControlled(state, 'russia', factions)).toBe(true);
+  });
+});
+
 describe('RulesEngine movement/attack reach (computeReach)', () => {
   const rules = new RulesEngine();
 

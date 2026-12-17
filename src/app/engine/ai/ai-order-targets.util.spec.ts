@@ -1,6 +1,6 @@
 import { getCommittingUnitIds, pickAttackTargetRegion } from './ai-order-targets.util';
 import { RulesEngine } from '../rules-engine';
-import { player, region, testState, unitDef, unitInstance } from '../test-fixtures';
+import { faction, player, region, testState, unitDef, unitInstance } from '../test-fixtures';
 import { UnitDefinition } from '../../models/unit.model';
 
 describe('pickAttackTargetRegion', () => {
@@ -44,6 +44,30 @@ describe('pickAttackTargetRegion', () => {
       ],
     });
     expect(pickAttackTargetRegion(state, 'p1', 'attackNearest', catalog, {}, rules)).toBe('far');
+  });
+
+  it('never selects a region owned and defended only by a teammate', () => {
+    const factions = {
+      p1: faction({ id: 'p1', teamId: 'team-west' }),
+      p2: faction({ id: 'p2', teamId: 'team-west' }),
+      enemy: faction({ id: 'enemy', teamId: 'team-east' }),
+    };
+    const state = testState({
+      phase: 'attackMoves',
+      activePlayerId: 'p1',
+      players: [player({ id: 'p1' }), player({ id: 'p2' }), player({ id: 'enemy' })],
+      regions: {
+        home: region({ id: 'home', ownerId: 'p1', neighbors: ['ally', 'enemy'] }),
+        ally: region({ id: 'ally', ownerId: 'p2', neighbors: ['home'] }),
+        enemy: region({ id: 'enemy', ownerId: 'enemy', neighbors: ['home'] }),
+      },
+      units: [
+        unitInstance({ id: 'u1', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+        unitInstance({ id: 'ally-defender', unitId: 'infantry', ownerId: 'p2', regionId: 'ally' }),
+      ],
+    });
+
+    expect(pickAttackTargetRegion(state, 'p1', 'attackNearest', catalog, factions, rules)).toBe('enemy');
   });
 
   it('prioritizes recapturing the AI player capital before another reachable target', () => {
@@ -183,6 +207,31 @@ describe('pickAttackTargetRegion', () => {
       });
       const committing = getCommittingUnitIds(state, 'p1', 'defended', catalog, {}, rules);
       expect(committing).toContain('heli-unit');
+    });
+
+    it('does not count a teammate unit as a defender of an enemy-owned region', () => {
+      const factions = {
+        p1: faction({ id: 'p1', teamId: 'team-west' }),
+        p2: faction({ id: 'p2', teamId: 'team-west' }),
+        enemy: faction({ id: 'enemy', teamId: 'team-east' }),
+      };
+      const state = testState({
+        phase: 'attackMoves',
+        activePlayerId: 'p1',
+        players: [player({ id: 'p1' }), player({ id: 'p2' }), player({ id: 'enemy' })],
+        regions: {
+          home: region({ id: 'home', ownerId: 'p1', neighbors: ['contested'] }),
+          contested: region({ id: 'contested', ownerId: 'enemy', neighbors: ['home'] }),
+        },
+        units: [
+          unitInstance({ id: 'heli-unit', unitId: 'helicopter', ownerId: 'p1', regionId: 'home', movesRemaining: 3 }),
+          unitInstance({ id: 'ally-unit', unitId: 'infantry', ownerId: 'p2', regionId: 'contested' }),
+        ],
+      });
+
+      const committing = getCommittingUnitIds(state, 'p1', 'contested', catalog, factions, rules);
+
+      expect(committing).not.toContain('heli-unit');
     });
   });
 });

@@ -1,6 +1,6 @@
-import { HttpClient } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { HttpClient } from "@angular/common/http";
+import { Injectable, inject } from "@angular/core";
+import { firstValueFrom } from "rxjs";
 import {
   AI_ATTACK_CONDITIONS_DATA_FILE,
   AI_CYBER_ACTION_TABLE_DATA_FILE,
@@ -16,28 +16,28 @@ import {
   STARTING_DEPLOYMENT_DATA_FILE,
   STRAITS_DATA_FILE,
   UNITS_DATA_FILE,
-} from '../core/constants/game.constants';
-import { DATA_BASE_PATH_TOKEN } from '../core/di/data-base-path.token';
-import { NEUTRAL_ARMY_OWNER_ID } from '../core/constants/synthetic-owner-ids.constants';
-import { STARTING_RANDOM_SEED } from './data-loader.constants';
-import { Faction } from '../models/faction.model';
-import { GameState } from '../models/game-state.model';
-import { PlayerState } from '../models/player.model';
-import { Region } from '../models/region.model';
-import { SeaZone } from '../models/sea-zone.model';
-import { Strait } from '../models/strait.model';
-import { UnitDefinition } from '../models/unit.model';
-import { UnitInstance } from '../models/unit-instance.model';
-import { EconomyConfig } from '../models/economy-config.model';
-import { AiConfig } from '../models/ai-config.model';
-import { AiPurchaseChartData } from '../models/ai-purchase-chart.model';
-import { AiOrderTableData } from '../models/ai-order.model';
-import { AiAttackConditionsData } from '../models/ai-attack-conditions.model';
-import { AiCyberActionTableData } from '../models/ai-cyber-action.model';
-import { AiThreatTrackData } from '../models/ai-threat-track.model';
-import { AiDifficultyData } from '../models/ai-difficulty.model';
-import { AiSabotageEffectsData } from '../models/ai-sabotage.model';
-import { SoloSelection } from '../state/solo-setup/solo-setup.store';
+} from "../core/constants/game.constants";
+import { DATA_BASE_PATH_TOKEN } from "../core/di/data-base-path.token";
+import { NEUTRAL_ARMY_OWNER_ID } from "../core/constants/synthetic-owner-ids.constants";
+import { STARTING_RANDOM_SEED } from "./data-loader.constants";
+import { Faction } from "../models/faction.model";
+import { GameState } from "../models/game-state.model";
+import { PlayerState } from "../models/player.model";
+import { Region } from "../models/region.model";
+import { SeaZone } from "../models/sea-zone.model";
+import { Strait } from "../models/strait.model";
+import { UnitDefinition } from "../models/unit.model";
+import { UnitInstance } from "../models/unit-instance.model";
+import { EconomyConfig } from "../models/economy-config.model";
+import { AiConfig } from "../models/ai-config.model";
+import { AiPurchaseChartData } from "../models/ai-purchase-chart.model";
+import { AiOrderTableData } from "../models/ai-order.model";
+import { AiAttackConditionsData } from "../models/ai-attack-conditions.model";
+import { AiCyberActionTableData } from "../models/ai-cyber-action.model";
+import { AiThreatTrackData } from "../models/ai-threat-track.model";
+import { AiDifficultyData } from "../models/ai-difficulty.model";
+import { AiSabotageEffectsData } from "../models/ai-sabotage.model";
+import { SoloSelection } from "../state/solo-setup/solo-setup.store";
 
 interface CountriesDataFile {
   readonly regions: readonly Region[];
@@ -71,7 +71,9 @@ interface StartingDeploymentEntry {
 }
 
 interface StartingDeploymentDataFile {
-  readonly deployment: Readonly<Record<string, readonly StartingDeploymentEntry[]>>;
+  readonly deployment: Readonly<
+    Record<string, readonly StartingDeploymentEntry[]>
+  >;
 }
 
 export interface InitialGameData {
@@ -101,13 +103,16 @@ export interface InitialGameData {
  * This is the only place JSON parsing/HTTP happens; the Game Engine never
  * talks to the network.
  */
-@Injectable({ providedIn: 'root' })
+@Injectable({ providedIn: "root" })
 export class DataLoaderService {
   private readonly http = inject(HttpClient);
   private readonly dataBasePath = inject(DATA_BASE_PATH_TOKEN);
 
-  async loadInitialGameData(soloSelection: SoloSelection | null = null): Promise<InitialGameData> {
-    const dataFile = (fileName: string): string => `${this.dataBasePath}/${fileName}`;
+  async loadInitialGameData(
+    soloSelection: SoloSelection | null = null,
+  ): Promise<InitialGameData> {
+    const dataFile = (fileName: string): string =>
+      `${this.dataBasePath}/${fileName}`;
     const [
       countries,
       factionsFile,
@@ -124,20 +129,56 @@ export class DataLoaderService {
       aiDifficulty,
       aiSabotageEffects,
     ] = await Promise.all([
-      firstValueFrom(this.http.get<CountriesDataFile>(dataFile(COUNTRIES_DATA_FILE))),
-      firstValueFrom(this.http.get<FactionsDataFile>(dataFile(FACTIONS_DATA_FILE))),
-      firstValueFrom(this.http.get<EconomyDataFile>(dataFile(ECONOMY_DATA_FILE))),
+      firstValueFrom(
+        this.http.get<CountriesDataFile>(dataFile(COUNTRIES_DATA_FILE)),
+      ),
+      firstValueFrom(
+        this.http.get<FactionsDataFile>(dataFile(FACTIONS_DATA_FILE)),
+      ),
+      firstValueFrom(
+        this.http.get<EconomyDataFile>(dataFile(ECONOMY_DATA_FILE)),
+      ),
       firstValueFrom(this.http.get<UnitsDataFile>(dataFile(UNITS_DATA_FILE))),
-      firstValueFrom(this.http.get<StraitsDataFile>(dataFile(STRAITS_DATA_FILE))),
-      firstValueFrom(this.http.get<SeaZonesDataFile>(dataFile(SEA_ZONES_DATA_FILE))),
-      firstValueFrom(this.http.get<StartingDeploymentDataFile>(dataFile(STARTING_DEPLOYMENT_DATA_FILE))),
-      firstValueFrom(this.http.get<AiPurchaseChartData>(dataFile(AI_PURCHASE_CHART_DATA_FILE))),
-      firstValueFrom(this.http.get<AiOrderTableData>(dataFile(AI_ORDER_TABLE_DATA_FILE))),
-      firstValueFrom(this.http.get<AiAttackConditionsData>(dataFile(AI_ATTACK_CONDITIONS_DATA_FILE))),
-      firstValueFrom(this.http.get<AiCyberActionTableData>(dataFile(AI_CYBER_ACTION_TABLE_DATA_FILE))),
-      firstValueFrom(this.http.get<AiThreatTrackData>(dataFile(AI_THREAT_TRACK_DATA_FILE))),
-      firstValueFrom(this.http.get<AiDifficultyData>(dataFile(AI_DIFFICULTY_DATA_FILE))),
-      firstValueFrom(this.http.get<AiSabotageEffectsData>(dataFile(AI_SABOTAGE_EFFECTS_DATA_FILE))),
+      firstValueFrom(
+        this.http.get<StraitsDataFile>(dataFile(STRAITS_DATA_FILE)),
+      ),
+      firstValueFrom(
+        this.http.get<SeaZonesDataFile>(dataFile(SEA_ZONES_DATA_FILE)),
+      ),
+      firstValueFrom(
+        this.http.get<StartingDeploymentDataFile>(
+          dataFile(STARTING_DEPLOYMENT_DATA_FILE),
+        ),
+      ),
+      firstValueFrom(
+        this.http.get<AiPurchaseChartData>(
+          dataFile(AI_PURCHASE_CHART_DATA_FILE),
+        ),
+      ),
+      firstValueFrom(
+        this.http.get<AiOrderTableData>(dataFile(AI_ORDER_TABLE_DATA_FILE)),
+      ),
+      firstValueFrom(
+        this.http.get<AiAttackConditionsData>(
+          dataFile(AI_ATTACK_CONDITIONS_DATA_FILE),
+        ),
+      ),
+      firstValueFrom(
+        this.http.get<AiCyberActionTableData>(
+          dataFile(AI_CYBER_ACTION_TABLE_DATA_FILE),
+        ),
+      ),
+      firstValueFrom(
+        this.http.get<AiThreatTrackData>(dataFile(AI_THREAT_TRACK_DATA_FILE)),
+      ),
+      firstValueFrom(
+        this.http.get<AiDifficultyData>(dataFile(AI_DIFFICULTY_DATA_FILE)),
+      ),
+      firstValueFrom(
+        this.http.get<AiSabotageEffectsData>(
+          dataFile(AI_SABOTAGE_EFFECTS_DATA_FILE),
+        ),
+      ),
     ]);
 
     const regions: Record<string, Region> = {};
@@ -171,7 +212,7 @@ export class DataLoaderService {
 
     const firstPlayer = players[0];
     if (!firstPlayer) {
-      throw new Error('No factions were loaded from factions.json');
+      throw new Error("No factions were loaded from factions.json");
     }
 
     const startingUnits: UnitInstance[] = [];
@@ -217,23 +258,36 @@ export class DataLoaderService {
       }
     }
 
-    // Solo Command Mode: the AI plays whichever team the player did NOT pick
-    // on the choose-side screen. Only two teamIds exist today (team-west,
-    // team-east), so "the other one" is simply the first faction whose
-    // teamId differs from the human's pick.
-    const aiTeamId = soloSelection
-      ? (factionsFile.factions.find((faction) => faction.teamId !== soloSelection.humanTeamId)?.teamId ?? null)
+    const humanFactionIds = new Set(
+      soloSelection
+        ? factionsFile.factions
+            .filter(
+              (faction) =>
+                faction.teamId === soloSelection.humanTeamId &&
+                soloSelection.humanFactionIds.includes(faction.id),
+            )
+            .map((faction) => faction.id)
+        : [],
+    );
+    if (soloSelection && humanFactionIds.size === 0) {
+      throw new Error(
+        "At least one faction must be controlled by the human player",
+      );
+    }
+    const aiFactionIds = soloSelection
+      ? factionsFile.factions
+          .filter((faction) => !humanFactionIds.has(faction.id))
+          .map((faction) => faction.id)
+      : [];
+    const aiConfig: AiConfig | null = soloSelection
+      ? {
+          doctrine: soloSelection.doctrine,
+          difficulty: soloSelection.difficulty,
+          aiFactionIds,
+          threatLevel: 0,
+          totalWarActive: false,
+        }
       : null;
-    const aiConfig: AiConfig | null =
-      soloSelection && aiTeamId
-        ? {
-            doctrine: soloSelection.doctrine,
-            difficulty: soloSelection.difficulty,
-            aiTeamId,
-            threatLevel: 0,
-            totalWarActive: false,
-          }
-        : null;
 
     const gameState: GameState = {
       regions,
@@ -242,7 +296,7 @@ export class DataLoaderService {
       players,
       units: startingUnits,
       activePlayerId: firstPlayer.id,
-      phase: 'buyUnits',
+      phase: "buyUnits",
       turnNumber: 1,
       randomSeed: STARTING_RANDOM_SEED,
       nextUnitInstanceId,
@@ -262,8 +316,10 @@ export class DataLoaderService {
       citizenSatisfactionZones: economy.citizenSatisfactionZones,
       rebelArmy: economy.rebelArmy,
       neutralArmy: economy.neutralArmy,
-      captureSatisfactionPenaltyAttacker: economy.captureSatisfactionPenaltyAttacker,
-      captureSatisfactionPenaltyDefender: economy.captureSatisfactionPenaltyDefender,
+      captureSatisfactionPenaltyAttacker:
+        economy.captureSatisfactionPenaltyAttacker,
+      captureSatisfactionPenaltyDefender:
+        economy.captureSatisfactionPenaltyDefender,
       cyberAttackCost: economy.cyberAttackCost,
       politicalInfluenceThreshold: economy.politicalInfluenceThreshold,
       politicalInfluenceMajority: economy.politicalInfluenceMajority,

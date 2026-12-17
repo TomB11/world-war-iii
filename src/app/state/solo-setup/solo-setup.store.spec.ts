@@ -10,25 +10,42 @@ describe('SoloSetupStore', () => {
   it('starts with no human team and no selection (today\'s full hotseat default)', () => {
     const store = setup();
     expect(store.humanTeamId()).toBeNull();
+    expect(store.humanFactionIds()).toEqual([]);
     expect(store.selection()).toBeNull();
   });
 
-  it('setHumanTeamId records the pick from ChooseSideComponent', () => {
+  it('setHumanFactionSelection records the alliance and selected factions', () => {
     const store = setup();
-    store.setHumanTeamId('team-west');
+    store.setHumanFactionSelection('team-west', ['euto', 'usa']);
     expect(store.humanTeamId()).toBe('team-west');
+    expect(store.humanFactionIds()).toEqual(['euto', 'usa']);
   });
 
   it('setSelection records the full Solo Command Mode selection from SoloSetupComponent', () => {
     const store = setup();
-    store.setHumanTeamId('team-west');
-    store.setSelection({ humanTeamId: 'team-west', doctrine: 'aggressor', difficulty: 'hard' });
-    expect(store.selection()).toEqual({ humanTeamId: 'team-west', doctrine: 'aggressor', difficulty: 'hard' });
+    store.setHumanFactionSelection('team-west', ['euto', 'usa']);
+    store.setSelection({
+      humanTeamId: 'team-west',
+      humanFactionIds: ['euto', 'usa'],
+      doctrine: 'aggressor',
+      difficulty: 'hard',
+    });
+    expect(store.selection()).toEqual({
+      humanTeamId: 'team-west',
+      humanFactionIds: ['euto', 'usa'],
+      doctrine: 'aggressor',
+      difficulty: 'hard',
+    });
   });
 
   it('setSelection(null) preserves the "skip" (full hotseat) path', () => {
     const store = setup();
-    store.setSelection({ humanTeamId: 'team-east', doctrine: 'fortress', difficulty: 'normal' });
+    store.setSelection({
+      humanTeamId: 'team-east',
+      humanFactionIds: ['russia'],
+      doctrine: 'fortress',
+      difficulty: 'normal',
+    });
     store.setSelection(null);
     expect(store.selection()).toBeNull();
   });

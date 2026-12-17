@@ -1,13 +1,7 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { SoloSetupStore } from '../../state/solo-setup/solo-setup.store';
-
-export type AllianceSide = 'west' | 'east';
-
-const TEAM_ID_BY_SIDE: Readonly<Record<AllianceSide, string>> = {
-  west: 'team-west',
-  east: 'team-east',
-};
+import { ALLIANCE_OPTIONS, AllianceSide } from './alliance-sides.constants';
 
 /**
  * Intro screen between the main menu and the game itself (app.routes.ts
@@ -15,9 +9,9 @@ const TEAM_ID_BY_SIDE: Readonly<Record<AllianceSide, string>> = {
  * click zones — left picks the Western Allies (EUTO/USA/SEATO, teamId
  * 'team-west' in data/factions.json), right picks the Eurasian Pact
  * (Russia/China/Arabia League, 'team-east'). This is the human's alliance
- * for Solo Command Mode — the pick is handed to SoloSetupStore and the next
- * screen ('solo-setup') lets the player choose an AI Doctrine/Difficulty for
- * the opposing alliance, or skip straight into today's full hotseat play.
+ * for Solo Command Mode. The player then chooses which of that alliance's
+ * factions they will command; all remaining factions, including the opposing
+ * alliance, are AI-controlled. The next screen chooses AI Doctrine/Difficulty.
  */
 @Component({
   selector: 'wwiii-choose-side',
@@ -32,17 +26,34 @@ export class ChooseSideComponent {
 
   protected readonly backgroundImage = 'assets/menu/choose.jpg';
   protected readonly selectedSide = signal<AllianceSide | null>(null);
+  protected readonly selectedFactionIds = signal<readonly string[]>([]);
+  protected readonly selectedAlliance = computed(() =>
+    ALLIANCE_OPTIONS.find((alliance) => alliance.side === this.selectedSide()) ?? null,
+  );
 
   protected selectSide(side: AllianceSide): void {
     this.selectedSide.set(side);
+    const alliance = ALLIANCE_OPTIONS.find((option) => option.side === side);
+    this.selectedFactionIds.set(alliance?.factions.map((faction) => faction.id) ?? []);
+  }
+
+  protected toggleFaction(factionId: string): void {
+    this.selectedFactionIds.update((ids) =>
+      ids.includes(factionId) ? ids.filter((id) => id !== factionId) : [...ids, factionId],
+    );
+  }
+
+  protected isFactionSelected(factionId: string): boolean {
+    return this.selectedFactionIds().includes(factionId);
   }
 
   protected continue(): void {
-    const side = this.selectedSide();
-    if (!side) {
+    const alliance = this.selectedAlliance();
+    const factionIds = this.selectedFactionIds();
+    if (!alliance || factionIds.length === 0) {
       return;
     }
-    this.soloSetup.setHumanTeamId(TEAM_ID_BY_SIDE[side]);
+    this.soloSetup.setHumanFactionSelection(alliance.teamId, factionIds);
     void this.router.navigateByUrl('/solo-setup');
   }
 }

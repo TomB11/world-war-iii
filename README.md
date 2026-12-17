@@ -71,8 +71,10 @@ https://tomb11.github.io/world-war-iii/.
   human-controlled, taking turns on the same machine. This is the default —
   just skip the AI setup screen when starting a game.
 - **Solo Command Mode**: pick which alliance you play (Western Allies or
-  Eurasian Pact); the other alliance's 3 factions are driven entirely by an
-  AI opponent. Before the game starts, choose:
+  Eurasian Pact), then choose all or any subset of that alliance's factions
+  to command. Every unselected faction from your alliance and all 3 factions
+  in the opposing alliance are driven by an AI opponent. Before the game
+  starts, choose:
   - an **AI Doctrine** for the opposing alliance — Aggressor (slightly
     favors additional favorable attacks), Fortress (slightly favors
     reinforcing exposed borders), or Cyber State (slightly favors cyber
