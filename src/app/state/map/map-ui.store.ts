@@ -30,6 +30,7 @@ export interface PendingMapAction {
 }
 
 interface MapUiSlice {
+  readonly unitPanelsVisible: boolean;
   readonly selectedRegionId: string | null;
   readonly hoveredRegionId: string | null;
   readonly externalDrag: UnitDragState | null;
@@ -41,6 +42,7 @@ interface MapUiSlice {
 }
 
 const initialState: MapUiSlice = {
+  unitPanelsVisible: true,
   selectedRegionId: null,
   hoveredRegionId: null,
   externalDrag: null,
@@ -323,6 +325,9 @@ export const MapUiStore = signalStore(
     }
 
     return {
+      toggleUnitPanels(): void {
+        patchState(store, { unitPanelsVisible: !store.unitPanelsVisible() });
+      },
       setSelected(regionId: string | null): void {
         patchState(store, { selectedRegionId: regionId });
       },

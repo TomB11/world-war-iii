@@ -15,6 +15,21 @@
     <div class="game-screen__operations">
       <span class="game-screen__section-label">Turn sequence</span>
       <wwiii-phase-stepper />
+      <button
+        type="button"
+        class="game-screen__units-btn"
+        [class.is-hidden]="!mapUiStore.unitPanelsVisible()"
+        [attr.title]="mapUiStore.unitPanelsVisible() ? 'Hide unit panels on map' : 'Show unit panels on map'"
+        [attr.aria-label]="mapUiStore.unitPanelsVisible() ? 'Hide unit panels on map' : 'Show unit panels on map'"
+        [attr.aria-pressed]="!mapUiStore.unitPanelsVisible()"
+        (click)="mapUiStore.toggleUnitPanels()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+          <circle cx="12" cy="12" r="2.8" />
+          <path class="game-screen__units-btn-slash" d="m4 4 16 16" />
+        </svg>
+      </button>
       <button type="button" class="game-screen__info-btn" title="How to play this phase" aria-label="How to play this phase" (click)="phaseGuideStore.open()">i</button>
     </div>
 
@@ -65,4 +80,5 @@
   <wwiii-ai-turn-summary />
   <wwiii-rebel-capital-alert />
   <wwiii-submarine-encounter />
+  <wwiii-unit-quantity-picker />
 </div>

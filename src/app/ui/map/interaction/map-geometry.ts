@@ -5,7 +5,11 @@ import { UnitInstance } from '../../../models/unit-instance.model';
 import { MapPoint, ViewTransform } from '../../../interfaces/map-types';
 import { IconLayoutEntry, layoutUnitIcons } from '../rendering/unit-icon-renderer';
 import { UNIT_ICON_SIZE_PX } from '../rendering/unit-icon-config';
-import { SEA_ZONE_ICON_CLEARANCE_PX, UNIT_ICON_HIT_RADIUS_FACTOR } from './map-geometry.constants';
+import {
+  SEA_ZONE_ICON_CLEARANCE_PX,
+  UNIT_ICON_EDGE_CLEARANCE_PX,
+  UNIT_ICON_HIT_RADIUS_FACTOR,
+} from './map-geometry.constants';
 
 /**
  * All map coordinate conversion and click/hover hit-testing in one place:
@@ -77,17 +81,24 @@ export class MapGeometry {
     const w = this.config.mapViewBoxWidth;
     const h = this.config.mapViewBoxHeight;
     const iconSize = UNIT_ICON_SIZE_PX / scale;
+    const edgeClearance = UNIT_ICON_EDGE_CLEARANCE_PX / scale;
 
     const region = regions[locationId];
     if (region) {
       if (region.iconAnchor) {
-        return { x: region.iconAnchor.x * w, y: region.iconAnchor.y * h };
+        return {
+          x: clampToMapEdge(region.iconAnchor.x * w, edgeClearance, w),
+          y: clampToMapEdge(region.iconAnchor.y * h, edgeClearance, h),
+        };
       }
       const cx = region.position.x * w;
       const cy = region.position.y * h;
       const boxHeight = this.config.hotspot.heightFraction * h;
       const clearance = this.config.hotspot.unitMarkerOffsetFraction * h;
-      return { x: cx, y: cy + boxHeight / 2 + clearance + iconSize / 2 };
+      return {
+        x: clampToMapEdge(cx, edgeClearance, w),
+        y: clampToMapEdge(cy + boxHeight / 2 + clearance + iconSize / 2, edgeClearance, h),
+      };
     }
 
     const seaZone = seaZones[locationId];
@@ -96,7 +107,10 @@ export class MapGeometry {
       const cy = seaZone.position.y * h;
       const radius = (this.config.seaZone.radiusFraction * h) / scale;
       const clearance = SEA_ZONE_ICON_CLEARANCE_PX / scale;
-      return { x: cx, y: cy + radius + clearance + iconSize / 2 };
+      return {
+        x: clampToMapEdge(cx, edgeClearance, w),
+        y: clampToMapEdge(cy + radius + clearance + iconSize / 2, edgeClearance, h),
+      };
     }
 
     return null;
@@ -134,4 +148,8 @@ export class MapGeometry {
     }
     return null;
   }
+}
+
+function clampToMapEdge(value: number, clearance: number, limit: number): number {
+  return Math.min(Math.max(value, clearance), limit - clearance);
 }

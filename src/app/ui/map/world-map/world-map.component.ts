@@ -71,6 +71,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   private mapImage: HTMLImageElement | null = null;
   private mapImageLoaded = false;
   private readonly flagImages = new Map<string, HTMLImageElement>();
+  private readonly mapBuildingImages = new Map<string, HTMLImageElement>();
 
   private view: ViewTransform = { scale: 1, panX: 0, panY: 0 };
   private isPointerDown = false;
@@ -117,6 +118,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       this.mapUiStore.hoveredRegionId();
       this.gameCoreStore.seaZones();
       this.gameCoreStore.unitsByRegion();
+      this.mapUiStore.unitPanelsVisible();
       this.gameCoreStore.factions();
       this.mapUiStore.movableUnitIds();
       this.mapUiStore.contestedRegionIds();
@@ -415,31 +417,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
         ? null
         : this.geometry.hitTestSeaZone(Object.values(this.gameCoreStore.seaZones()), point, this.view.scale);
       const dropTarget = regionHit?.id ?? seaZoneHit?.id ?? null;
-      const activePlayerId = this.gameCoreStore.state()?.activePlayerId;
-      if (dropTarget && activePlayerId) {
-        const loadTransportId =
-          this.draggingUnit.loadTargets.get(dropTarget) ??
-          this.movementStore.transportDropTarget(this.draggingUnit.unitInstanceId, dropTarget);
-        if (loadTransportId) {
-          this.movementStore.loadUnit(activePlayerId, this.draggingUnit.unitInstanceId, loadTransportId);
-        } else if (
-          this.draggingUnit.attackTargets.includes(dropTarget) &&
-          this.draggingUnit.moveDestinations.includes(dropTarget) &&
-          this.movementStore.beginSubmarineEncounter(
-            activePlayerId,
-            this.draggingUnit.unitInstanceId,
-            dropTarget,
-          )
-        ) {
-          // A submarine decides in the encounter modal whether to attack or submerge past.
-        } else if (this.draggingUnit.attackTargets.includes(dropTarget)) {
-          this.movementStore.attackRegion(activePlayerId, this.draggingUnit.unitInstanceId, dropTarget);
-        } else if (this.draggingUnit.moveDestinations.includes(dropTarget)) {
-          this.movementStore.moveUnit(activePlayerId, this.draggingUnit.unitInstanceId, dropTarget);
-        } else {
-          this.movementStore.reportInvalidDestination();
-        }
-      }
+      this.movementStore.resolveUnitDrop(this.draggingUnit, dropTarget);
       this.draggingUnit = null;
       this.dragPointerPoint = null;
       this.suppressNextClick = true;
@@ -476,6 +454,9 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
    * Returns the drag state or null if nothing pickable is there.
    */
   private tryPickUpUnit(point: RegionPoint): UnitDragState | null {
+    if (!this.mapUiStore.unitPanelsVisible()) {
+      return null;
+    }
     const state = this.gameCoreStore.state();
     if (!state || !MOVEMENT_PHASES.includes(state.phase)) {
       return null;
@@ -500,6 +481,16 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     if (!candidate) {
       return null;
     }
+    const candidates = hit.entry.instanceIds
+      .map((id) => state.units.find((unit) => unit.id === id))
+      .filter(
+        (unit): unit is NonNullable<typeof unit> =>
+          unit !== undefined &&
+          unit.ownerId === state.activePlayerId &&
+          unit.unitId === candidate.unitId &&
+          unit.transportedBy === null &&
+          unit.movesRemaining > 0,
+      );
     const moveDestinations = this.movementStore.legalMoveDestinations(candidate.id);
     const attackTargets =
       state.phase === 'attackMoves' ? this.movementStore.legalAttackTargets(candidate.id) : [];
@@ -509,6 +500,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
     return {
       unitInstanceId: candidate.id,
+      unitInstanceIds: candidates.map((unit) => unit.id),
       unitId: candidate.unitId,
       originId: hit.originId,
       moveDestinations,
@@ -681,6 +673,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       seaZones: Object.values(seaZonesById),
       seaZonesById,
       unitsByRegion: this.gameCoreStore.unitsByRegion(),
+      unitPanelsVisible: this.mapUiStore.unitPanelsVisible(),
       factions: this.gameCoreStore.factions(),
       draggingUnit,
       dragPointerPoint,
@@ -697,6 +690,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       ambientAnimationEnabled: this.ambientAnimationEnabled,
       now: performance.now(),
       getFlagImage: (path) => this.getFlagImage(path),
+      getMapBuildingImage: (path) => this.getMapBuildingImage(path),
       getUnitIcon: (unitId, ownerId, color) => this.unitIconImages.getTintedIcon(unitId, ownerId, color),
     });
   }
@@ -731,6 +725,22 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     image.onload = (): void => this.redrawCurrentState();
     image.src = path;
     this.flagImages.set(path, image);
+    return image;
+  }
+
+  private getMapBuildingImage(path: string): HTMLImageElement {
+    const cached = this.mapBuildingImages.get(path);
+    if (cached) {
+      return cached;
+    }
+    const image = new Image();
+    image.onload = (): void => this.redrawCurrentState();
+    image.onerror = (): void => {
+      // eslint-disable-next-line no-console
+      console.error(`[WorldMap] Failed to load map building at ${path}`);
+    };
+    image.src = path;
+    this.mapBuildingImages.set(path, image);
     return image;
   }
 }

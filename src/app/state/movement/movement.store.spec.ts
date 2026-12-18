@@ -165,6 +165,96 @@ describe('MovementStore', () => {
     expect(gameCoreStore.state()?.units.find((unit) => unit.id === 'u1')?.regionId).toBe('forward');
   });
 
+  it('lets a dropped stack choose how many units attack a defended region', async () => {
+    const { movementStore, gameCoreStore } = setup(
+      fakeInitialGameData({
+        gameState: {
+          ...fakeInitialGameData().gameState,
+          phase: 'attackMoves',
+          units: [
+            unitInstance({ id: 'atk-1', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+            unitInstance({ id: 'atk-2', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+            unitInstance({ id: 'atk-3', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+            unitInstance({ id: 'def-1', unitId: 'infantry', ownerId: 'p2', regionId: 'front' }),
+          ],
+        },
+      }),
+    );
+    await gameCoreStore.initialize();
+
+    movementStore.startExternalUnitDrag('atk-1');
+    movementStore.resolveExternalDrop('front');
+
+    expect(movementStore.pendingUnitDrop()?.unitInstanceIds).toEqual(['atk-1', 'atk-2', 'atk-3']);
+    movementStore.confirmPendingUnitDrop(2);
+
+    const units = gameCoreStore.state()?.units ?? [];
+    expect(units.filter((unit) => unit.ownerId === 'p1' && unit.regionId === 'front').map((unit) => unit.id)).toEqual([
+      'atk-1',
+      'atk-2',
+    ]);
+    expect(units.find((unit) => unit.id === 'atk-3')?.regionId).toBe('home');
+    expect(movementStore.pendingUnitDrop()).toBeNull();
+  });
+
+  it('moves the selected stack into an undefended capture with one capture penalty', async () => {
+    const base = fakeInitialGameData();
+    const data = fakeInitialGameData({
+      gameState: {
+        ...base.gameState,
+        phase: 'attackMoves',
+        units: [
+          unitInstance({ id: 'atk-1', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+          unitInstance({ id: 'atk-2', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+          unitInstance({ id: 'atk-3', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+        ],
+      },
+    });
+    const { movementStore, gameCoreStore } = setup(data);
+    await gameCoreStore.initialize();
+
+    movementStore.startExternalUnitDrag('atk-1');
+    movementStore.resolveExternalDrop('front');
+    movementStore.confirmPendingUnitDrop(2);
+
+    const state = gameCoreStore.state();
+    expect(state?.regions['front']?.ownerId).toBe('p1');
+    expect(state?.units.filter((unit) => unit.ownerId === 'p1' && unit.regionId === 'front').map((unit) => unit.id)).toEqual([
+      'atk-1',
+      'atk-2',
+    ]);
+    expect(state?.attackRecords.map((record) => record.kind)).toEqual(['capture', 'unopposed']);
+    expect(state?.regions['home']?.ownerId).toBe('p1');
+  });
+
+  it('lets a tactical stack move only the confirmed quantity', async () => {
+    const data = fakeInitialGameData({
+      gameState: testState({
+        phase: 'tacticalMoves',
+        players: [player({ id: 'p1' }), player({ id: 'p2' })],
+        regions: {
+          home: region({ id: 'home', ownerId: 'p1', neighbors: ['forward'] }),
+          forward: region({ id: 'forward', ownerId: 'p1', neighbors: ['home'] }),
+        },
+        units: [
+          unitInstance({ id: 'u1', unitId: 'infantry', ownerId: 'p1', regionId: 'home' }),
+          unitInstance({ id: 'u2', unitId: 'infantry', ownerId: 'p1', regionId: 'home' }),
+          unitInstance({ id: 'u3', unitId: 'infantry', ownerId: 'p1', regionId: 'home' }),
+        ],
+      }),
+    });
+    const { movementStore, gameCoreStore } = setup(data);
+    await gameCoreStore.initialize();
+
+    movementStore.startExternalUnitDrag('u1');
+    movementStore.resolveExternalDrop('forward');
+    movementStore.confirmPendingUnitDrop(2);
+
+    const units = gameCoreStore.state()?.units ?? [];
+    expect(units.filter((unit) => unit.regionId === 'forward').map((unit) => unit.id)).toEqual(['u1', 'u2']);
+    expect(units.find((unit) => unit.id === 'u3')?.regionId).toBe('home');
+  });
+
   it('lets a player resolve a submarine encounter by passing through or launching the attack', async () => {
     const data = fakeInitialGameData({
       gameState: testState({

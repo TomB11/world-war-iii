@@ -59,11 +59,17 @@ https://tomb11.github.io/world-war-iii/.
 - **Combat**: contested regions and sea zones open a round-by-round combat
   board (dice rolls, casualty selection, missile interception) until one
   side is destroyed or the attack fails.
+- **Stack movement**: dragging a stack of the same unit type onto a legal
+  destination opens a quantity picker, so the player can move or attack with
+  any selected subset instead of always committing the entire stack.
 - **Cyber warfare**: Hacking (steal treasury from a rival), Political
   Influence (peacefully flip a neutral region), and Hack Level upgrades —
   one Cyber Attack Phase action per turn. Teammates can never be hacked,
   sabotaged, or attacked — alliances are a real non-aggression pact, not
   just a shared victory count.
+- **Living map landmarks**: 46 normalized landmark illustrations identify
+  their associated regions without affecting gameplay, unit placement, or
+  deterministic state.
 
 ## Game modes
 

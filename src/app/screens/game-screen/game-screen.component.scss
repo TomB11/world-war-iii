@@ -191,12 +191,18 @@
   }
 }
 
+wwiii-world-map {
+  min-width: 0;
+  min-height: 0;
+}
+
 wwiii-phase-stepper {
   min-width: 0;
   flex: 1 1 auto;
 }
 
-.game-screen__info-btn {
+.game-screen__info-btn,
+.game-screen__units-btn {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -217,6 +223,31 @@ wwiii-phase-stepper {
   }
 }
 
+.game-screen__units-btn {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  font-style: normal;
+
+  svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+  }
+
+  .game-screen__units-btn-slash {
+    display: none;
+  }
+
+  &.is-hidden .game-screen__units-btn-slash {
+    display: block;
+  }
+}
+
 wwiii-save-load-panel {
   margin-left: auto;
 }
@@ -224,6 +255,11 @@ wwiii-save-load-panel {
 wwiii-turn-panel,
 wwiii-cyber-attack-panel,
 wwiii-movement-panel {
+  display: block;
+  flex: 0 0 auto;
+}
+
+wwiii-region-info-panel {
   display: block;
   flex: 0 0 auto;
 }

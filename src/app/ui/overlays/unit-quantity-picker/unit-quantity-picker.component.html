@@ -1,0 +1,39 @@
+@if (movementStore.pendingUnitDrop()) {
+  <div class="quantity-picker" role="dialog" aria-modal="true" aria-labelledby="unit-quantity-title">
+    <section class="quantity-picker__card wwiii-panel">
+      <p class="quantity-picker__kicker">Choose force</p>
+      <h1 id="unit-quantity-title" class="quantity-picker__title">
+        {{ actionLabel() }} {{ quantity() }} {{ unitLabel() }}
+      </h1>
+      <p class="quantity-picker__destination">Destination: {{ destinationLabel() }}</p>
+
+      <div class="quantity-picker__controls">
+        <input
+          type="range"
+          min="1"
+          [max]="maxQuantity()"
+          [value]="quantity()"
+          (input)="setQuantity(+$any($event.target).value)"
+          aria-label="Number of units"
+        />
+        <input
+          class="quantity-picker__number"
+          type="number"
+          min="1"
+          [max]="maxQuantity()"
+          [value]="quantity()"
+          (input)="setQuantity(+$any($event.target).value)"
+          aria-label="Number of units"
+        />
+        <span>/ {{ maxQuantity() }}</span>
+      </div>
+
+      <div class="quantity-picker__actions">
+        <button type="button" (click)="cancel()">Cancel</button>
+        <button type="button" class="quantity-picker__confirm" (click)="confirm()">
+          Confirm {{ quantity() }}
+        </button>
+      </div>
+    </section>
+  </div>
+}

@@ -18,6 +18,7 @@ import { ToastHostComponent } from '../../ui/overlays/toast-host/toast-host.comp
 import { AiTurnSummaryComponent } from '../../ui/overlays/ai-turn-summary/ai-turn-summary.component';
 import { RebelCapitalAlertComponent } from '../../ui/overlays/rebel-capital-alert/rebel-capital-alert.component';
 import { SubmarineEncounterComponent } from '../../ui/overlays/submarine-encounter/submarine-encounter.component';
+import { UnitQuantityPickerComponent } from '../../ui/overlays/unit-quantity-picker/unit-quantity-picker.component';
 import { TreasuryOverviewComponent } from '../../ui/panels/treasury-overview/treasury-overview.component';
 import { SaveLoadPanelComponent } from '../../ui/panels/save-load-panel/save-load-panel.component';
 import { GameCoreStore } from '../../state/core/game-core.store';
@@ -49,6 +50,7 @@ import { SaveGameService } from '../../services/save-game.service';
     AiTurnSummaryComponent,
     RebelCapitalAlertComponent,
     SubmarineEncounterComponent,
+    UnitQuantityPickerComponent,
     SaveLoadPanelComponent,
     TreasuryOverviewComponent,
   ],
@@ -61,7 +63,7 @@ export class GameScreenComponent implements OnInit {
   protected readonly phaseGuideStore = inject(PhaseGuideStore);
   private readonly aiStore = inject(AiStore);
   private readonly combatStore = inject(CombatStore);
-  private readonly mapUiStore = inject(MapUiStore);
+  protected readonly mapUiStore = inject(MapUiStore);
   private readonly saveGameService = inject(SaveGameService);
   /** Unused directly — injecting forces AiTurnService's constructor (and its state-watching effect) to run for the lifetime of a game, exactly like GameCoreStore itself is force-instantiated here. */
   private readonly aiTurnService = inject(AiTurnService);

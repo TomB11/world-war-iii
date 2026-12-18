@@ -19,6 +19,8 @@ export interface MapPoint {
  */
 export interface UnitDragState {
   readonly unitInstanceId: string;
+  /** All matching unit instances represented by the dragged stack icon/card. */
+  readonly unitInstanceIds: readonly string[];
   readonly unitId: string;
   readonly originId: string;
   readonly moveDestinations: readonly string[];

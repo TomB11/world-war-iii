@@ -14,6 +14,7 @@ import { ActiveUnitMove, unitMovePosition } from './unit-move-renderer';
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from './flag-transition';
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 import { drawAmbientClouds, drawWavingFlag } from './ambient-map-animation';
+import { drawMapBuildings, MapBuildingImageLookup } from './map-building-renderer';
 
 export interface MapDrawParams {
   readonly context: CanvasRenderingContext2D;
@@ -29,6 +30,7 @@ export interface MapDrawParams {
   readonly seaZones: readonly SeaZone[];
   readonly seaZonesById: Readonly<Record<string, SeaZone>>;
   readonly unitsByRegion: Readonly<Record<string, readonly UnitInstance[]>>;
+  readonly unitPanelsVisible: boolean;
   readonly factions: Readonly<Record<string, Faction>>;
   readonly draggingUnit: UnitDragState | null;
   readonly dragPointerPoint: MapPoint | null;
@@ -59,6 +61,7 @@ export interface MapDrawParams {
   /** performance.now() at the moment this frame is being painted — every animation above computes its own elapsed time from it. */
   readonly now: number;
   readonly getFlagImage: (path: string) => HTMLImageElement;
+  readonly getMapBuildingImage: MapBuildingImageLookup;
   readonly getUnitIcon: UnitIconLookup;
 }
 
@@ -95,6 +98,14 @@ export class MapRenderer {
     if (params.ambientAnimationEnabled) {
       drawAmbientClouds(context, w, h, params.now);
     }
+
+    drawMapBuildings(
+      context,
+      params.regionsById,
+      w,
+      h,
+      params.getMapBuildingImage,
+    );
 
     // A unit currently sliding between regions (activeUnitMoves) is drawn
     // separately as a traveling ghost below — omit it from its destination's
@@ -133,7 +144,7 @@ export class MapRenderer {
       );
 
       const units = params.unitsByRegion[region.id];
-      if (units && units.length > 0) {
+      if (params.unitPanelsVisible && units && units.length > 0) {
         const visibleUnits = movingUnitIds.size > 0 ? units.filter((unit) => !movingUnitIds.has(unit.id)) : units;
         const anchor = this.geometry.iconAnchorFor(region.id, params.regionsById, params.seaZonesById, view.scale);
         if (anchor && visibleUnits.length > 0) {
@@ -171,7 +182,7 @@ export class MapRenderer {
       });
 
       const units = params.unitsByRegion[seaZone.id];
-      if (units && units.length > 0) {
+      if (params.unitPanelsVisible && units && units.length > 0) {
         const visibleUnits = movingUnitIds.size > 0 ? units.filter((unit) => !movingUnitIds.has(unit.id)) : units;
         const anchor = this.geometry.iconAnchorFor(seaZone.id, params.regionsById, params.seaZonesById, view.scale);
         if (anchor && visibleUnits.length > 0) {
@@ -205,7 +216,7 @@ export class MapRenderer {
       }
     }
 
-    if (params.draggingUnit && params.dragPointerPoint) {
+    if (params.unitPanelsVisible && params.draggingUnit && params.dragPointerPoint) {
       const color = params.factions[params.activePlayerId ?? '']?.color ?? '#888888';
       drawUnitIcon(
         context,
@@ -223,7 +234,7 @@ export class MapRenderer {
     // A moving unit's ghost icon, drawn at its interpolated position — after
     // the normal clusters (so it's never hidden underneath one) but before
     // projectiles/effects (a missile flying past should still read on top).
-    for (const move of params.activeUnitMoves) {
+    for (const move of params.unitPanelsVisible ? params.activeUnitMoves : []) {
       const point = unitMovePosition(move, params.regionsById, params.seaZonesById, w, h, params.now);
       if (!point) {
         continue;

@@ -44,6 +44,7 @@ describe('MapUiStore', () => {
 
   it('starts with no selection, hover, drag, pending action, or queued animations', () => {
     const { mapUiStore } = setup();
+    expect(mapUiStore.unitPanelsVisible()).toBe(true);
     expect(mapUiStore.selectedRegionId()).toBeNull();
     expect(mapUiStore.hoveredRegionId()).toBeNull();
     expect(mapUiStore.externalDrag()).toBeNull();
@@ -67,6 +68,16 @@ describe('MapUiStore', () => {
 
     mapUiStore.clearPendingAction();
     expect(mapUiStore.pendingAction()).toBeNull();
+  });
+
+  it('toggles map unit panels without changing game selection', () => {
+    const { mapUiStore } = setup();
+    mapUiStore.setSelected('home');
+
+    mapUiStore.toggleUnitPanels();
+
+    expect(mapUiStore.unitPanelsVisible()).toBe(false);
+    expect(mapUiStore.selectedRegionId()).toBe('home');
   });
 
   it('selectedRegion/selectedSeaZone/neighborIds resolve against GameCoreStore once state is loaded', async () => {
