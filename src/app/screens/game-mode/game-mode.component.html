@@ -1,0 +1,52 @@
+<main class="game-mode">
+  <div class="game-mode__frame">
+    <header class="game-mode__header">
+      <div class="game-mode__step">
+        <span class="game-mode__step-mark" aria-hidden="true"></span>
+        Strategic campaign
+        <span class="game-mode__step-count">01</span>
+      </div>
+      <h1 class="game-mode__title">Choose your game mode</h1>
+      <p class="game-mode__subtitle">
+        Decide how you want to play before picking your alliance.
+      </p>
+    </header>
+
+    <div class="game-mode__cards">
+      <button type="button" class="game-mode__card" (click)="selectMode('hotseat')">
+        <span class="game-mode__card-topline">
+          <span class="game-mode__card-type">Local multiplayer</span>
+        </span>
+        <span class="game-mode__card-name">Two players, one computer</span>
+        <span class="game-mode__card-description">
+          Every faction is human-controlled. Pass the computer between turns — no AI opponent.
+        </span>
+        <span class="game-mode__card-select">
+          Play hotseat
+          <span aria-hidden="true">→</span>
+        </span>
+      </button>
+
+      <button type="button" class="game-mode__card" (click)="selectMode('solo-ai')">
+        <span class="game-mode__card-topline">
+          <span class="game-mode__card-type">Solo Command Mode</span>
+        </span>
+        <span class="game-mode__card-name">One player vs AI</span>
+        <span class="game-mode__card-description">
+          Command one alliance's factions yourself; every other faction is played by the AI.
+        </span>
+        <span class="game-mode__card-select">
+          Play vs AI
+          <span aria-hidden="true">→</span>
+        </span>
+      </button>
+    </div>
+
+    <footer class="game-mode__actions">
+      <button type="button" class="game-mode__back" (click)="back()">
+        <span aria-hidden="true">←</span>
+        Back
+      </button>
+    </footer>
+  </div>
+</main>

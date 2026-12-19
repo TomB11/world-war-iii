@@ -8,7 +8,7 @@ import { ManualLens } from './manual-lens.model';
 /**
  * The app's first screen (app.routes.ts path ''): a title menu with a
  * cross-fading background (wwiii-background-carousel) and four actions.
- * "Start Game" navigates to /choose-side (ChooseSideComponent) rather than
+ * "Start Game" navigates to /game-mode (GameModeComponent) rather than
  * straight to /game — GameScreenComponent still owns GameStore.initialize(),
  * this screen never touches game state. Prologue has no content yet, so
  * it's a placeholder overlay. Manual pages are pre-rendered images
@@ -45,7 +45,7 @@ export class MainMenuComponent {
   private readonly saveFileInput = viewChild.required<ElementRef<HTMLInputElement>>('saveFileInput');
 
   protected startGame(): void {
-    void this.router.navigateByUrl('/choose-side');
+    void this.router.navigateByUrl('/game-mode');
   }
 
   protected continueGame(): void {

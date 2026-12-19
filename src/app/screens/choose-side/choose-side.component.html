@@ -2,8 +2,13 @@
   <img class="choose-side__bg" [src]="backgroundImage" alt="" />
   <div class="choose-side__scrim"></div>
 
+  <button type="button" class="choose-side__back" (click)="back()">
+    <span aria-hidden="true">←</span>
+    Back
+  </button>
+
   <header class="choose-side__heading">
-    <p class="choose-side__eyebrow"><span></span> Strategic campaign · 01 / 02</p>
+    <p class="choose-side__eyebrow"><span></span> Strategic campaign · 02 / {{ totalSteps() }}</p>
     <h1 class="choose-side__title">Choose your alliance</h1>
     <p class="choose-side__subtitle">Decide whom you will lead in the fight for the future of the world.</p>
   </header>

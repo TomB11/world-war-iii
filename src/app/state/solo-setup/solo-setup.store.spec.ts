@@ -9,9 +9,16 @@ describe('SoloSetupStore', () => {
 
   it('starts with no human team and no selection (today\'s full hotseat default)', () => {
     const store = setup();
+    expect(store.mode()).toBeNull();
     expect(store.humanTeamId()).toBeNull();
     expect(store.humanFactionIds()).toEqual([]);
     expect(store.selection()).toBeNull();
+  });
+
+  it('setMode records the player\'s choice from GameModeComponent', () => {
+    const store = setup();
+    store.setMode('solo-ai');
+    expect(store.mode()).toBe('solo-ai');
   });
 
   it('setHumanFactionSelection records the alliance and selected factions', () => {

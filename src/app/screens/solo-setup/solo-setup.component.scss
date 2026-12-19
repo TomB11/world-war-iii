@@ -275,7 +275,7 @@
   border-top: 1px solid rgba(138, 160, 188, 0.18);
 }
 
-.solo-setup__skip {
+.solo-setup__back {
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -418,7 +418,7 @@
     width: 100%;
   }
 
-  .solo-setup__skip {
+  .solo-setup__back {
     justify-content: center;
   }
 }
@@ -426,7 +426,7 @@
 @media (prefers-reduced-motion: reduce) {
   .solo-setup__card,
   .solo-setup__card::before,
-  .solo-setup__skip,
+  .solo-setup__back,
   .solo-setup__continue {
     transition: none;
   }

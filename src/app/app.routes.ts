@@ -7,6 +7,11 @@ export const routes: Routes = [
       import('./screens/main-menu/main-menu.component').then((m) => m.MainMenuComponent),
   },
   {
+    path: 'game-mode',
+    loadComponent: () =>
+      import('./screens/game-mode/game-mode.component').then((m) => m.GameModeComponent),
+  },
+  {
     path: 'choose-side',
     loadComponent: () =>
       import('./screens/choose-side/choose-side.component').then((m) => m.ChooseSideComponent),
