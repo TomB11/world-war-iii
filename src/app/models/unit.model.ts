@@ -34,6 +34,8 @@ export interface UnitDefinition {
   readonly captureThrough?: boolean;
   /** Whether this unit can claim a region after surviving a battle (PROJECT_RULES.md sections 22/26 — Helicopters and Fighters cannot hold ground alone). Defaults to true when absent. */
   readonly canCapture?: boolean;
+  /** Whether this air unit can attack hostile ships in a sea zone (PROJECT_RULES.md sections 22/26 — Helicopter and Fighter). It flies back after winning (engine/commands/shared/aircraft-return.ts). Defaults to false when absent. */
+  readonly canAttackShips?: boolean;
   /** Whether moving this unit into a defended enemy region can declare a missile strike (PROJECT_RULES.md section 15 — Rocket System and Destroyer). Defaults to false when absent. */
   readonly canDeclareMissile?: boolean;
   /** For a missile (category 'missile') only: how many hops away a Rocket System holding one in Reserve may declare a strike (PROJECT_RULES.md section 16 — Missile B's longer range). Defaults to 1 when absent. */

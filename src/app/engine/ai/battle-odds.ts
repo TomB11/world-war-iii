@@ -56,6 +56,35 @@ export class BattleOdds {
     return forecast;
   }
 
+  /**
+   * The same battle opened by missiles, each destroying one defender with its
+   * own chance (PROJECT_RULES.md section 15). Without attackers it is a strike
+   * that stands alone: defenders may die, nothing is won.
+   */
+  forecastAfterStrikes(
+    attackers: readonly Combatant[],
+    defenders: readonly Combatant[],
+    mustCapture: boolean,
+    strikeHitChances: readonly number[],
+  ): BattleForecast {
+    if (strikeHitChances.length === 0) {
+      return this.forecast(attackers, defenders, mustCapture);
+    }
+    const order = casualtyOrder(defenders, this.unitCatalog, false);
+    const costs = runningCost(order.map((unit) => unit.unitId), this.unitCatalog);
+    let winChance = 0;
+    let attackerLoss = 0;
+    let defenderLoss = 0;
+    hitChancesOf(strikeHitChances).forEach((chance, hits) => {
+      const destroyed = Math.min(hits, order.length);
+      const battle = this.forecast(attackers, order.slice(destroyed), mustCapture);
+      winChance += chance * battle.winChance;
+      attackerLoss += chance * battle.attackerLoss;
+      defenderLoss += chance * (costs[destroyed] + battle.defenderLoss);
+    });
+    return { winChance, attackerLoss, defenderLoss };
+  }
+
   private compute(attackOrder: readonly string[], defenceOrder: readonly string[]): BattleForecast {
     const attackHits = hitDistributions(attackOrder.map((id) => this.unitCatalog[id]?.attack ?? 0));
     const defenceHits = hitDistributions(defenceOrder.map((id) => this.unitCatalog[id]?.defense ?? 0));
@@ -110,16 +139,23 @@ export class BattleOdds {
 function hitDistributions(values: readonly number[]): readonly (readonly number[])[] {
   const distributions: (readonly number[])[] = [[1]];
   for (let index = values.length - 1; index >= 0; index -= 1) {
-    const hitChance = Math.min(1, Math.max(0, values[index] / DICE_SIDES));
-    const rest = distributions[0];
-    const next = new Array<number>(rest.length + 1).fill(0);
-    rest.forEach((chance, hits) => {
-      next[hits] += chance * (1 - hitChance);
-      next[hits + 1] += chance * hitChance;
-    });
-    distributions.unshift(next);
+    distributions.unshift(withOneMoreRoll(distributions[0], Math.min(1, Math.max(0, values[index] / DICE_SIDES))));
   }
   return distributions;
+}
+
+/** The chance of 0, 1, 2... hits from rolls that each hit with their own chance. */
+function hitChancesOf(chances: readonly number[]): readonly number[] {
+  return chances.reduce<readonly number[]>(withOneMoreRoll, [1]);
+}
+
+function withOneMoreRoll(hitsSoFar: readonly number[], hitChance: number): readonly number[] {
+  const next = new Array<number>(hitsSoFar.length + 1).fill(0);
+  hitsSoFar.forEach((chance, hits) => {
+    next[hits] += chance * (1 - hitChance);
+    next[hits + 1] += chance * hitChance;
+  });
+  return next;
 }
 
 /** Total cost of the first 0, 1, 2... units in the casualty order. */

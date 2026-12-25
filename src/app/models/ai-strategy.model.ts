@@ -64,6 +64,23 @@ export interface AiPurchaseTuning {
   readonly savingsLimit: number;
 }
 
+export interface AiMissileTuning {
+  /** Gain a missile must add to an attack to be worth firing now instead of keeping it. */
+  readonly useCost: number;
+  /** Smallest gain that justifies a strike on its own, without a ground attack. */
+  readonly minimumStrikeGain: number;
+  /** Weighs the gain of buying a missile against the gain of buying units. */
+  readonly purchaseWeight: number;
+  /** Missiles the AI keeps in Reserve at most. */
+  readonly maximumMissiles: number;
+  /** The AI stops adding Rocket Systems once it has this many launchers, warships included. */
+  readonly maximumLaunchers: number;
+  /** Gain of one more launcher while below `maximumLaunchers`. */
+  readonly launcherGain: number;
+  /** How strongly launchers are drawn towards the front, per region of distance. */
+  readonly launcherFrontPull: number;
+}
+
 export interface AiPublicSpendingTuning {
   /** Satisfaction kept in hand to absorb the penalty of this turn's captures. */
   readonly captureReserve: number;
@@ -96,6 +113,7 @@ export interface AiStrategyData {
   readonly defence: AiDefenceTuning;
   readonly positioning: AiPositioningTuning;
   readonly purchase: AiPurchaseTuning;
+  readonly missile: AiMissileTuning;
   readonly publicSpending: AiPublicSpendingTuning;
   readonly cyber: AiCyberTuning;
   readonly doctrines: Readonly<Record<AiDoctrine, AiDoctrineTuning>>;

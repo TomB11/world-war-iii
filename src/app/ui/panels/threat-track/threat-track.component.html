@@ -1,4 +1,4 @@
-@if (gameCoreStore.state()?.aiConfig) {
+@if (aiStore.isThreatTrackEnabled()) {
   <div class="d-flex align-items-center gap-2" [title]="'Threat Track: ' + threatLevel() + ' / ' + maxLevel()">
     <span class="threat-track__label">Threat</span>
 

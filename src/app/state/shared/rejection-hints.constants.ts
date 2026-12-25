@@ -10,7 +10,7 @@ export const REJECTION_HINT_RULES: readonly RejectionHintRule[] = [
   { pattern: /Resolve the current step before rolling again/i, hint: 'Finish the current step first — remove the pending casualties by clicking a unit.' },
   { pattern: /no pending battle|No casualties are pending|not part of the side taking losses|never fought/i, hint: 'Click one of the units of the side that is taking losses, shown with the red prompt.' },
   { pattern: /no missiles in Reserve|no ".*" in Reserve/i, hint: 'Buy a missile in the Buy Units phase first — it is kept in your Missile Arsenal until fired.' },
-  { pattern: /Missile|missile|Rocket System|Destroyer/, hint: 'A Rocket System or Destroyer can only support a battle your own units already opened. Move an attacker in first, then declare the strike (Missile A reaches 1 region, Missile B 2).' },
+  { pattern: /Missile|missile|Rocket System|Destroyer/, hint: 'A Rocket System or Destroyer can strike any defended enemy region in range, with or without a ground attack (Missile A reaches 1 region, Missile B 2). Each strike needs its own missile in Reserve, one strike per launcher per turn.' },
   { pattern: /not a legal attack target/i, hint: 'Pick a region highlighted in red while the unit is selected — those are the only targets in its range.' },
   { pattern: /not a legal destination/i, hint: 'Select the unit first and drop it on one of the highlighted regions.' },
   { pattern: /no movement remaining|already attacked|already fought|cannot move again/i, hint: 'This unit has used up its move this turn. Choose another unit, or advance to the next phase.' },

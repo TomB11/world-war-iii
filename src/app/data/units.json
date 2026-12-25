@@ -43,7 +43,8 @@
       "movement": 3,
       "transportCapacity": 0,
       "canCapture": false,
-      "specialAbility": "Cannot capture or claim land by itself."
+      "canAttackShips": true,
+      "specialAbility": "Can attack ships at sea. Cannot capture or claim land by itself."
     },
     {
       "id": "submarine",
@@ -101,7 +102,8 @@
       "transportCapacity": 0,
       "requiresCarrier": true,
       "canCapture": false,
-      "specialAbility": "Flies over land and sea. Must be carried by an Aircraft Carrier and cannot capture land alone."
+      "canAttackShips": true,
+      "specialAbility": "Flies over land and sea and can attack ships. Must be carried by an Aircraft Carrier and cannot capture land alone."
     },
     {
       "id": "rocket-system",

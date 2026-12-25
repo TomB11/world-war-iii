@@ -79,7 +79,7 @@ export function planCyberAction(context: AiContext): AiCyberPlan | null {
       value: loot * context.doctrine.cyberWeight * misjudgement(context, `hack:${hackTarget.id}`) - price,
     });
   }
-  const sabotage = bestSabotage(context);
+  const sabotage = context.canSabotage ? bestSabotage(context) : null;
   if (sabotage) {
     options.push(sabotage);
   }

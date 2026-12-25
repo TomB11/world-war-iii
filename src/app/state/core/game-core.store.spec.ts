@@ -9,10 +9,10 @@ import { faction, must, player, region, testState, unitDef, TEST_ECONOMY_CONFIG 
 function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialGameData {
   const aiDifficulty: AiDifficultyData = {
     presets: {
-      easy: { startingTreasuryDelta: -5, treasuryPerTurn: 0, freeCyberAttackEveryNTurns: 0 },
-      normal: { startingTreasuryDelta: 0, treasuryPerTurn: 0, freeCyberAttackEveryNTurns: 0 },
-      hard: { startingTreasuryDelta: 0, treasuryPerTurn: 3, freeCyberAttackEveryNTurns: 0 },
-      nightmare: { startingTreasuryDelta: 0, treasuryPerTurn: 5, freeCyberAttackEveryNTurns: 2 },
+      easy: { startingTreasuryDelta: -5, treasuryPerTurn: 0, freeCyberAttackEveryNTurns: 0, threatTrackEnabled: false, sabotageEnabled: false },
+      normal: { startingTreasuryDelta: 0, treasuryPerTurn: 0, freeCyberAttackEveryNTurns: 0, threatTrackEnabled: false, sabotageEnabled: false },
+      hard: { startingTreasuryDelta: 0, treasuryPerTurn: 3, freeCyberAttackEveryNTurns: 0, threatTrackEnabled: false, sabotageEnabled: false },
+      nightmare: { startingTreasuryDelta: 0, treasuryPerTurn: 5, freeCyberAttackEveryNTurns: 2, threatTrackEnabled: true, sabotageEnabled: true },
     },
   };
   return {

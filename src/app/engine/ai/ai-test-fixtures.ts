@@ -31,5 +31,6 @@ export function aiContext(state: GameState, doctrine: AiDoctrine = 'cyberState')
     doctrine: STRATEGY.doctrines[doctrine],
     rules: new RulesEngine(),
     odds: new BattleOdds(AI_TEST_UNITS),
+    canSabotage: true,
   };
 }

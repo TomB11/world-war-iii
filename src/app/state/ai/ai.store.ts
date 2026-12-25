@@ -63,6 +63,10 @@ export const AiStore = signalStore(
   withState(initialState),
   withComputed((store) => {
     const gameCoreStore = inject(GameCoreStore);
+    const aiDifficultyPreset = computed<AiDifficultyPreset | null>(() => {
+      const difficulty = gameCoreStore.state()?.aiConfig?.difficulty;
+      return difficulty ? (store.aiDifficulty()?.presets[difficulty] ?? null) : null;
+    });
     return {
       /** Whether the active player is AI-controlled (Solo Command Mode) rather than human. */
       isActivePlayerAiControlled: computed(() => {
@@ -74,13 +78,9 @@ export const AiStore = signalStore(
         return rules.isAiControlled(state, player.id, gameCoreStore.factions());
       }),
       /** Solo Command Mode's difficulty preset for the current game (null in hotseat play), for AiTurnService's per-turn bonus and Nightmare's every-Nth-turn free cyber attack. */
-      aiDifficultyPreset: computed<AiDifficultyPreset | null>(() => {
-        const difficulty = gameCoreStore.state()?.aiConfig?.difficulty;
-        if (!difficulty) {
-          return null;
-        }
-        return store.aiDifficulty()?.presets[difficulty] ?? null;
-      }),
+      aiDifficultyPreset,
+      /** Whether this game uses the AI Threat Track at all (Nightmare only) — gates both its effects and its bar in the header. */
+      isThreatTrackEnabled: computed(() => aiDifficultyPreset()?.threatTrackEnabled ?? false),
     };
   }),
   withMethods((store) => {

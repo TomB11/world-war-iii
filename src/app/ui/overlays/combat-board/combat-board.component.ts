@@ -24,9 +24,9 @@ interface CombatUnit {
  * side's casualties are removed, so a unit due to die this round still
  * shows its own roll first. Always fights to a wipeout — no retreat (future
  * work, see engine/commands/roll-combat.command.ts). If the attacker's
- * Rocket System declared a supporting strike (section 15 — the launcher
+ * Rocket System or Destroyer declared a strike (section 15 — the launcher
  * itself stays wherever it was), the battle opens with a missile choice
- * before any of that.
+ * before any of that, and ends with it when no own units attack there.
  */
 @Component({
   selector: 'wwiii-combat-board',
@@ -68,6 +68,18 @@ export class CombatBoardComponent {
   private readonly combat = this.combatStore.activeCombat;
   protected readonly resolved = computed(() => this.combatStore.combatOutcomeMessage() !== null);
   protected readonly attackerWon = computed(() => this.combatStore.combatOutcomeWon() === true);
+  protected readonly outcomeTitle = computed(() => {
+    switch (this.combatStore.standaloneStrikeOutcome()) {
+      case 'hit':
+        return 'Target Hit';
+      case 'miss':
+        return 'Missile Missed';
+      case 'intercepted':
+        return 'Intercepted';
+      case null:
+        return this.attackerWon() ? 'Victory' : 'Defeat';
+    }
+  });
   protected readonly outcomeFlagPath = computed(() => {
     if (!this.resolved()) {
       return null;
@@ -105,6 +117,10 @@ export class CombatBoardComponent {
   );
 
   protected readonly pendingMissileChoice = computed(() => !this.resolved() && this.step() === 'missileChoice');
+  /** Declared strikes on this region still waiting to be fired — one missile each. */
+  protected readonly missilesToFire = computed(
+    () => this.gameCoreStore.state()?.missileDeclarations[this.combatStore.combatRegionId() ?? '']?.length ?? 0,
+  );
   protected readonly missileResult = computed(() => this.combat()?.missileResult ?? null);
 
   /** The dice behind the last missile strike, so the player sees the actual rolls: the hit die against the missile's own Attack value, then (only when it hit and a defending Rocket System was in range) the interception die. */

@@ -82,10 +82,15 @@ export class EndTurnCommand implements Command {
     // section 15) don't carry over — a fresh declaration is required next
     // time this player attacks that region.
     const nextMissileDeclarations = Object.fromEntries(
-      Object.entries(state.missileDeclarations).filter(([, launcherUnitId]) => {
-        const launcher = this.rules.getUnitInstance(state, launcherUnitId);
-        return launcher !== null && launcher.ownerId !== this.playerId;
-      }),
+      Object.entries(state.missileDeclarations)
+        .map(([regionId, launcherIds]) => {
+          const others = launcherIds.filter((launcherId) => {
+            const launcher = this.rules.getUnitInstance(state, launcherId);
+            return launcher !== null && launcher.ownerId !== this.playerId;
+          });
+          return [regionId, others] as const;
+        })
+        .filter(([, launcherIds]) => launcherIds.length > 0),
     );
 
     const nextPlayers = state.players.map((candidate) => {

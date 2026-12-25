@@ -233,7 +233,8 @@ Pathing rules for reaching a target:
   region on the final hop (they cannot pass through hostile territory, and
   may cross a strait bridge only if they own both sides — data/straits.json).
 - Aircraft ignore terrain: they fly over anything (friendly, hostile, sea)
-  within their movement range.
+  within their movement range. Fighters and Helicopters may also attack a sea
+  zone holding enemy ships (section 26).
 - Naval units move through sea zones (data/sea-zones.json). Ordinary naval
   units cannot pass through an enemy-occupied zone and must enter it as an
   attack; Submarines use the special submerging and surprise-attack rules in
@@ -243,6 +244,9 @@ On the map, dragging a unit onto an ATTACK target (red highlight) attacks
 it. Only units that can reach a hostile region this phase are outlined in
 gold as movable — an interior unit with no reachable enemy has nothing to
 do during Attack Moves.
+
+A declared missile strike is drawn as a high arc from the launcher (region or
+sea zone) to a crosshair on its target, unlike the straight ground arrows.
 
 Attack routes remain visible while their battles are pending. As soon as a
 battle is resolved, every attack arrow and missile preview pointing at that
@@ -392,26 +396,41 @@ If none exists, retreat is impossible.
 
 # 15. MISSILES
 
-A Rocket System or Destroyer "attacks" a DEFENDED enemy region during Attack Moves
-(section 7) to declare a supporting missile strike there instead of a
-normal attack — its own Attack value is 0, so this is the only offensive
-thing it can do. Unlike every other attacking unit, it does NOT physically
-enter the region: it stays exactly where it was. Declaring a strike is only
-allowed once this player's own units are already attacking that region (some
-other unit of theirs is already there) — a Rocket System can never open a
-battle by itself, only support one already underway. A Destroyer can use the
-same missile action while retaining its normal sea-unit attacks.
+A Rocket System or Destroyer "attacks" a DEFENDED enemy region during Attack
+Moves (section 7) to declare a missile strike there. It does NOT enter the
+region: it stays exactly where it was. A Rocket System has no other attack; a
+Destroyer keeps its normal sea-unit attacks as well.
+
+A strike can be used in two ways:
+
+- STANDALONE: no own units attack the region. The strike is a battle of its
+  own: each declared missile is fired, each destroys at most one defending
+  unit, and the battle ends. It NEVER captures the region, even if the last defender dies,
+  and it costs no Citizen Satisfaction.
+- SUPPORT: own units attack the same region this turn. All missiles are fired
+  first, then normal combat follows with whatever is left.
+
+Several missiles may strike the same region in one turn, as long as each comes
+from its own Rocket System or Destroyer. They are fired one after another; each
+has its own hit roll and its own interception roll. If the last defender dies
+early, the missiles not fired yet stay in Reserve.
+
+Limits: one strike per launcher per turn, and every declared strike needs its
+own missile in Reserve. An undefended region
+cannot be targeted. A declared strike must be resolved before the player can
+leave the Attack Phase. Cancelling the last ground attack leaves the strike
+standing on its own.
 
 CURRENT IMPLEMENTATION STATUS: the declaration is recorded in
-GameState.missileDeclarations (target regionId -> the declaring Rocket
-launcher's unit id), not by co-location — see AttackCommand and
+GameState.missileDeclarations (target regionId -> the unit ids of the launchers
+that have not fired yet), not by co-location — see AttackCommand and
 RulesEngine.hasPendingMissileStrike. It's cleared for any units belonging to
 the player whose turn just ended (EndTurnCommand), so an unused declaration
 never carries over to a future battle in the same region.
 
 Missiles resolve FIRST in the Attack Phase, before any other combat
 (section 8). When that region's battle opens, the attacker chooses one
-missile from their Arsenal (Reserve) to fire, if they have any — no missile
+missile from their Arsenal (Reserve) for each launcher in turn. No missile
 owned means the missile sub-phase is skipped entirely and the battle goes
 straight to normal combat (with the Rocket System itself contributing
 nothing, since its Attack is 0, and it isn't even physically present).
@@ -425,7 +444,7 @@ rolls. Roll <= 2 shoots the missile down — nothing is destroyed. No
 defending Rocket System in range means no interception attempt at all. A
 hit that is not intercepted destroys one defending unit in the target
 region, chosen by the defender. Remove one missile from Arsenal either way
-(hit, miss or intercepted).
+(hit, miss or intercepted). A standalone strike ends after its last missile.
 
 ---
 
@@ -544,6 +563,8 @@ allowance — no separate counter needed.
 Movement 3 (can travel up to 3 regions), ignores terrain like all aircraft.
 IMPLEMENTED — multi-hop air range (units.json movement: 3; RulesEngine BFS).
 
+May attack ships at sea, exactly like a Fighter (section 26).
+
 Cannot capture a region on its own.
 
 IMPLEMENTED (units.json "canCapture": false; AttackCommand rejects it
@@ -619,6 +640,13 @@ never a Land Transport or Stealth Boat (units.json "requiresCarrier": true,
 matched against the transport's transportAcceptsFighters). Helicopters have
 no such restriction (section 22). IMPLEMENTED (LoadUnitCommand /
 getLoadableTransportTargets).
+
+May attack enemy ships in a sea zone within range, from land or straight off a
+carrier (units.json "canAttackShips": true; Helicopters too, Airborne Infantry
+not). After winning it flies back at no movement cost to where it attacked
+from: its region, or its ship. If that is no longer possible it boards a
+friendly ship with room in the same sea zone, otherwise it flies to the nearest
+own region; with none left it is lost. IMPLEMENTED.
 
 Must always end its move on a friendly region.
 
@@ -960,8 +988,9 @@ Everything must be configurable.
 The AI plays by the same rules and commands as a human. It does not roll dice
 to decide what to do: every turn it reads the map first and derives its whole
 turn from that. Dice remain for combat, hacking, influence and sabotage. The
-Threat Track and the difficulty bonuses are unchanged. Every weight below is
-data (data/ai-strategy.json).
+Threat Track and Sabotage are AI-only advantages, so they exist only on the
+highest difficulty, Nightmare (data/ai-difficulty.json "threatTrackEnabled",
+"sabotageEnabled"). Every weight below is data (data/ai-strategy.json).
 
 - Situation: for each own region, what each enemy faction could bring there
   next turn by land, air and sea, against the units defending it. Teammates
@@ -980,12 +1009,19 @@ data (data/ai-strategy.json).
 - Sea: transports are filled, can collect troops from another coast on the
   way, and can join a land attack on the same target. During Tactical Moves
   they collect idle troops and sail towards the next landing.
+- Missiles: it buys a missile when one of its launchers can use it this turn,
+  at most one per launcher and three in total. Missiles open an attack when the
+  better odds are worth more than keeping them. The rest are fired on their own
+  at the enemy unit whose loss hurts most or relieves its own regions most;
+  several launchers may hit the same region. It fires its strongest missile
+  first, never bombs neutral regions without a ground attack, and keeps its
+  launchers near the front.
 - Movement and placement: a unit goes where it protects or threatens most.
   That value fades once a place is covered, so the army spreads out.
 - Cyber: the action with the best expected return. Influence finishes regions
   already started and leaves a teammate's region alone; hacking is used only
-  against a rival whose wealth and Hack Level make it pay; sabotage hits the
-  factories of the rival that threatens it most.
+  against a rival whose wealth and Hack Level make it pay; sabotage
+  (Nightmare only) hits the factories of the rival that threatens it most.
 - Difficulty also sets how far off the AI's own estimates can be: up to 35%
   on Easy, 12% on Normal, 5% on Hard and 0% on Nightmare.
 

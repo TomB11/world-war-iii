@@ -11,10 +11,8 @@ import { chooseCasualtyUnit } from '../ai/ai-casualty-choice.util';
  * Solo Command Mode's Threat Track "free missile strike" bonus (rulebook
  * section 7, threshold 9): a stand-alone bombardment, deliberately NOT woven
  * into the normal RegionCombat/SelectMissile/FireMissile state machine —
- * that machine only ever opens once this player's own units are already
- * physically fighting in the target region (AttackCommand's rule that a
- * Rocket System can only support a battle its own side has already opened),
- * which a "free" bonus strike from nowhere doesn't satisfy. Instead this
+ * that machine needs a launcher that declared the strike during Attack Moves
+ * (AttackCommand), which a "free" bonus strike from nowhere doesn't have. Instead this
  * resolves entirely in one dispatch: consumes one missile from Reserve,
  * rolls interception/hit (engine/commands/shared/missile-resolution.ts,
  * shared with FireMissileCommand), and on a hit removes one defending unit

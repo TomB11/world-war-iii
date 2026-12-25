@@ -421,9 +421,10 @@ export const MovementStore = signalStore(
         store.unloadUnit(activePlayerId, drag.unitInstanceId, dropTargetId);
         return;
       }
-      const loadTransportId =
-        drag.loadTargets.get(dropTargetId) ??
-        store.transportDropTarget(drag.unitInstanceId, dropTargetId);
+      // Enemy ships there: an aircraft attacks them, even next to an own carrier it could board.
+      const loadTransportId = drag.attackTargets.includes(dropTargetId)
+        ? null
+        : (drag.loadTargets.get(dropTargetId) ?? store.transportDropTarget(drag.unitInstanceId, dropTargetId));
       if (loadTransportId) {
         store.loadUnit(activePlayerId, drag.unitInstanceId, loadTransportId);
         return;

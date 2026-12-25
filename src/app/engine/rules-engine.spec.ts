@@ -191,7 +191,7 @@ describe('RulesEngine movement/attack reach (computeReach)', () => {
     });
 
     const attacks = rules.getLegalAttackTargets(state, state.units[0], catalog, {});
-    const contested = rules.getContestedRegionIds(state, 'p2', {});
+    const contested = rules.getContestedRegionIds(state, 'p2', {}, {});
 
     expect(attacks).toContain('occupied');
     expect(contested).toContain('occupied');
@@ -407,7 +407,7 @@ describe('RulesEngine team alliance (PROJECT_RULES.md section 2 — teammates ne
       ],
     });
 
-    expect(rules.getContestedRegionIds(state, 'p1', factions)).toEqual([]);
+    expect(rules.getContestedRegionIds(state, 'p1', factions, {})).toEqual([]);
   });
 
   it('still reports a region contested when a true (non-allied) rival shares it', () => {
@@ -424,7 +424,7 @@ describe('RulesEngine team alliance (PROJECT_RULES.md section 2 — teammates ne
       ],
     });
 
-    expect(rules.getContestedRegionIds(state, 'p1', factions)).toEqual(['front']);
+    expect(rules.getContestedRegionIds(state, 'p1', factions, {})).toEqual(['front']);
   });
 
   it('does not open combat for a submarine that only passed through an occupied sea zone', () => {
@@ -441,7 +441,7 @@ describe('RulesEngine team alliance (PROJECT_RULES.md section 2 — teammates ne
       ],
     });
 
-    expect(rules.getContestedRegionIds(state, 'p1', {})).toEqual([]);
+    expect(rules.getContestedRegionIds(state, 'p1', {}, {})).toEqual([]);
   });
 
   it('opens a naval battle when the co-location came from an explicit attack', () => {
@@ -468,7 +468,7 @@ describe('RulesEngine team alliance (PROJECT_RULES.md section 2 — teammates ne
       ],
     });
 
-    expect(rules.getContestedRegionIds(state, 'p1', {})).toEqual(['sea1']);
+    expect(rules.getContestedRegionIds(state, 'p1', {}, {})).toEqual(['sea1']);
   });
 });
 
@@ -512,7 +512,7 @@ describe('RulesEngine.hasPendingMissileStrike / createInitialCombat (PROJECT_RUL
 
   it('is false when declared but the player has no missile in Reserve', () => {
     const state = testState({
-      missileDeclarations: { front: 'launcher-1' },
+      missileDeclarations: { front: ['launcher-1'] },
       units: [unitInstance({ id: 'launcher-1', unitId: 'rocket-system', ownerId: 'p1', regionId: 'home' })],
       players: [player({ id: 'p1' })],
     });
@@ -521,7 +521,7 @@ describe('RulesEngine.hasPendingMissileStrike / createInitialCombat (PROJECT_RUL
 
   it('is true once declared by this player and their Reserve holds a missile', () => {
     const state = testState({
-      missileDeclarations: { front: 'launcher-1' },
+      missileDeclarations: { front: ['launcher-1'] },
       units: [unitInstance({ id: 'launcher-1', unitId: 'rocket-system', ownerId: 'p1', regionId: 'home' })],
       players: [player({ id: 'p1', reserve: [{ unitId: 'missile-a', quantity: 1 }] })],
     });
@@ -531,7 +531,7 @@ describe('RulesEngine.hasPendingMissileStrike / createInitialCombat (PROJECT_RUL
 
   it('is false for a declaration owned by a different player', () => {
     const state = testState({
-      missileDeclarations: { front: 'launcher-1' },
+      missileDeclarations: { front: ['launcher-1'] },
       units: [unitInstance({ id: 'launcher-1', unitId: 'rocket-system', ownerId: 'p2', regionId: 'home' })],
       players: [player({ id: 'p1', reserve: [{ unitId: 'missile-a', quantity: 1 }] })],
     });

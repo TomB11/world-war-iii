@@ -1,5 +1,6 @@
 import { Region } from '../../../models/region.model';
 import { SeaZone } from '../../../models/sea-zone.model';
+import { missileArcPoint } from './missile-arc.util';
 
 /** A missile fired via FireMissileCommand — flies from its launcher's region to the battle's region over PROJECTILE_DURATION_MS, timed to land right as the shared explosion+smoke effect (ui/map/rendering/effects-renderer.ts) starts at the target. */
 export interface ActiveProjectile {
@@ -33,16 +34,10 @@ export function drawProjectiles(
       continue;
     }
     const t = elapsed / PROJECTILE_DURATION_MS;
-    const fromX = from.x * mapWidth;
-    const fromY = from.y * mapHeight;
-    const toX = to.x * mapWidth;
-    const toY = to.y * mapHeight;
-    // A slight upward arc (a lofted trajectory) rather than a flat straight line — peaks at the midpoint.
-    const arcLift = -26 / scale;
-    const positionAt = (progress: number): { x: number; y: number } => ({
-      x: fromX + (toX - fromX) * progress,
-      y: fromY + (toY - fromY) * progress + arcLift * 4 * progress * (1 - progress),
-    });
+    const start = { x: from.x * mapWidth, y: from.y * mapHeight };
+    const end = { x: to.x * mapWidth, y: to.y * mapHeight };
+    // The same arc the declared strike was previewed along.
+    const positionAt = (progress: number): { x: number; y: number } => missileArcPoint(start, end, progress);
 
     const head = positionAt(t);
     const tail = positionAt(Math.max(0, t - 0.18));

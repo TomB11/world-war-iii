@@ -50,4 +50,12 @@ describe('AI cyber planning', () => {
     );
     expect(plan).toEqual({ action: 'sabotage', targetPlayerId: 'p3', targetRegionId: 'plant' });
   });
+
+  it('never sabotages on a difficulty that does not allow it', () => {
+    const allowed = context({
+      players: [player({ id: 'p1' }), player({ id: 'p3', treasury: 50, hackLevel: 1 })],
+      regions: { plant: region({ id: 'plant', ownerId: 'p3', factory: 6 }) },
+    });
+    expect(planCyberAction({ ...allowed, canSabotage: false })).toBeNull();
+  });
 });

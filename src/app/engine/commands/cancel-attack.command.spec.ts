@@ -90,19 +90,20 @@ describe('CancelAttackCommand', () => {
   it('withdraws a declared missile strike and frees the Rocket System', () => {
     let state = attack(baseState(), 'atk-1', 'front');
     state = attack(state, 'launcher-1', 'front');
-    expect(state.missileDeclarations['front']).toBe('launcher-1');
+    expect(state.missileDeclarations['front']).toEqual(['launcher-1']);
 
     const result = cancel(state, 'launcher-1');
     expect(result.state.missileDeclarations['front']).toBeUndefined();
     expect(must(result.state.units.find((u) => u.id === 'launcher-1'), 'launcher').hasFoughtThisTurn).toBe(false);
   });
 
-  it('will not pull the last attacker out from under a declared missile strike', () => {
+  it('leaves a declared missile strike standing on its own when the last attacker is pulled out', () => {
     let state = attack(baseState(), 'atk-1', 'front');
     state = attack(state, 'launcher-1', 'front');
 
     const result = cancel(state, 'atk-1');
-    expect(result.events[0]?.type).toBe('MovementRejected');
+    expect(result.events[0]?.type).toBe('AttackCancelled');
+    expect(result.state.missileDeclarations['front']).toEqual(['launcher-1']);
   });
 
   describe('attacks launched from a ship', () => {

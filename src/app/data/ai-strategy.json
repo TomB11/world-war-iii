@@ -34,8 +34,8 @@
     "idleGain": 3
   },
   "purchase": {
-    "landAndAirUnitIds": ["infantry", "tank", "helicopter", "fighter"],
-    "maximumShareByUnitId": { "helicopter": 0.15, "fighter": 0.15 },
+    "landAndAirUnitIds": ["infantry", "tank", "helicopter", "fighter", "rocket-system"],
+    "maximumShareByUnitId": { "helicopter": 0.15, "fighter": 0.15, "rocket-system": 0.1 },
     "transportUnitId": "land-transport",
     "maximumTransports": 3,
     "transportGainPerStrandedUnit": 4,
@@ -43,6 +43,15 @@
     "warshipGainPerThreatenedShipCost": 0.6,
     "minimumGainPerCost": 0.1,
     "savingsLimit": 12
+  },
+  "missile": {
+    "useCost": 1,
+    "minimumStrikeGain": 0.6,
+    "purchaseWeight": 3,
+    "maximumMissiles": 3,
+    "maximumLaunchers": 3,
+    "launcherGain": 2,
+    "launcherFrontPull": 1.5
   },
   "publicSpending": {
     "captureReserve": 5,

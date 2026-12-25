@@ -67,14 +67,18 @@ export class CancelAttackCommand implements Command {
     ];
 
     if (record.kind === 'missile') {
-      const { [record.toRegionId]: _withdrawn, ...missileDeclarations } = state.missileDeclarations;
+      const { [record.toRegionId]: launcherIds = [], ...otherDeclarations } = state.missileDeclarations;
+      const remainingLauncherIds = launcherIds.filter((id) => id !== this.unitInstanceId);
       return {
         state: {
           ...state,
           units: state.units.map((candidate) =>
             candidate.id === this.unitInstanceId ? { ...candidate, hasFoughtThisTurn: record.hadFoughtBefore } : candidate,
           ),
-          missileDeclarations,
+          missileDeclarations:
+            remainingLauncherIds.length > 0
+              ? { ...otherDeclarations, [record.toRegionId]: remainingLauncherIds }
+              : otherDeclarations,
           attackRecords,
         },
         events,

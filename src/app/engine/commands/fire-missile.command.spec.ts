@@ -45,7 +45,7 @@ describe('FireMissileCommand — MissileFired event (map projectile animation)',
         unitInstance({ id: 'def-1', unitId: 'infantry', ownerId: 'defender', regionId: 'front' }),
       ],
       combats: { front: baseCombat() },
-      missileDeclarations: { front: 'launcher-1' },
+      missileDeclarations: { front: ['launcher-1'] },
     });
 
     const result = new FireMissileCommand('attacker', 'front', catalog).execute(state);

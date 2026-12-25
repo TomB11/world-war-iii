@@ -36,11 +36,11 @@ import { applyForceCaptureSatisfactionPenalty, citizenSatisfactionDelta } from '
  *
  * A Rocket System "attacking" a defended region is a third, separate case
  * (PROJECT_RULES.md section 15): it never physically enters — it stays put
- * and only *declares* a supporting missile strike, and only once its own
- * side is already attacking that region (some other unit of this player's
- * must already be there), and only if their Reserve actually holds a
- * missile to fire (RulesEngine.hasAnyMissileInReserve) — declaring a strike
- * with nothing to launch would just be a silent no-op once the battle opens.
+ * and only *declares* a missile strike. The strike may stand alone or support
+ * units of its own side attacking the same region. Several
+ * launchers may strike the same region, one missile each, and every declared
+ * strike needs its own missile in Reserve — declaring one with nothing to
+ * launch would just be a silent no-op.
  * Its declare-range also isn't the normal movement-based reach (it never
  * moves): RulesEngine.getMissileStrikeTargets uses the longest range among
  * missiles in Reserve instead, normally 1 hop but 2 while holding a Missile
@@ -55,7 +55,9 @@ import { applyForceCaptureSatisfactionPenalty, citizenSatisfactionDelta } from '
  * machinery as a land battle (RollCombatCommand/RemoveCasualtyCommand), just
  * restricted to units RulesEngine.isCombatParticipant() counts as fighting
  * (embarked land/support cargo rides along without joining the battle;
- * embarked air units do).
+ * embarked air units do). An aircraft with canAttackShips (Fighter,
+ * Helicopter) uses the same branch, and flies back once the battle is won
+ * (shared/aircraft-return.ts).
  */
 export class AttackCommand implements Command {
   readonly type = 'Attack';
@@ -99,7 +101,7 @@ export class AttackCommand implements Command {
     }
     // A unit with no attack value normally can't declare an attack move at
     // all — except a Rocket System "attacking" a DEFENDED region, which is
-    // how a supporting missile strike is declared (PROJECT_RULES.md section
+    // how a missile strike is declared (PROJECT_RULES.md section
     // 15). It deals no damage itself and never physically enters; see the
     // isDefendedTargetForMissile branch below.
     const isDefendedTargetForMissile =
@@ -176,17 +178,12 @@ export class AttackCommand implements Command {
       if (!targetRegion) {
         return reject(`Unknown region "${this.targetRegionId}"`);
       }
-      const alreadyAttackingThere = state.units.some(
-        (candidate) => candidate.regionId === this.targetRegionId && candidate.ownerId === this.playerId,
-      );
-      if (!alreadyAttackingThere) {
-        const launcherLabel = unit.unitId === 'rocket-system' ? 'A Rocket System' : 'A Destroyer';
-        return reject(
-          `${launcherLabel} can only support an attack your own units have already opened on that region`,
-        );
-      }
-      if (!this.rules.hasAnyMissileInReserve(state, this.playerId, this.unitCatalog)) {
+      const missileCount = this.rules.countMissilesInReserve(state, this.playerId, this.unitCatalog);
+      if (missileCount === 0) {
         return reject('You have no missiles in Reserve to fire — purchase one before declaring a strike');
+      }
+      if (this.rules.countDeclaredStrikes(state, this.playerId) >= missileCount) {
+        return reject('Every missile in your Reserve already has a declared strike');
       }
       const nextUnits = state.units.map((candidate) =>
         candidate.id === this.unitInstanceId ? { ...candidate, hasFoughtThisTurn: true } : candidate,
@@ -195,7 +192,10 @@ export class AttackCommand implements Command {
         state: {
           ...state,
           units: nextUnits,
-          missileDeclarations: { ...state.missileDeclarations, [this.targetRegionId]: this.unitInstanceId },
+          missileDeclarations: {
+            ...state.missileDeclarations,
+            [this.targetRegionId]: [...(state.missileDeclarations[this.targetRegionId] ?? []), this.unitInstanceId],
+          },
           attackRecords: recordsWith(baseRecord('missile')),
         },
         events: [
@@ -209,7 +209,7 @@ export class AttackCommand implements Command {
       };
     }
 
-    if (unitDef.category === 'naval') {
+    if (unitDef.category === 'naval' || state.seaZones[this.targetRegionId]) {
       if (!state.seaZones[this.targetRegionId]) {
         return reject(`Unknown sea zone "${this.targetRegionId}"`);
       }

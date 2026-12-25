@@ -56,7 +56,7 @@ https://tomb11.github.io/world-war-iii/.
   Destroyer, Aircraft Carrier, Rocket System, Land Transport, Missile A/B),
   each with its own cost/attack/defense/movement and special rules (naval
   transport & amphibious assault, submerge, missile strikes declared without
-  moving, etc.).
+  moving, alone or in support of an attack, etc.).
 - **Combat**: contested regions and sea zones open a round-by-round combat
   board (dice rolls, casualty selection, missile interception) until one
   side is destroyed or the attack fails.
@@ -68,6 +68,9 @@ https://tomb11.github.io/world-war-iii/.
   one Cyber Attack Phase action per turn. Teammates can never be hacked,
   sabotaged, or attacked — alliances are a real non-aggression pact, not
   just a shared victory count.
+- **Illustrated phase guide**: the "i" button (or the start of a phase)
+  opens picture cards with real game screenshots and short captions
+  (`src/assets/guide`, copy in `phase-guide.constants.ts`).
 - **Living map landmarks**: 46 normalized landmark illustrations identify
   their associated regions without affecting gameplay, unit placement, or
   deterministic state.
@@ -89,11 +92,12 @@ https://tomb11.github.io/world-war-iii/.
     PROJECT_RULES.txt section 42 for how the AI decides.
   - an **AI Difficulty** — Easy (AI starts with -5 money and misjudges its
     chances more), Normal (standard rules), Hard (+3 money/turn), or
-    Nightmare (+5 money/turn plus a free bonus cyber attack every other
-    turn).
+    Nightmare (+5 money/turn, a free bonus cyber attack every other turn, and
+    the only level with the Threat Track and Sabotage).
 
   The AI plays through its factions' full turns automatically (buying units,
-  choosing its Cyber/Political action, attacking, resolving combat, moving,
+  choosing its Cyber/Political action, attacking, launching missile strikes,
+  resolving combat, moving,
   deploying reinforcements) and hands control back to the human with a
   single dismissable summary of everything it just did (with an icon per
   action, the units involved and the flags of the factions it hit), rather than

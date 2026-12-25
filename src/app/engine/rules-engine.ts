@@ -154,7 +154,7 @@ export class RulesEngine {
     }
 
     if (record.kind === 'missile') {
-      return state.missileDeclarations[target] === unitInstanceId
+      return state.missileDeclarations[target]?.includes(unitInstanceId)
         ? { record, reason: null }
         : refuse('This missile strike is no longer declared');
     }
@@ -171,9 +171,6 @@ export class RulesEngine {
     );
     if (record.kind === 'capture' && othersOfSameOwner.length > 0) {
       return refuse('Other units of yours moved into the captured region — move them out first');
-    }
-    if (record.kind === 'contest' && othersOfSameOwner.length === 0 && state.missileDeclarations[target]) {
-      return refuse('Cancel the missile strike declared on this region first');
     }
     if (record.launchedFromTransportId !== undefined) {
       const transport = this.getUnitInstance(state, record.launchedFromTransportId);
@@ -469,6 +466,7 @@ export class RulesEngine {
     state: GameState,
     playerId: string,
     factions: Readonly<Record<string, Faction>>,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
   ): readonly string[] {
     const ownersByRegion = new Map<string, Set<string>>();
     for (const unit of state.units) {
@@ -480,12 +478,19 @@ export class RulesEngine {
       owners.add(unit.ownerId);
     }
     const contested: string[] = [];
+    // A missile strike on its own is a battle too, even though the launcher never enters the region.
     for (const [regionId, owners] of ownersByRegion) {
+      if (!owners.has(playerId) && this.isStandaloneStrikePending(state, regionId, playerId, unitCatalog, factions)) {
+        contested.push(regionId);
+        continue;
+      }
       if (!owners.has(playerId)) {
         continue;
       }
       if (
         state.seaZones[regionId] &&
+        // A battle already under way stays contested even once the unit that opened it has fallen.
+        !state.combats[regionId] &&
         !state.attackRecords.some((record) => {
           if (record.toRegionId !== regionId || record.kind !== 'contest') {
             return false;
@@ -506,13 +511,12 @@ export class RulesEngine {
   }
 
   /**
-   * Whether a fresh battle in this region should open with the missile
-   * sub-phase (PROJECT_RULES.md section 15): a Rocket System of the
-   * attacker's declared a supporting strike on this region (recorded in
-   * GameState.missileDeclarations by AttackCommand — the launcher itself
-   * stays wherever it was, it never physically enters), owned by this
-   * player, and their Reserve actually holds at least one missile to fire.
-   * False (skip straight to normal combat) if any condition doesn't hold.
+   * Whether a missile is still waiting to be fired at this region
+   * (PROJECT_RULES.md section 15): a launcher of this player's declared a
+   * strike there that was not fired yet (GameState.missileDeclarations — the
+   * launcher itself never physically enters), and their Reserve holds a
+   * missile for it. Decides both whether a battle opens with the missile
+   * sub-phase and whether that sub-phase repeats for the next launcher.
    */
   hasPendingMissileStrike(
     state: GameState,
@@ -520,30 +524,58 @@ export class RulesEngine {
     playerId: string,
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
   ): boolean {
-    const launcherUnitId = state.missileDeclarations[regionId];
-    if (launcherUnitId === undefined) {
-      return false;
-    }
-    const launcher = this.getUnitInstance(state, launcherUnitId);
-    if (!launcher || launcher.ownerId !== playerId) {
-      return false;
-    }
-    return this.hasAnyMissileInReserve(state, playerId, unitCatalog);
+    const hasLauncher = (state.missileDeclarations[regionId] ?? []).some(
+      (launcherId) => this.getUnitInstance(state, launcherId)?.ownerId === playerId,
+    );
+    return hasLauncher && this.hasAnyMissileInReserve(state, playerId, unitCatalog);
   }
 
-  /** Whether this player's Reserve holds at least one missile of any type (PROJECT_RULES.md section 15 — a Rocket System can't declare a strike, and a battle can't open one, without a missile to actually fire). */
+  /**
+   * Whether this player still has to resolve a missile strike on a region none
+   * of their units entered (PROJECT_RULES.md section 15): declared and not
+   * opened yet, or already under way.
+   */
+  isStandaloneStrikePending(
+    state: GameState,
+    regionId: string,
+    playerId: string,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    factions: Readonly<Record<string, Faction>>,
+  ): boolean {
+    const unitsThere = this.getUnitsInRegion(state, regionId);
+    return (
+      !unitsThere.some((unit) => unit.ownerId === playerId) &&
+      unitsThere.some((unit) => !this.isAllied(state, unit.ownerId, playerId, factions)) &&
+      state.missileDeclarations[regionId] !== undefined &&
+      (state.combats[regionId] !== undefined || this.hasPendingMissileStrike(state, regionId, playerId, unitCatalog))
+    );
+  }
+
+  /** How many strikes this player declared and has not fired yet, over all regions. */
+  countDeclaredStrikes(state: GameState, playerId: string): number {
+    return Object.values(state.missileDeclarations)
+      .flat()
+      .filter((launcherId) => this.getUnitInstance(state, launcherId)?.ownerId === playerId).length;
+  }
+
+  /** How many missiles of any type this player's Reserve holds (PROJECT_RULES.md section 15 — every declared strike needs one). */
+  countMissilesInReserve(
+    state: GameState,
+    playerId: string,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  ): number {
+    return (this.getPlayer(state, playerId)?.reserve ?? [])
+      .filter((entry) => unitCatalog[entry.unitId]?.category === 'missile')
+      .reduce((total, entry) => total + entry.quantity, 0);
+  }
+
+  /** Whether this player's Reserve holds at least one missile of any type. */
   hasAnyMissileInReserve(
     state: GameState,
     playerId: string,
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
   ): boolean {
-    const player = this.getPlayer(state, playerId);
-    if (!player) {
-      return false;
-    }
-    return player.reserve.some(
-      (entry) => entry.quantity > 0 && unitCatalog[entry.unitId]?.category === 'missile',
-    );
+    return this.countMissilesInReserve(state, playerId, unitCatalog) > 0;
   }
 
   /** A fresh RegionCombat for a newly-opened battle. */
@@ -633,7 +665,8 @@ export class RulesEngine {
    * garrison — PROJECT_RULES.md section 2) this unit can reach and attack
    * this turn, id -> movement-point cost to enter. Land units must path
    * through friendly/empty territory and enter the hostile region on the
-   * final hop; air units fly over anything within their movement range;
+   * final hop; air units fly over anything within their movement range, and
+   * those with canAttackShips may also target sea zones holding hostile ships;
    * naval units path sea-zone to sea-zone and can attack any reachable sea
    * zone holding a hostile ship (PROJECT_RULES.md section 30 extension —
    * ship-to-ship combat resolves exactly like a land battle, see
@@ -672,7 +705,9 @@ export class RulesEngine {
       return Math.max(best, def.missileRange ?? 1);
     }, 1);
     // Missiles fly: they cross enemy/neutral territory by hop count alone, like air units.
-    return this.computeReach(state, launcher, unitCatalog, factions, range, 'air').attacks;
+    const { attacks } = this.computeReach(state, launcher, unitCatalog, factions, range, 'air');
+    // A strike needs something to hit: an empty enemy region is no target.
+    return new Map([...attacks].filter(([id]) => this.isDefendedByHostiles(state, id, launcher.ownerId, factions)));
   }
 
   /**
@@ -925,8 +960,11 @@ export class RulesEngine {
       }
       const nextDistance = currentDistance + 1;
       for (const neighbour of this.oneHopNeighbours(state, unit, current, category)) {
+        const targetsShips =
+          category === 'naval' ||
+          (category === 'air' && unitDef?.canAttackShips === true && neighbour in state.seaZones);
         const isHostileTarget =
-          category === 'naval'
+          targetsShips
             ? this.isHostileSeaZone(state, neighbour, unit.ownerId, factions)
             : this.isHostileRegion(state, neighbour, unit.ownerId, factions);
         if (isHostileTarget) {

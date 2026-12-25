@@ -30,6 +30,8 @@ export class PhaseGuideComponent {
     const phase = this.currentPhase();
     return phase ? PHASE_GUIDES[phase] : null;
   });
+  /** Picture cards per row on a wide screen, chosen so no row is left half empty. */
+  protected readonly columns = computed(() => ((this.guide()?.steps.length ?? 0) % 3 === 0 ? 3 : 4));
   protected readonly phaseNumber = computed(() => {
     const phase = this.currentPhase();
     return phase ? TURN_PHASE_ORDER.indexOf(phase) + 1 : 0;

@@ -49,7 +49,11 @@ export class AiPositionBoard {
   gainOf(unit: UnitInstance, regionId: string): number {
     const { positioning } = this.context.strategy;
     const distance = this.frontDistances.get(regionId) ?? positioning.unreachableFrontDistance;
-    return this.usefulnessOf(unit, regionId) + this.stagingGain(unit, regionId) - distance * positioning.frontDistancePenalty;
+    // A launcher deals no damage itself, so only its distance says whether its missiles will reach anything.
+    const distancePenalty = this.context.unitCatalog[unit.unitId]?.canDeclareMissile
+      ? this.context.strategy.missile.launcherFrontPull
+      : positioning.frontDistancePenalty;
+    return this.usefulnessOf(unit, regionId) + this.stagingGain(unit, regionId) - distance * distancePenalty;
   }
 
   /** Whether the unit does little where it stands, so shipping it elsewhere costs nothing. The unit must be on the board. */

@@ -130,10 +130,10 @@ describe('EndTurnCommand', () => {
         { id: 'launcher-1', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1, transportedBy: null, hasFoughtThisTurn: true },
         { id: 'launcher-2', unitId: 'infantry', ownerId: 'p2', regionId: 'home2', movesRemaining: 1, transportedBy: null, hasFoughtThisTurn: true },
       ],
-      missileDeclarations: { front: 'launcher-1', other: 'launcher-2' },
+      missileDeclarations: { front: ['launcher-1'], other: ['launcher-2'] },
     });
 
     expect(result.state.missileDeclarations['front']).toBeUndefined();
-    expect(result.state.missileDeclarations['other']).toBe('launcher-2');
+    expect(result.state.missileDeclarations['other']).toEqual(['launcher-2']);
   });
 });

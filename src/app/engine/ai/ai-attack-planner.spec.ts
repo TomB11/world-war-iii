@@ -62,6 +62,19 @@ describe('AiAttackPlanner', () => {
     expect(best?.winChance).toBeGreaterThan(0.8);
   });
 
+  it('opens an attack with missiles from several launchers when that makes it worth launching', () => {
+    const launchers = units('p1', 'home', 'rocket-system', 'rocket-system');
+    const state = (missiles: number): Partial<GameState> => ({
+      regions: { home: { ...border.home, neighbors: ['rich'] }, rich: border.rich },
+      players: players.map((entry) =>
+        entry.id === 'p1' ? { ...entry, reserve: [{ unitId: 'missile-b', quantity: missiles }] } : entry,
+      ),
+      units: [...launchers, ...units('p1', 'home', 'tank', 'tank'), ...units('p3', 'rich', 'tank', 'tank')],
+    });
+    expect(plan(state(0))).toBeNull();
+    expect(plan(state(2))?.strikeLauncherIds).toEqual(launchers.map((unit) => unit.id));
+  });
+
   it('never attacks a teammate, even an undefended one', () => {
     expect(
       plan({

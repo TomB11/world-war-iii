@@ -64,7 +64,7 @@ import { SaveGameService } from '../../services/save-game.service';
 export class GameScreenComponent implements OnInit {
   protected readonly gameCoreStore = inject(GameCoreStore);
   protected readonly phaseGuideStore = inject(PhaseGuideStore);
-  private readonly aiStore = inject(AiStore);
+  protected readonly aiStore = inject(AiStore);
   private readonly combatStore = inject(CombatStore);
   private readonly economyStore = inject(EconomyStore);
   protected readonly mapUiStore = inject(MapUiStore);

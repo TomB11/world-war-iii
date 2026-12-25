@@ -7,6 +7,8 @@ import { Faction } from '../../models/faction.model';
 import { CombatCasualty, CombatStep, RegionCombat } from '../../models/region-combat.model';
 import { RulesEngine } from '../rules-engine';
 import { applyForceCaptureSatisfactionPenalty } from './shared/capture-penalties';
+import { returnAircraftFromSea } from './shared/aircraft-return';
+import { endStandaloneStrike } from './shared/standalone-strike';
 import { REBEL_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constants';
 
 /**
@@ -29,6 +31,9 @@ import { REBEL_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constan
  * AttackCommand capture); if the attackers are gone instead (or both sides
  * are, a mutual wipeout), the attack fails and ownership is unchanged;
  * otherwise combat continues into the next round.
+ *
+ * A missile strike with no attacking units in the region ends right after its
+ * one casualty (shared/standalone-strike.ts), without a capture.
  *
  * Sinking a transport (a naval battle's casualty happens to be a ship with
  * cargo) also destroys everything still embarked on it (PROJECT_RULES.md
@@ -141,8 +146,35 @@ export class RemoveCasualtyCommand implements Command {
       };
     }
 
-    // A missile casualty is always exactly one and never touches the normal
-    // round counters — move straight into round 1 of normal combat.
+    // Another launcher struck this region too: its missile comes before anything else.
+    if (
+      combat.step === 'missileCasualty' &&
+      survivingLosers > 0 &&
+      this.rules.hasPendingMissileStrike(state, this.regionId, this.playerId, this.unitCatalog)
+    ) {
+      const nextCombat: RegionCombat = {
+        ...combat,
+        step: 'missileChoice',
+        pendingDefenderCasualties: 0,
+        attackerCasualties,
+        defenderCasualties,
+      };
+      return {
+        state: { ...state, units: nextUnits, combats: { ...state.combats, [this.regionId]: nextCombat } },
+        events: [casualtyEvent],
+      };
+    }
+
+    const attackerIsPresent = nextUnits.some(
+      (candidate) => candidate.regionId === this.regionId && candidate.ownerId === this.playerId,
+    );
+    if (combat.step === 'missileCasualty' && !attackerIsPresent) {
+      const ended = endStandaloneStrike({ ...state, units: nextUnits }, this.regionId, this.playerId, 'hit');
+      return { state: ended.state, events: [casualtyEvent, ended.event] };
+    }
+
+    // Missile casualties never touch the normal round counters — after the
+    // last one, move straight into round 1 of normal combat.
     if (combat.step === 'missileCasualty' || combat.step === 'submarineSurpriseCasualty') {
       return this.checkWinnerOrContinue(
         state,
@@ -384,13 +416,21 @@ export class RemoveCasualtyCommand implements Command {
     };
   }
 
-  /** Defenders wiped out in a naval battle (sea zones have no owner) — just clears the fight, no ownership change and no by-force Citizen Satisfaction penalty. */
+  /** Defenders wiped out in a naval battle (sea zones have no owner) — just clears the fight, no ownership change and no by-force Citizen Satisfaction penalty. Surviving aircraft fly back (shared/aircraft-return.ts). */
   private resolveNavalVictory(
     state: GameState,
     nextUnits: GameState['units'],
     casualtyEvent: GameEngineEvent,
   ): CommandResult {
     const { [this.regionId]: _removed, ...remainingCombats } = state.combats;
+    const returned = returnAircraftFromSea(
+      { ...state, units: nextUnits },
+      this.regionId,
+      this.playerId,
+      this.unitCatalog,
+      this.factions,
+      this.rules,
+    );
     const events: readonly GameEngineEvent[] = [
       casualtyEvent,
       {
@@ -400,9 +440,10 @@ export class RemoveCasualtyCommand implements Command {
         captured: true,
         attackerWon: true,
       },
+      ...returned.events,
     ];
     return {
-      state: this.resolvedState(state, nextUnits, remainingCombats),
+      state: this.resolvedState(state, returned.units, remainingCombats),
       events,
     };
   }

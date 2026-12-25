@@ -4,6 +4,7 @@ import {
   AiCyberPlan,
   AiPlacement,
   AiPurchasePlan,
+  AiStrikePlan,
   AiTacticalMove,
   AiTransportOrder,
 } from '../../models/ai-plan.model';
@@ -12,6 +13,7 @@ import { UnitInstance } from '../../models/unit-instance.model';
 import { AiAttackPlanner } from './ai-attack-planner';
 import { chooseCasualtyUnit } from './ai-casualty-choice.util';
 import { pickHackTarget, pickMissileTarget, planCyberAction } from './ai-cyber-planner';
+import { bestStrike, pickMissile } from './ai-missile.util';
 import { planEscort, planTransportOrder } from './ai-fleet-planner';
 import { AiPositionBoard } from './ai-position-board';
 import { AiReinforcementPlanner } from './ai-reinforcement-planner';
@@ -63,6 +65,15 @@ export class AiDecisionEngine {
     capturesThisTurn: number,
   ): AiAttackPlan | null {
     return new AiAttackPlanner(context, capturesThisTurn).bestAttack(excludedTargetIds);
+  }
+
+  /** The next missile strike worth launching without a ground attack, or null to keep the missiles. */
+  planStrike(context: AiContext): AiStrikePlan | null {
+    return bestStrike(context);
+  }
+
+  pickMissile(context: AiContext): string | null {
+    return pickMissile(context);
   }
 
   planCyberAction(context: AiContext): AiCyberPlan | null {

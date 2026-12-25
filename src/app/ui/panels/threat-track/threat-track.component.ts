@@ -6,7 +6,7 @@ import { AiStore } from '../../../state/ai/ai.store';
  * Solo Command Mode only: a small always-visible bar for the shared AI
  * Threat Track (GameState.aiConfig.threatLevel, 0..aiThreatTrack().maxLevel)
  * — previously tracked internally with no visible UI at all. Hidden entirely
- * in hotseat play (aiConfig null). Mirrors CitizenSatisfactionTrackComponent's
+ * in hotseat play and on difficulties without the track (AiStore.isThreatTrackEnabled). Mirrors CitizenSatisfactionTrackComponent's
  * layout/animated-marker convention so the two read as a matching pair.
  */
 @Component({

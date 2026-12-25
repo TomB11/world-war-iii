@@ -34,6 +34,26 @@ describe('AiReinforcementPlanner', () => {
     expect(cost(plan.unitIds) + plan.publicSpending).toBeLessThanOrEqual(37);
   });
 
+  describe('missiles', () => {
+    const launcher = (id: string) => unitInstance({ id, unitId: 'rocket-system', ownerId: 'p1', regionId: 'p1-capital' });
+    const guards = Array.from({ length: 12 }, (_, index) =>
+      unitInstance({ id: `g${index}`, unitId: 'infantry', ownerId: 'p1', regionId: 'p1-capital' }),
+    );
+    const missilesBought = (units: GameState['units'], reserve: Parameters<typeof player>[0]['reserve'] = []): number =>
+      planner({ treasury: 200, citizenSatisfaction: 60, reserve }, { units })
+        .planPurchases()
+        .unitIds.filter((unitId) => AI_TEST_UNITS[unitId].category === 'missile').length;
+
+    it('are bought when a launcher can reach an enemy, at most one per launcher', () => {
+      expect(missilesBought([...enemyArmy, ...guards, launcher('r1')])).toBe(1);
+    });
+
+    it('are not bought without a launcher, or while an unused one is waiting for it', () => {
+      expect(missilesBought([...enemyArmy, ...guards])).toBe(0);
+      expect(missilesBought([...enemyArmy, ...guards, launcher('r1')], [{ unitId: 'missile-a', quantity: 1 }])).toBe(0);
+    });
+  });
+
   it('buys no more than its factories can place', () => {
     const plan = planner({ treasury: 500 }).planPurchases();
     expect(plan.unitIds.length).toBeLessThanOrEqual(12);
