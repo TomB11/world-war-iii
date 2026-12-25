@@ -4,34 +4,10 @@ import { GameCoreStore } from '../core/game-core.store';
 import { DataLoaderService, InitialGameData } from '../../services/data-loader.service';
 import { faction, player, testState, TEST_ECONOMY_CONFIG } from '../../engine/test-fixtures';
 import { AiThreatTrackData } from '../../models/ai-threat-track.model';
-import { AiOrderTableData } from '../../models/ai-order.model';
-import { AiPurchaseChartData } from '../../models/ai-purchase-chart.model';
 
 const THREAT_TRACK: AiThreatTrackData = {
   maxLevel: 10,
   thresholds: [{ level: 1, bonus: 'treasury', amount: 5 }],
-};
-
-const ORDER_TABLE: AiOrderTableData = {
-  table: {
-    '1': 'attackNearest',
-    '2': 'attackRichestAdjacent',
-    '3': 'attackWeakestAdjacent',
-    '4': 'reinforceThreatened',
-    '5': 'pressureNeutral',
-    '6': 'doctrineSpecial',
-  },
-};
-
-const PURCHASE_CHART: AiPurchaseChartData = {
-  chart: {
-    '1': ['infantry'],
-    '2': ['infantry'],
-    '3': ['infantry'],
-    '4': ['infantry'],
-    '5': ['infantry'],
-  },
-  specialUnitOptions: ['destroyer'],
 };
 
 function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialGameData {
@@ -52,10 +28,7 @@ function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialG
     factions: [faction({ id: 'p1', teamId: 'team-east' }), faction({ id: 'p2', teamId: 'team-west' })],
     units: {},
     economyConfig: TEST_ECONOMY_CONFIG,
-    aiPurchaseChart: PURCHASE_CHART,
-    aiOrderTable: ORDER_TABLE,
-    aiAttackConditions: {} as unknown as InitialGameData['aiAttackConditions'],
-    aiCyberActionTable: {} as unknown as InitialGameData['aiCyberActionTable'],
+    aiStrategy: {} as unknown as InitialGameData['aiStrategy'],
     aiThreatTrack: THREAT_TRACK,
     aiDifficulty: { presets: { hard: { startingTreasuryDelta: 0, treasuryPerTurn: 3, freeCyberAttackEveryNTurns: 0 } } },
     aiSabotageEffects: {} as unknown as InitialGameData['aiSabotageEffects'],
@@ -79,7 +52,7 @@ describe('AiStore', () => {
   it('starts with no static data and no scratch signals set', () => {
     const { aiStore } = setup();
     expect(aiStore.aiThreatTrack()).toBeNull();
-    expect(aiStore.lastAiOrderAction()).toBeNull();
+    expect(aiStore.aiStrategy()).toBeNull();
     expect(aiStore.aiTurnSummary()).toBeNull();
   });
 
@@ -93,7 +66,7 @@ describe('AiStore', () => {
     aiStore.setStaticAiData(data);
 
     expect(aiStore.aiThreatTrack()).toEqual(THREAT_TRACK);
-    expect(aiStore.aiOrderTable()).toEqual(ORDER_TABLE);
+    expect(aiStore.aiStrategy()).toBe(data.aiStrategy);
   });
 
   it('isActivePlayerAiControlled reflects aiConfig.aiFactionIds', async () => {
@@ -112,32 +85,6 @@ describe('AiStore', () => {
     aiStore.setStaticAiData(data);
 
     expect(aiStore.aiDifficultyPreset()).toEqual({ startingTreasuryDelta: 0, treasuryPerTurn: 3, freeCyberAttackEveryNTurns: 0 });
-  });
-
-  it('rollAiOrder dispatches and sets lastAiOrderAction to a valid table entry', async () => {
-    const { aiStore, gameCoreStore } = setup();
-    const data = await gameCoreStore.initialize();
-    if (!data) {
-      throw new Error('Expected initialize() to resolve');
-    }
-    aiStore.setStaticAiData(data);
-
-    aiStore.rollAiOrder('p1');
-
-    expect(aiStore.lastAiOrderAction()).not.toBeNull();
-  });
-
-  it('rollAiPurchaseChart dispatches and sets lastAiPurchaseChartUnitIds', async () => {
-    const { aiStore, gameCoreStore } = setup();
-    const data = await gameCoreStore.initialize();
-    if (!data) {
-      throw new Error('Expected initialize() to resolve');
-    }
-    aiStore.setStaticAiData(data);
-
-    aiStore.rollAiPurchaseChart('p1');
-
-    expect(aiStore.lastAiPurchaseChartUnitIds().length).toBeGreaterThan(0);
   });
 
   it('incrementThreat dispatches and reports a crossed threshold on level 1', async () => {
@@ -168,14 +115,24 @@ describe('AiStore', () => {
     await gameCoreStore.initialize();
 
     aiStore.beginAiTurnLog();
-    aiStore.narrateAiAction('p1', 'p1 did something.');
-    aiStore.narrateAiAction('p1', 'p1 did something else.');
+    aiStore.narrateAiAction('p1', {
+      kind: 'attack',
+      message: 'p1 attacked.',
+      targetOwnerIds: ['p1', 'neutral', 'rebels'],
+      units: [{ unitId: 'tank', quantity: 2 }],
+    });
+    aiStore.narrateAiAction('p1', { kind: 'purchase', message: 'p1 bought something.' });
     aiStore.finishAiTurnLog();
 
     const summary = aiStore.aiTurnSummary();
     expect(summary).not.toBeNull();
     expect(summary?.[0]?.playerId).toBe('p1');
-    expect(summary?.[0]?.actions).toEqual(['p1 did something.', 'p1 did something else.']);
+    const [attack, purchase] = summary?.[0]?.actions ?? [];
+    expect(attack?.kind).toBe('attack');
+    expect(attack?.units).toEqual([{ unitId: 'tank', quantity: 2 }]);
+    const p1Name = gameCoreStore.state()?.players.find((p) => p.id === 'p1')?.displayName;
+    expect(attack?.targets.map((target) => target.name)).toEqual([p1Name ?? '', 'Neutral', 'Rebels']);
+    expect(purchase).toEqual({ kind: 'purchase', message: 'p1 bought something.', targets: [], units: [] });
   });
 
   it('finishAiTurnLog leaves aiTurnSummary untouched when nothing was narrated', async () => {
@@ -192,7 +149,7 @@ describe('AiStore', () => {
     const { aiStore, gameCoreStore } = setup();
     await gameCoreStore.initialize();
     aiStore.beginAiTurnLog();
-    aiStore.narrateAiAction('p1', 'p1 acted.');
+    aiStore.narrateAiAction('p1', { kind: 'purchase', message: 'p1 acted.' });
     aiStore.finishAiTurnLog();
     expect(aiStore.aiTurnSummary()).not.toBeNull();
 

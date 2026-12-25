@@ -284,7 +284,9 @@ export const MovementStore = signalStore(
         if (!economyConfig) {
           return;
         }
-        dispatchAndHandle(new CancelAttackCommand(playerId, unitInstanceId, economyConfig, rules));
+        dispatchAndHandle(
+          new CancelAttackCommand(playerId, unitInstanceId, gameCoreStore.units(), economyConfig, rules),
+        );
       },
       /** Cancels this unit's latest Tactical Moves action and restores its prior movement points. */
       cancelMove(playerId: string, unitInstanceId: string): void {
@@ -296,7 +298,7 @@ export const MovementStore = signalStore(
         if (!state) {
           return { allowed: false, reason: null };
         }
-        const check = rules.checkCancelAttack(state, unitInstanceId);
+        const check = rules.checkCancelAttack(state, unitInstanceId, gameCoreStore.units());
         return { allowed: check.record !== null, reason: check.reason };
       },
       cancelMoveCheck(unitInstanceId: string): { readonly allowed: boolean; readonly reason: string | null } {
@@ -367,14 +369,14 @@ export const MovementStore = signalStore(
           ? rules.getTransportDropTarget(state, unit, seaZoneId, gameCoreStore.units())
           : null;
       },
-      /** Coastal regions an embarked unit could disembark onto (PROJECT_RULES.md section 30). */
+      /** Regions an embarked unit could leave its transport for: adjacent coasts, or anywhere in flying range for aircraft (PROJECT_RULES.md section 30). */
       unloadDestinations(unitInstanceId: string): readonly string[] {
         const state = gameCoreStore.state();
         const unit = state ? rules.getUnitInstance(state, unitInstanceId) : null;
         if (!state || !unit) {
           return [];
         }
-        return rules.getUnloadDestinations(state, unit, gameCoreStore.factions());
+        return [...rules.getReachableUnloads(state, unit, gameCoreStore.units(), gameCoreStore.factions()).keys()];
       },
       /** Regions (or, for naval units, sea zones) a Reserve unit could be deployed to right now (PROJECT_RULES.md section 18). */
       deployDestinations(unitId: string): readonly string[] {

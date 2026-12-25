@@ -9,3 +9,9 @@ export const NEUTRAL_ARMY_OWNER_ID = 'neutral';
 
 /** Rebel army spawned by a rebellion once rebellionLevel reaches 3 (EndTurnCommand, PROJECT_RULES.md section 5). */
 export const REBEL_OWNER_ID = 'rebels';
+
+/** Display names for the owners above, which have no PlayerState to read one from. */
+export const SYNTHETIC_OWNER_NAMES: Readonly<Record<string, string>> = {
+  [NEUTRAL_ARMY_OWNER_ID]: 'Neutral',
+  [REBEL_OWNER_ID]: 'Rebels',
+};

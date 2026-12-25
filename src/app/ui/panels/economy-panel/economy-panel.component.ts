@@ -1,13 +1,21 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { BitcoinIconComponent } from '../../shared/bitcoin-icon/bitcoin-icon.component';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { EconomyStore } from '../../../state/economy/economy.store';
+import { WindowDragHandleDirective } from '../../../directives/window-drag-handle.directive';
 import { UnitIconComponent } from '../../shared/unit-icon/unit-icon.component';
 
+/**
+ * Buy Units phase: a floating window over the map, so the player can check the
+ * front while deciding what to buy. It can be dragged by its title bar, and
+ * closed and reopened at any time with the button in AdvancePhaseBarComponent
+ * (EconomyStore.windowOpen).
+ */
 @Component({
   selector: 'wwiii-economy-panel',
   standalone: true,
-  imports: [FormsModule, UnitIconComponent],
+  imports: [BitcoinIconComponent, FormsModule, UnitIconComponent, WindowDragHandleDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './economy-panel.component.html',
   styleUrl: './economy-panel.component.scss',

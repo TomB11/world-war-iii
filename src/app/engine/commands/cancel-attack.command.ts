@@ -2,6 +2,7 @@ import { Command, CommandResult } from '../../interfaces/command';
 import { GameState } from '../../models/game-state.model';
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { EconomyConfig } from '../../models/economy-config.model';
+import { UnitDefinition } from '../../models/unit.model';
 import { clamp } from '../../core/utils/math.util';
 import { RulesEngine } from '../rules-engine';
 
@@ -11,7 +12,8 @@ import { RulesEngine } from '../rules-engine';
  * from with its movement points and "has fought" flag restored (embarked
  * cargo sails back with it), a captured region returns to its previous owner
  * with the by-force Citizen Satisfaction penalties reversed, and a declared
- * missile strike is withdrawn. RulesEngine.checkCancelAttack decides whether
+ * missile strike is withdrawn. A unit that attacked straight off a ship goes
+ * back on board, wherever that ship is now. RulesEngine.checkCancelAttack decides whether
  * it is allowed, so the UI can offer exactly what this accepts.
  */
 export class CancelAttackCommand implements Command {
@@ -20,6 +22,7 @@ export class CancelAttackCommand implements Command {
   constructor(
     private readonly playerId: string,
     private readonly unitInstanceId: string,
+    private readonly unitCatalog: Readonly<Record<string, UnitDefinition>>,
     private readonly economyConfig: EconomyConfig,
     private readonly rules: RulesEngine = new RulesEngine(),
   ) {}
@@ -37,7 +40,7 @@ export class CancelAttackCommand implements Command {
     if (!unit || unit.ownerId !== this.playerId) {
       return reject(`Unknown unit "${this.unitInstanceId}"`);
     }
-    const check = this.rules.checkCancelAttack(state, this.unitInstanceId);
+    const check = this.rules.checkCancelAttack(state, this.unitInstanceId, this.unitCatalog);
     if (check.record === null) {
       return reject(check.reason);
     }
@@ -46,13 +49,19 @@ export class CancelAttackCommand implements Command {
     const lastIndex = state.attackRecords.lastIndexOf(record);
     const attackRecords = state.attackRecords.filter((_, index) => index !== lastIndex);
 
+    const transport =
+      record.launchedFromTransportId === undefined
+        ? null
+        : this.rules.getUnitInstance(state, record.launchedFromTransportId);
+    const returnRegionId = transport?.regionId ?? record.fromRegionId;
+
     const events: GameEngineEvent[] = [
       {
         type: 'AttackCancelled',
         playerId: this.playerId,
         unitInstanceId: this.unitInstanceId,
         kind: record.kind,
-        fromRegionId: record.fromRegionId,
+        fromRegionId: returnRegionId,
         toRegionId: record.toRegionId,
       },
     ];
@@ -76,12 +85,13 @@ export class CancelAttackCommand implements Command {
       if (candidate.id === this.unitInstanceId) {
         return {
           ...candidate,
-          regionId: record.fromRegionId,
+          regionId: returnRegionId,
+          transportedBy: transport?.id ?? candidate.transportedBy,
           movesRemaining: record.movesBefore,
           hasFoughtThisTurn: record.hadFoughtBefore,
         };
       }
-      return candidate.transportedBy === this.unitInstanceId ? { ...candidate, regionId: record.fromRegionId } : candidate;
+      return candidate.transportedBy === this.unitInstanceId ? { ...candidate, regionId: returnRegionId } : candidate;
     });
 
     let regions = state.regions;

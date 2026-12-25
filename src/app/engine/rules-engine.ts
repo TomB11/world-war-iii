@@ -1,3 +1,5 @@
+import { VictoryStatus } from '../models/victory-status.model';
+import { EconomyConfig } from '../models/economy-config.model';
 import { GameState } from '../models/game-state.model';
 import { PlayerState } from '../models/player.model';
 import { Region } from '../models/region.model';
@@ -6,6 +8,7 @@ import { UnitInstance } from '../models/unit-instance.model';
 import { AttackRecord } from '../models/attack-record.model';
 import { RegionCombat } from '../models/region-combat.model';
 import { Faction } from '../models/faction.model';
+import { NEUTRAL_ARMY_OWNER_ID } from '../core/constants/synthetic-owner-ids.constants';
 
 /**
  * Read-only gameplay rule queries. The Rules Engine never mutates state;
@@ -106,6 +109,25 @@ export class RulesEngine {
   }
 
   /**
+   * Everyone hostile to `playerId` at a region or sea zone: the region's owner
+   * first (an unowned region counts as the neutral owner), then the owners of
+   * any hostile units standing there, e.g. rebels. Each id appears once.
+   */
+  getHostileOwnerIds(
+    state: GameState,
+    locationId: string,
+    playerId: string,
+    factions: Readonly<Record<string, Faction>>,
+  ): readonly string[] {
+    const region = state.regions[locationId];
+    const ownerIds = new Set<string>(region ? [region.ownerId ?? NEUTRAL_ARMY_OWNER_ID] : []);
+    for (const unit of this.getUnitsInRegion(state, locationId)) {
+      ownerIds.add(unit.ownerId);
+    }
+    return [...ownerIds].filter((ownerId) => this.isHostileTo(state, ownerId, playerId, factions));
+  }
+
+  /**
    * Whether this unit's most recent Attack Moves Phase attack can still be
    * undone (see CancelAttackCommand), as the record to undo or the reason it
    * can't. Only the LAST attack of a unit is ever cancellable, so a Tank's
@@ -115,6 +137,7 @@ export class RulesEngine {
   checkCancelAttack(
     state: GameState,
     unitInstanceId: string,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
   ): { readonly record: AttackRecord; readonly reason: null } | { readonly record: null; readonly reason: string } {
     const refuse = (reason: string) => ({ record: null, reason }) as const;
     if (state.phase !== 'attackMoves') {
@@ -151,6 +174,15 @@ export class RulesEngine {
     }
     if (record.kind === 'contest' && othersOfSameOwner.length === 0 && state.missileDeclarations[target]) {
       return refuse('Cancel the missile strike declared on this region first');
+    }
+    if (record.launchedFromTransportId !== undefined) {
+      const transport = this.getUnitInstance(state, record.launchedFromTransportId);
+      if (!transport) {
+        return refuse('The ship this unit launched from is gone');
+      }
+      if (!this.canLoadUnitOntoTransport(state, unit, transport, unitCatalog)) {
+        return refuse('Another unit has taken this unit\'s place on the ship');
+      }
     }
     return { record, reason: null };
   }
@@ -264,28 +296,32 @@ export class RulesEngine {
   }
 
   /**
-   * Coastal regions an embarked unit could disembark onto (PROJECT_RULES.md
-   * section 30): land regions bordering the transport's sea zone. This is
-   * phase-dependent:
-   * - Attack Moves: HOSTILE coasts only — an amphibious assault (the
+   * Regions an embarked unit could leave its transport for (PROJECT_RULES.md
+   * section 30), region id -> movement points it costs. Land/support units
+   * land on a coast bordering the transport's sea zone for 1 point; aircraft
+   * take off and fly their full remaining movement, exactly as if they
+   * started in that sea zone. This is phase-dependent:
+   * - Attack Moves: HOSTILE regions only — an amphibious assault (the
    *   disembark IS the attack, section 7).
-   * - Tactical Moves (or anything else): friendly-owned or empty coasts only
+   * - Tactical Moves (or anything else): friendly-owned or empty regions only
    *   — a peaceful landing.
    */
-  getUnloadDestinations(
+  getReachableUnloads(
     state: GameState,
     embarkedUnit: UnitInstance,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
     factions: Readonly<Record<string, Faction>>,
-  ): readonly string[] {
-    if (embarkedUnit.transportedBy === null) {
-      return [];
-    }
+  ): ReadonlyMap<string, number> {
     const seaZone = state.seaZones[embarkedUnit.regionId];
-    if (!seaZone) {
-      return [];
+    if (embarkedUnit.transportedBy === null || !seaZone || embarkedUnit.movesRemaining <= 0) {
+      return new Map();
     }
     const amphibiousAssault = state.phase === 'attackMoves';
-    return seaZone.adjacentRegionIds.filter((regionId) => {
+    if (unitCatalog[embarkedUnit.unitId]?.category === 'air') {
+      const reach = this.computeReach(state, embarkedUnit, unitCatalog, factions);
+      return amphibiousAssault ? reach.attacks : reach.moves;
+    }
+    const landings = seaZone.adjacentRegionIds.filter((regionId) => {
       const region = state.regions[regionId];
       if (!region) {
         return false;
@@ -298,6 +334,7 @@ export class RulesEngine {
       }
       return region.ownerId === null && !this.isDefendedByHostiles(state, regionId, embarkedUnit.ownerId, factions);
     });
+    return new Map(landings.map((regionId) => [regionId, 1]));
   }
 
   private transportHasFreeSlotForUnit(
@@ -339,6 +376,41 @@ export class RulesEngine {
       }
     }
     return total;
+  }
+
+  /** Victory stars held jointly by a whole team. */
+  getTeamVictoryStarCount(state: GameState, teamId: string, factions: Readonly<Record<string, Faction>>): number {
+    return state.players
+      .filter((player) => factions[player.factionId]?.teamId === teamId)
+      .reduce((total, player) => total + this.getVictoryStarCount(state, player.id), 0);
+  }
+
+  /**
+   * The met win condition, if any (PROJECT_RULES.txt section 2). Team is
+   * checked first because it is final, whereas the player may choose to play
+   * on past a solo win (GameState.teamVictoryOnly).
+   */
+  getVictoryStatus(
+    state: GameState,
+    economyConfig: EconomyConfig,
+    factions: Readonly<Record<string, Faction>>,
+  ): VictoryStatus | null {
+    for (const teamId of new Set(state.players.map((player) => factions[player.factionId]?.teamId))) {
+      const starCount = teamId ? this.getTeamVictoryStarCount(state, teamId, factions) : 0;
+      if (teamId && starCount >= economyConfig.teamVictoryStarCount) {
+        return { winnerId: teamId, type: 'team', starCount };
+      }
+    }
+    if (state.teamVictoryOnly) {
+      return null;
+    }
+    for (const player of state.players) {
+      const starCount = this.getVictoryStarCount(state, player.id);
+      if (starCount >= economyConfig.soloVictoryStarCount) {
+        return { winnerId: player.id, type: 'solo', starCount };
+      }
+    }
+    return null;
   }
 
   /**

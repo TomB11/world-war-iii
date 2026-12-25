@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 import { AiStore } from '../../../state/ai/ai.store';
+import { UnitIconComponent } from '../../shared/unit-icon/unit-icon.component';
+import { AiActionIconComponent } from './ai-action-icon/ai-action-icon.component';
 
 /** Milliseconds between each faction section's staggered entrance. */
 const FACTION_STAGGER_MS = 110;
@@ -19,12 +22,14 @@ const MAX_STAGGER_DELAY_MS = 900;
 @Component({
   selector: 'wwiii-ai-turn-summary',
   standalone: true,
+  imports: [AiActionIconComponent, UnitIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ai-turn-summary.component.html',
   styleUrl: './ai-turn-summary.component.scss',
 })
 export class AiTurnSummaryComponent {
   protected readonly aiStore = inject(AiStore);
+  protected readonly flagPath = getOwnerFlagPath;
 
   protected continue(): void {
     this.aiStore.dismissAiTurnSummary();

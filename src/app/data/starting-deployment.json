@@ -301,6 +301,11 @@
         "quantity": 1
       },
       {
+        "unitId": "infantry",
+        "regionId": "center-russia",
+        "quantity": 2
+      },
+      {
         "unitId": "tank",
         "regionId": "east-russia",
         "quantity": 1
@@ -355,7 +360,7 @@
       {
         "unitId": "infantry",
         "regionId": "center-china",
-        "quantity": 1
+        "quantity": 2
       },
       {
         "unitId": "infantry",
@@ -410,11 +415,6 @@
       {
         "unitId": "fighter",
         "regionId": "west-china",
-        "quantity": 1
-      },
-      {
-        "unitId": "fighter",
-        "regionId": "center-china",
         "quantity": 1
       },
       {

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { BitcoinIconComponent } from '../../shared/bitcoin-icon/bitcoin-icon.component';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { PHASE_LABELS } from '../../../core/constants/phase-labels.constants';
 import { CAPITAL_IMAGE_IDS } from './turn-panel.constants';
@@ -6,6 +7,7 @@ import { CAPITAL_IMAGE_IDS } from './turn-panel.constants';
 @Component({
   selector: 'wwiii-turn-panel',
   standalone: true,
+  imports: [BitcoinIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './turn-panel.component.html',
   styleUrl: './turn-panel.component.scss',

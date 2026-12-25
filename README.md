@@ -42,8 +42,9 @@ https://tomb11.github.io/world-war-iii/.
   6 factions has its own capital, treasury, Reserve of purchasable units,
   Citizen Satisfaction level and Hack Level.
 - **Victory**: capture regions marked with a white star. A single faction
-  wins solo by capturing 7 white-star regions on its own; a whole alliance
-  wins together by jointly capturing 15.
+  wins solo by capturing 9 white-star regions on its own; a whole alliance
+  wins together by jointly capturing 15. After a solo win the player can end
+  the game or play on until an alliance wins.
 - **Turn cycle**: every player's turn cycles through Buy Units → Cyber
   Attack → Attack Moves → Attack → Tactical Moves → Place New Units →
   Collect Income, before play passes to the next non-eliminated faction.
@@ -74,26 +75,28 @@ https://tomb11.github.io/world-war-iii/.
 ## Game modes
 
 - **Hotseat (local pass-and-play)**: every one of the 6 factions is
-  human-controlled, taking turns on the same machine. This is the default —
-  just skip the AI setup screen when starting a game.
+  human-controlled, taking turns on the same machine. Picking this mode
+  starts the game immediately, with no alliance selection or AI setup.
 - **Solo Command Mode**: pick which alliance you play (Western Allies or
   Eurasian Pact), then choose all or any subset of that alliance's factions
   to command. Every unselected faction from your alliance and all 3 factions
   in the opposing alliance are driven by an AI opponent. Before the game
   starts, choose:
-  - an **AI Doctrine** for the opposing alliance — Aggressor (slightly
-    favors additional favorable attacks), Fortress (slightly favors
-    reinforcing exposed borders), or Cyber State (slightly favors cyber
-    operations and neutral influence). Doctrines bias priorities; they do
-    not replace the normal attack, defense and cyber decision flow.
-  - an **AI Difficulty** — Easy (AI starts with -5 money), Normal (standard
-    rules), Hard (+3 money/turn), or Nightmare (+5 money/turn plus a free
-    bonus cyber attack every other turn).
+  - an **AI Doctrine** for the AI factions — Aggressor (attacks more often
+    and at lower odds), Fortress (stronger garrisons, attacks only when
+    fairly sure), or Cyber State (values cyber operations and neutral
+    influence more). Doctrines weigh the same decisions differently; see
+    PROJECT_RULES.txt section 42 for how the AI decides.
+  - an **AI Difficulty** — Easy (AI starts with -5 money and misjudges its
+    chances more), Normal (standard rules), Hard (+3 money/turn), or
+    Nightmare (+5 money/turn plus a free bonus cyber attack every other
+    turn).
 
   The AI plays through its factions' full turns automatically (buying units,
-  rolling its Cyber/Political action, attacking, resolving combat, moving,
+  choosing its Cyber/Political action, attacking, resolving combat, moving,
   deploying reinforcements) and hands control back to the human with a
-  single dismissable summary of everything it just did, rather than
+  single dismissable summary of everything it just did (with an icon per
+  action, the units involved and the flags of the factions it hit), rather than
   interrupting with individual toasts for each action.
 
 ## Architecture

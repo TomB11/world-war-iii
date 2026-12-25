@@ -1,0 +1,66 @@
+{
+  "regionWorth": {
+    "incomeHorizonTurns": 4,
+    "factory": 1,
+    "star": 8,
+    "starEndgameMultiplier": 2,
+    "starEndgameMargin": 3,
+    "ownCapital": 150,
+    "enemyCapital": 15
+  },
+  "attack": {
+    "attacksPerTurn": 4,
+    "totalWarExtraAttacks": 2,
+    "comfortableWinChance": 0.85,
+    "recoveryMinimumWinChance": 0.35,
+    "minimumScore": 1,
+    "ownLossWeight": 0.8,
+    "enemyLossWeight": 0.6,
+    "repeatCapturePenaltyGrowth": 1.5,
+    "claimedNeutralWorthFactor": 0.5
+  },
+  "defence": {
+    "threatFocusShare": 0.6,
+    "capitalMinimumHold": 0.8,
+    "capitalMinimumGarrison": 4
+  },
+  "positioning": {
+    "attackReadinessWeight": 0.6,
+    "comfortablePowerRatio": 1.3,
+    "frontDistancePenalty": 0.5,
+    "unreachableFrontDistance": 5,
+    "stagingGain": 2,
+    "minimumMoveGain": 1,
+    "idleGain": 3
+  },
+  "purchase": {
+    "landAndAirUnitIds": ["infantry", "tank", "helicopter", "fighter"],
+    "maximumShareByUnitId": { "helicopter": 0.15, "fighter": 0.15 },
+    "transportUnitId": "land-transport",
+    "maximumTransports": 3,
+    "transportGainPerStrandedUnit": 4,
+    "warshipUnitIds": ["submarine", "destroyer"],
+    "warshipGainPerThreatenedShipCost": 0.6,
+    "minimumGainPerCost": 0.1,
+    "savingsLimit": 12
+  },
+  "publicSpending": {
+    "captureReserve": 5,
+    "maximumTreasuryShare": 0.5,
+    "surplusTarget": 56
+  },
+  "cyber": {
+    "remoteInfluenceFactor": 0.7,
+    "garrisonWorthFactor": 0.7,
+    "rivalBlockFactor": 0.5,
+    "stolenMoneyDenialFactor": 0.5,
+    "sabotageFactoryWorth": 0.17,
+    "sabotageThreatWeight": 0.1
+  },
+  "doctrines": {
+    "aggressor": { "minimumWinChance": 0.55, "extraAttacks": 1, "offenceWeight": 1.2, "defenceWeight": 1, "cyberWeight": 1 },
+    "fortress": { "minimumWinChance": 0.75, "extraAttacks": 0, "offenceWeight": 0.7, "defenceWeight": 1.4, "cyberWeight": 1 },
+    "cyberState": { "minimumWinChance": 0.65, "extraAttacks": 0, "offenceWeight": 0.9, "defenceWeight": 1.1, "cyberWeight": 1.6 }
+  },
+  "misjudgementByDifficulty": { "easy": 0.35, "normal": 0.12, "hard": 0.05, "nightmare": 0 }
+}

@@ -1,10 +1,10 @@
 {
   "factions": [
-    { "id": "russia", "name": "Russian Federation", "color": "#7a1f1f", "capitalRegionId": "russia", "teamId": "team-east", "startTreasury": 26 },
-    { "id": "china", "name": "China", "color": "#d6362a", "capitalRegionId": "north-china", "teamId": "team-east", "startTreasury": 28 },
-    { "id": "arabia-league", "name": "Arabia League", "color": "#c9a227", "capitalRegionId": "center-arabia", "teamId": "team-east", "startTreasury": 19 },
     { "id": "euto", "name": "EUTO", "color": "#3d6fb4", "capitalRegionId": "c-east-europe", "teamId": "team-west", "startTreasury": 37 },
+    { "id": "russia", "name": "Russian Federation", "color": "#7a1f1f", "capitalRegionId": "russia", "teamId": "team-east", "startTreasury": 26 },
     { "id": "usa", "name": "United States", "color": "#4a9c3f", "capitalRegionId": "south-usa", "teamId": "team-west", "startTreasury": 25 },
-    { "id": "seato", "name": "SEATO", "color": "#d98a2b", "capitalRegionId": "great-india", "teamId": "team-west", "startTreasury": 21 }
+    { "id": "china", "name": "China", "color": "#d6362a", "capitalRegionId": "north-china", "teamId": "team-east", "startTreasury": 28 },
+    { "id": "seato", "name": "SEATO", "color": "#d98a2b", "capitalRegionId": "great-india", "teamId": "team-west", "startTreasury": 21 },
+    { "id": "arabia-league", "name": "Arabia League", "color": "#c9a227", "capitalRegionId": "center-arabia", "teamId": "team-east", "startTreasury": 19 }
   ]
 }

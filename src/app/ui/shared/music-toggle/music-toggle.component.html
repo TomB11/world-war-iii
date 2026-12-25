@@ -1,0 +1,20 @@
+<button
+  type="button"
+  class="music-toggle"
+  [class.music-toggle--labelled]="labelled()"
+  [attr.title]="actionLabel()"
+  [attr.aria-label]="actionLabel()"
+  (click)="toggle()"
+>
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M9 18V6l10-2v12" />
+    <circle cx="6.5" cy="18" r="2.5" />
+    <circle cx="16.5" cy="16" r="2.5" />
+    @if (muted()) {
+      <path d="m3 3 18 18" />
+    }
+  </svg>
+  @if (labelled()) {
+    <span>Music: {{ muted() ? 'Off' : 'On' }}</span>
+  }
+</button>

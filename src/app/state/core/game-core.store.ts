@@ -13,7 +13,9 @@ import { UnitDefinition } from '../../models/unit.model';
 import { UnitInstance } from '../../models/unit-instance.model';
 import { PlayerState } from '../../models/player.model';
 import { EconomyConfig } from '../../models/economy-config.model';
+import { VictoryStatus } from '../../models/victory-status.model';
 import { AdvancePhaseCommand } from '../../engine/commands/advance-phase.command';
+import { ContinueToTeamVictoryCommand } from '../../engine/commands/continue-to-team-victory.command';
 import { EndTurnCommand } from '../../engine/commands/end-turn.command';
 import { GrantFreeTreasuryCommand } from '../../engine/commands/grant-free-treasury.command';
 import { DataLoaderService, InitialGameData } from '../../services/data-loader.service';
@@ -108,40 +110,12 @@ export const GameCoreStore = signalStore(
       }
       return map;
     }),
-    /** Live-derived win check (PROJECT_RULES.md section 2) — solo checked before team so a faction that alone clears both thresholds reports as the more specific solo winner. */
-    victoryStatus: computed<{ readonly winnerId: string; readonly type: 'solo' | 'team'; readonly starCount: number } | null>(
-      () => {
-        const state = store.state();
-        const economyConfig = store.economyConfig();
-        if (!state || !economyConfig) {
-          return null;
-        }
-        const factions = store.factions();
-
-        for (const player of state.players) {
-          const count = rules.getVictoryStarCount(state, player.id);
-          if (count >= economyConfig.soloVictoryStarCount) {
-            return { winnerId: player.id, type: 'solo', starCount: count };
-          }
-        }
-
-        const teamCounts = new Map<string, number>();
-        for (const player of state.players) {
-          const teamId = factions[player.factionId]?.teamId;
-          if (!teamId) {
-            continue;
-          }
-          const count = rules.getVictoryStarCount(state, player.id);
-          teamCounts.set(teamId, (teamCounts.get(teamId) ?? 0) + count);
-        }
-        for (const [teamId, count] of teamCounts) {
-          if (count >= economyConfig.teamVictoryStarCount) {
-            return { winnerId: teamId, type: 'team', starCount: count };
-          }
-        }
-        return null;
-      },
-    ),
+    /** Live-derived win check (PROJECT_RULES.txt section 2) — see RulesEngine.getVictoryStatus. */
+    victoryStatus: computed<VictoryStatus | null>(() => {
+      const state = store.state();
+      const economyConfig = store.economyConfig();
+      return state && economyConfig ? rules.getVictoryStatus(state, economyConfig, store.factions()) : null;
+    }),
     /** Maps each region to its current owner's flag image path (or the neutral flag), for WorldMapComponent to draw over the map background. */
     regionFlagPaths: computed<Readonly<Record<string, string>>>(() => {
       const state = store.state();
@@ -269,6 +243,20 @@ export const GameCoreStore = signalStore(
           return [];
         }
         return store.dispatch(new EndTurnCommand(playerId, economyConfig, store.factions(), store.units(), rules));
+      },
+      /** Plays on past a solo win — from then on only a team victory ends the game. */
+      continueToTeamVictory(): void {
+        const economyConfig = store.economyConfig();
+        if (economyConfig) {
+          store.dispatch(new ContinueToTeamVictoryCommand(economyConfig, store.factions(), rules));
+        }
+      },
+      /** Victory stars held jointly by the team `playerId` belongs to. */
+      teamStarCount(playerId: string): number {
+        const state = store.state();
+        const factionId = state?.players.find((player) => player.id === playerId)?.factionId;
+        const teamId = store.factions()[factionId ?? '']?.teamId;
+        return state && teamId ? rules.getTeamVictoryStarCount(state, teamId, store.factions()) : 0;
       },
       /**
        * Loads all static game data + builds the very first GameState (via

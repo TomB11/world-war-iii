@@ -10,11 +10,14 @@ import { clearsAllRejectionBanners } from '../shared/rejection-event-routing';
 interface EconomySlice {
   readonly purchaseRejectionReason: string | null;
   readonly publicSpendingRejectionReason: string | null;
+  /** Whether the floating economy window is open; only visible during Buy Units, and open again at the start of every phase. */
+  readonly windowOpen: boolean;
 }
 
 const initialState: EconomySlice = {
   purchaseRejectionReason: null,
   publicSpendingRejectionReason: null,
+  windowOpen: true,
 };
 
 const rules = new RulesEngine();
@@ -43,11 +46,17 @@ export const EconomyStore = signalStore(
             if (clearsAllRejectionBanners(event)) {
               patchState(store, { purchaseRejectionReason: null, publicSpendingRejectionReason: null });
             }
+            if (event.type === 'PhaseAdvanced' || event.type === 'TurnEnded') {
+              patchState(store, { windowOpen: true });
+            }
         }
       }
     }
 
     return {
+      setWindowOpen(windowOpen: boolean): void {
+        patchState(store, { windowOpen });
+      },
       purchaseUnit(playerId: string, unitId: string, quantity: number): void {
         const events = gameCoreStore.dispatch(
           new PurchaseUnitCommand(

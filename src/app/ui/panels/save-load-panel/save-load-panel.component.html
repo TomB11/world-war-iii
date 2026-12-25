@@ -2,6 +2,7 @@
   <button type="button" (click)="save()">Save</button>
   <button type="button" (click)="exportSave()">Export…</button>
   <button type="button" (click)="triggerImport()">Import…</button>
+  <button type="button" (click)="returnToMenu()">Menu</button>
   <input #fileInput type="file" accept="application/json" class="save-load-panel__file-input" (change)="onFileSelected($event)" />
 
   @if (message(); as text) {

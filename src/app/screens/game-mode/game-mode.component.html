@@ -8,12 +8,12 @@
       </div>
       <h1 class="game-mode__title">Choose your game mode</h1>
       <p class="game-mode__subtitle">
-        Decide how you want to play before picking your alliance.
+        Play together on one computer, or lead an alliance against the AI.
       </p>
     </header>
 
     <div class="game-mode__cards">
-      <button type="button" class="game-mode__card" (click)="selectMode('hotseat')">
+      <button type="button" class="game-mode__card" (click)="startHotseat()">
         <span class="game-mode__card-topline">
           <span class="game-mode__card-type">Local multiplayer</span>
         </span>
@@ -27,7 +27,7 @@
         </span>
       </button>
 
-      <button type="button" class="game-mode__card" (click)="selectMode('solo-ai')">
+      <button type="button" class="game-mode__card" (click)="configureSoloGame()">
         <span class="game-mode__card-topline">
           <span class="game-mode__card-type">Solo Command Mode</span>
         </span>

@@ -1,0 +1,62 @@
+:host {
+  display: block;
+  flex: 0 0 auto;
+}
+
+/* Matches the round show/hide-units button it sits next to in the game header. */
+.music-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  color: #0b0e14;
+  background: var(--wwiii-accent);
+  border: 1px solid var(--wwiii-accent);
+  border-radius: 50%;
+  cursor: pointer;
+
+  &:hover {
+    color: #0b0e14;
+    background: var(--wwiii-accent-hover);
+  }
+
+  svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+  }
+}
+
+/* Matches the main menu's secondary buttons. */
+.music-toggle--labelled {
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  padding: 12px 16px;
+  color: var(--wwiii-text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(19, 24, 38, 0.6);
+  border-color: rgba(138, 160, 188, 0.24);
+  border-radius: 3px;
+
+  &:hover {
+    color: var(--wwiii-text);
+    background: rgba(79, 184, 224, 0.15);
+    border-color: var(--wwiii-accent);
+  }
+
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+}

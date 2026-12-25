@@ -25,7 +25,12 @@ Victory is achieved by capturing regions marked with a white star.
 
 A TEAM (an alliance of factions) wins by jointly capturing 15 white-star regions.
 
-A SINGLE faction wins by capturing 7 white-star regions on its own.
+A SINGLE faction wins by capturing 9 white-star regions on its own.
+
+After a single-faction win the player chooses: end the game, or play on. When
+playing on, further single-faction wins no longer count and only an alliance
+(TEAM) victory ends the game. The choice is stored in the save. If both
+conditions are met at once, the alliance victory applies.
 
 Which regions carry a white star is data-driven (see data/countries.json,
 Region.isVictoryStar) — never hardcoded.
@@ -64,7 +69,11 @@ section 5) — same penalty as capturing an enemy region by force.
 
 Every player completes all phases before the next player begins.
 
-Turn order:
+Factions take their turns in the order they are listed in data/factions.json:
+EUTO, Russia, USA, China, SEATO, Arabia League. The two teams alternate so
+that neither side gets all of its turns before the other can respond.
+
+Phases of one turn:
 
 1. Buy Units Phase
 2. Cyber Attack Phase
@@ -238,6 +247,11 @@ do during Attack Moves.
 Attack routes remain visible while their battles are pending. As soon as a
 battle is resolved, every attack arrow and missile preview pointing at that
 region disappears immediately; routes for other unresolved battles remain.
+
+Any attack can be cancelled until Attack Moves is left, including one
+launched straight from a ship (amphibious landing or aircraft). That unit
+goes back on board, wherever the ship is now, with its movement restored.
+It cannot return if another unit has since taken its place on the ship.
 
 ---
 
@@ -692,10 +706,13 @@ Loading is done by DRAGGING a unit onto the transport's sea zone on the map;
 there is no movement panel, only a small utility panel for Deploy (Place
 New Units) and Unload.
 
-UNLOADING is phase-dependent and always costs the unit one movement point
-(the landing is its move for the turn):
+UNLOADING is phase-dependent. A land/support unit lands on a coast bordering
+the transport's sea zone for one movement point (the landing is its move for
+the turn). An AIRCRAFT (Helicopter, Fighter) keeps its normal movement while
+aboard: it takes off from the transport's sea zone and may fly as far as its
+remaining movement allows, paying the distance flown.
 - During TACTICAL MOVES: a peaceful landing onto a friendly or empty coast
-  bordering the transport's sea zone.
+  (for aircraft: any such region in range).
 - During ATTACK MOVES: an amphibious ASSAULT onto a HOSTILE coast — the
   disembark IS the attack. An undefended coast is captured (with the
   section-5 by-force Citizen penalties, and the section-18 capturedOnTurn
@@ -712,8 +729,8 @@ Transported units:
 
 Cannot attack while embarked.
 
-Move with the transport when it sails; disembarking costs the unit one
-movement point.
+Move with the transport when it sails; disembarking costs a land/support unit
+one movement point and an aircraft the distance it flies.
 
 If the transport is destroyed, all transported units are destroyed.
 
@@ -935,6 +952,42 @@ Citizen marker thresholds and rebellion army composition
 Starting deployment
 
 Everything must be configurable.
+
+---
+
+# 42. SOLO COMMAND MODE: AI DECISIONS
+
+The AI plays by the same rules and commands as a human. It does not roll dice
+to decide what to do: every turn it reads the map first and derives its whole
+turn from that. Dice remain for combat, hacking, influence and sabotage. The
+Threat Track and the difficulty bonuses are unchanged. Every weight below is
+data (data/ai-strategy.json).
+
+- Situation: for each own region, what each enemy faction could bring there
+  next turn by land, air and sea, against the units defending it. Teammates
+  never count as a threat or a target.
+- Spending, in this order of need: enough public spending to stay out of the
+  rebellion zone (section 5); then whichever unit, in whichever place, helps
+  most for its price: defenders for threatened regions, attackers for the
+  next target, a Land Transport when troops are stuck behind water, warships
+  when an enemy fleet can reach its own. It keeps the price of one Cyber
+  Attack action. Money it cannot use well goes to Citizen Satisfaction.
+- Attacks: the exact chance to win is computed. It attacks where the gain
+  outweighs the losses, public anger and the safety its units leave behind,
+  and only above its doctrine's minimum chance (Aggressor 55%, Cyber State
+  65%, Fortress 75%; lower to retake its own capital). It sends only what is
+  needed and never strips a threatened capital.
+- Sea: transports are filled, can collect troops from another coast on the
+  way, and can join a land attack on the same target. During Tactical Moves
+  they collect idle troops and sail towards the next landing.
+- Movement and placement: a unit goes where it protects or threatens most.
+  That value fades once a place is covered, so the army spreads out.
+- Cyber: the action with the best expected return. Influence finishes regions
+  already started and leaves a teammate's region alone; hacking is used only
+  against a rival whose wealth and Hack Level make it pay; sabotage hits the
+  factories of the rival that threatens it most.
+- Difficulty also sets how far off the AI's own estimates can be: up to 35%
+  on Easy, 12% on Normal, 5% on Hard and 0% on Nightmare.
 
 ---
 

@@ -11,10 +11,44 @@
             [style.--faction-color]="entry.color"
             [style.animation-delay.ms]="factionDelayMs(fi)"
           >
-            <h2 class="ai-turn-summary__faction-name">{{ entry.playerName }}</h2>
+            <h2 class="ai-turn-summary__faction-name">
+              <img class="ai-turn-summary__flag" [src]="flagPath(entry.playerId)" alt="" />
+              {{ entry.playerName }}
+            </h2>
             <ul class="ai-turn-summary__actions">
               @for (action of entry.actions; track $index; let ai = $index) {
-                <li [style.animation-delay.ms]="actionDelayMs(fi, ai)">{{ action }}</li>
+                <li class="ai-turn-summary__action" [style.animation-delay.ms]="actionDelayMs(fi, ai)">
+                  <wwiii-ai-action-icon [kind]="action.kind" />
+                  <div class="ai-turn-summary__action-body">
+                    @if (action.targets.length > 0) {
+                      <div class="ai-turn-summary__targets">
+                        <span class="ai-turn-summary__targets-label">Target</span>
+                        @for (target of action.targets; track target.ownerId) {
+                          <span class="ai-turn-summary__target" [style.--target-color]="target.color">
+                            <img class="ai-turn-summary__flag" [src]="flagPath(target.ownerId)" alt="" />
+                            {{ target.name }}
+                          </span>
+                        }
+                      </div>
+                    }
+                    <span>{{ action.message }}</span>
+                    @if (action.units.length > 0) {
+                      <div class="ai-turn-summary__units" aria-hidden="true">
+                        @for (unit of action.units; track unit.unitId) {
+                          <span class="ai-turn-summary__unit">
+                            <wwiii-unit-icon
+                              [unitId]="unit.unitId"
+                              [ownerId]="entry.playerId"
+                              [color]="entry.color"
+                              [size]="28"
+                            />
+                            ×{{ unit.quantity }}
+                          </span>
+                        }
+                      </div>
+                    }
+                  </div>
+                </li>
               }
             </ul>
           </section>

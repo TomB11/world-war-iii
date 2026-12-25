@@ -204,7 +204,7 @@ export class MovementPanelComponent {
     }
     return pending.destinations.length > 0
       ? 'Click a highlighted region on the map to unload.'
-      : 'No adjacent coast to unload onto right now.';
+      : 'No legal region in range to unload onto right now.';
   });
 
   protected isArmedForDeploy(unitId: string): boolean {

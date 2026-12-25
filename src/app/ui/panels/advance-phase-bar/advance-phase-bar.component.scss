@@ -5,9 +5,53 @@
 
 .advance-btn {
   width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 14px 16px;
+  color: #0b0e14;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, var(--wwiii-accent-hover), var(--wwiii-accent));
+  border: 1px solid var(--wwiii-accent-hover);
+  border-radius: 4px;
+  box-shadow: 0 0 20px color-mix(in srgb, var(--wwiii-accent) 50%, transparent);
+
+  &:hover:not(:disabled) {
+    color: #0b0e14;
+    background: var(--wwiii-accent-hover);
+    box-shadow: 0 0 30px color-mix(in srgb, var(--wwiii-accent) 80%, transparent);
+  }
+}
+
+.advance-btn__arrow {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.buy-btn {
+  width: 100%;
+  margin-bottom: 10px;
   padding: 10px 12px;
+  color: var(--wwiii-accent);
   font-size: 13px;
-  font-weight: 600;
+  border-color: var(--wwiii-accent);
+  border-radius: 4px;
+}
+
+.battles {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+  background: #c4281f;
+  border: 1px solid #ff6a5f;
   border-radius: 4px;
 }
 

@@ -18,10 +18,7 @@ function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialG
     factions: [faction({ id: 'p1', teamId: 'team-east' }), faction({ id: 'p2', teamId: 'team-west' })],
     units: { infantry: unitDef({ id: 'infantry', attack: 1 }) },
     economyConfig: TEST_ECONOMY_CONFIG,
-    aiPurchaseChart: {} as unknown as InitialGameData['aiPurchaseChart'],
-    aiOrderTable: {} as unknown as InitialGameData['aiOrderTable'],
-    aiAttackConditions: {} as unknown as InitialGameData['aiAttackConditions'],
-    aiCyberActionTable: {} as unknown as InitialGameData['aiCyberActionTable'],
+    aiStrategy: {} as unknown as InitialGameData['aiStrategy'],
     aiThreatTrack: {} as unknown as InitialGameData['aiThreatTrack'],
     aiDifficulty: { presets: {} },
     aiSabotageEffects: {} as unknown as InitialGameData['aiSabotageEffects'],
@@ -130,6 +127,42 @@ describe('MapUiStore', () => {
     ]);
 
     expect(mapUiStore.selectedRegionId()).toBeNull();
+  });
+
+  it('focuses the capital when a human turn starts, but not when an AI turn does', async () => {
+    const factions = [faction({ id: 'p1', teamId: 'team-east', capitalRegionId: 'home' }), faction({ id: 'p2', teamId: 'team-west', capitalRegionId: 'front' })];
+    const base = fakeInitialGameData();
+    const { mapUiStore, gameCoreStore } = setup({
+      ...base,
+      factions,
+      gameState: { ...base.gameState, aiConfig: { aiTeamId: null, aiFactionIds: ['p2'], difficulty: 'normal' } as unknown as typeof base.gameState.aiConfig },
+    });
+    await gameCoreStore.initialize();
+    mapUiStore.reactToEvents([{ type: 'TurnEnded', previousPlayerId: 'p1', nextPlayerId: 'p2', turnNumber: 1 }]);
+    expect(mapUiStore.focusRequest()).toBeNull();
+    mapUiStore.reactToEvents([{ type: 'TurnEnded', previousPlayerId: 'p2', nextPlayerId: 'p1', turnNumber: 2 }]);
+    expect(mapUiStore.focusRequest()?.locationId).toBe('home');
+  });
+
+  it('steps through the unresolved battles each time leaving the Attack Phase is refused', async () => {
+    const base = fakeInitialGameData();
+    const { mapUiStore, gameCoreStore } = setup({
+      ...base,
+      gameState: {
+        ...base.gameState,
+        phase: 'attack',
+        units: ['home', 'front'].flatMap((regionId) => [
+          unitInstance({ id: `a-${regionId}`, unitId: 'infantry', ownerId: 'p1', regionId }),
+          unitInstance({ id: `d-${regionId}`, unitId: 'infantry', ownerId: 'p2', regionId }),
+        ]),
+      },
+    });
+    await gameCoreStore.initialize();
+    const press = () => {
+      mapUiStore.reactToEvents(gameCoreStore.advancePhase('p1'));
+      return mapUiStore.focusRequest()?.locationId;
+    };
+    expect([press(), press(), press()]).toEqual(['front', 'home', 'front']);
   });
 
   it('movableUnitIds is empty outside a movement phase', async () => {

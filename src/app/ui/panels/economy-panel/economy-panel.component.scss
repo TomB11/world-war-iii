@@ -2,22 +2,59 @@
   display: block;
 }
 
+/* Starts below the map's "Reset View" button. */
 .panel {
   position: absolute;
-  inset: 0;
+  top: 60px;
+  right: 22px;
   z-index: 10;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100% - 44px));
+  max-height: calc(100% - 82px);
   background: linear-gradient(180deg, var(--wwiii-bg-panel) 0%, rgba(11, 14, 20, 0.98) 100%);
-  border: 1px solid var(--wwiii-border);
+  border: 1px solid var(--wwiii-accent);
   border-radius: 8px;
-  padding: 28px 36px;
   box-shadow: 0 8px 48px rgba(0, 0, 0, 0.55);
 }
 
+.panel__header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--wwiii-border);
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.panel__close {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--wwiii-text-dim);
+  font-size: 16px;
+  line-height: 1;
+  border-radius: 50%;
+}
+
+.panel__body {
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+}
+
 h2 {
-  margin: 0 0 20px;
+  margin: 0;
   color: var(--wwiii-accent);
-  font-size: 22px;
+  font-size: 15px;
 }
 
 /* Header stats */
@@ -25,9 +62,9 @@ h2 {
 .stat-row {
   display: flex;
   align-items: stretch;
-  gap: 24px;
-  padding: 16px 20px;
-  margin-bottom: 24px;
+  gap: 14px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--wwiii-border);
   border-radius: 8px;
@@ -47,7 +84,7 @@ h2 {
 }
 
 .stat__value {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--wwiii-text);
   line-height: 1.2;
@@ -80,7 +117,7 @@ h2 {
 /* Sections */
 
 .section {
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 
   &:last-child {
     margin-bottom: 0;
@@ -143,16 +180,16 @@ input[type='number'] {
 
 .unit-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
 }
 
 .unit-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 14px 10px;
+  gap: 6px;
+  padding: 10px 7px;
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--wwiii-border);
   border-radius: 8px;
@@ -305,20 +342,14 @@ input[type='number'] {
 
 @media (max-width: 680px) {
   .panel {
-    padding: 18px 14px;
-  }
-
-  h2 {
-    margin-bottom: 14px;
-    font-size: 18px;
+    right: 10px;
+    width: calc(100% - 20px);
   }
 
   .stat-row {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
-    padding: 12px;
-    margin-bottom: 18px;
   }
 
   .stat-divider {
@@ -330,31 +361,8 @@ input[type='number'] {
     line-height: 1.35;
   }
 
-  .stat__value {
-    font-size: 18px;
-  }
-
   .stat__hint,
   .stat__unit {
     font-size: 10px;
-  }
-
-  .section {
-    margin-bottom: 18px;
-  }
-
-  .unit-grid {
-    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-    gap: 8px;
-  }
-
-  .unit-card {
-    gap: 6px;
-    padding: 10px 7px;
-  }
-
-  .unit-card__frame {
-    width: 70px;
-    height: 70px;
   }
 }

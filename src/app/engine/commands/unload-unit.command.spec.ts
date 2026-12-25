@@ -38,4 +38,55 @@ describe('UnloadUnitCommand', () => {
     expect(cargo?.regionId).toBe('coast');
     expect(cargo?.movesRemaining).toBe(0);
   });
+
+  describe('range', () => {
+    const rangeCatalog: Readonly<Record<string, UnitDefinition>> = {
+      ...catalog,
+      helicopter: unitDef({ id: 'helicopter', category: 'air', attack: 3, movement: 3, canCapture: false }),
+    };
+    // sea-1 - coast - inland - far - too-far
+    const rangeState = (phase: 'attackMoves' | 'tacticalMoves', unitId: string, ownerId: string) =>
+      testState({
+        phase,
+        activePlayerId: 'p1',
+        players: [player({ id: 'p1' }), player({ id: 'p2' })],
+        regions: {
+          coast: region({ id: 'coast', ownerId, neighbors: ['inland'] }),
+          inland: region({ id: 'inland', ownerId, neighbors: ['coast', 'far'] }),
+          far: region({ id: 'far', ownerId, neighbors: ['inland', 'too-far'] }),
+          'too-far': region({ id: 'too-far', ownerId, neighbors: ['far'] }),
+        },
+        seaZones: {
+          'sea-1': { id: 'sea-1', label: '1', position: { x: 0, y: 0 }, neighbors: [], adjacentRegionIds: ['coast'] },
+        },
+        units: [
+          unitInstance({ id: 'cargo', unitId, ownerId: 'p1', regionId: 'sea-1', transportedBy: 'ship', movesRemaining: 3 }),
+          ...(ownerId === 'p2'
+            ? [unitInstance({ id: 'defender', unitId: 'infantry', ownerId: 'p2', regionId: 'far' })]
+            : []),
+        ],
+      });
+    const unload = (state: ReturnType<typeof rangeState>, destination: string) =>
+      new UnloadUnitCommand('p1', 'cargo', destination, rangeCatalog, TEST_ECONOMY_CONFIG, {}).execute(state);
+
+    it('lets an aircraft fly its full movement from the ship, paying the distance', () => {
+      const near = unload(rangeState('tacticalMoves', 'helicopter', 'p1'), 'coast').state.units[0];
+      expect(near).toEqual(jasmine.objectContaining({ regionId: 'coast', transportedBy: null, movesRemaining: 2 }));
+      const far = unload(rangeState('tacticalMoves', 'helicopter', 'p1'), 'far').state.units[0];
+      expect(far).toEqual(jasmine.objectContaining({ regionId: 'far', transportedBy: null, movesRemaining: 0 }));
+    });
+
+    it('lets an aircraft attack a defended region within its range', () => {
+      const result = unload(rangeState('attackMoves', 'helicopter', 'p2'), 'far');
+      expect(result.events.map((event) => event.type)).toContain('RegionContested');
+      expect(result.state.units[0]).toEqual(jasmine.objectContaining({ regionId: 'far', hasFoughtThisTurn: true }));
+    });
+
+    it('rejects an aircraft beyond its range and a land unit beyond the coast', () => {
+      const air = rangeState('tacticalMoves', 'helicopter', 'p1');
+      expect(unload(air, 'too-far').state).toBe(air);
+      const land = rangeState('tacticalMoves', 'infantry', 'p1');
+      expect(unload(land, 'inland').state).toBe(land);
+    });
+  });
 });

@@ -19,25 +19,25 @@ const DOCTRINE_OPTIONS: readonly DoctrineOption[] = [
   {
     id: 'aggressor',
     name: 'Aggressor',
-    description: 'Slightly favors additional, favorable attacks without committing to losing battles.',
+    description: 'Attacks more often and accepts a little more risk, but not losing battles.',
   },
   {
     id: 'fortress',
     name: 'Fortress',
-    description: 'Slightly favors reinforcing exposed borders while still taking viable attacks.',
+    description: 'Keeps stronger garrisons and attacks only when it is fairly sure to win.',
   },
   {
     id: 'cyberState',
     name: 'Cyber State',
-    description: 'Slightly favors cyber operations and neutral influence without neglecting the front.',
+    description: 'Puts more into cyber operations and neutral influence without neglecting the front.',
   },
 ];
 
 const DIFFICULTY_OPTIONS: readonly DifficultyOption[] = [
-  { id: 'easy', name: 'Easy', description: 'AI starts with -5 money.' },
+  { id: 'easy', name: 'Easy', description: 'AI starts with -5 money and often misjudges its chances.' },
   { id: 'normal', name: 'Normal', description: 'Standard rules.' },
-  { id: 'hard', name: 'Hard', description: 'AI gains +3 money each turn.' },
-  { id: 'nightmare', name: 'Nightmare', description: 'AI gains +5 money each turn and a free cyber attack every second turn.' },
+  { id: 'hard', name: 'Hard', description: 'AI gains +3 money each turn and rarely misjudges its chances.' },
+  { id: 'nightmare', name: 'Nightmare', description: 'AI gains +5 money each turn and a free cyber attack every second turn, and never misjudges its chances.' },
 ];
 
 /**

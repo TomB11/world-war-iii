@@ -6,6 +6,7 @@ import {
   OnDestroy,
   effect,
   inject,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { GameCoreStore } from '../../../state/core/game-core.store';
@@ -14,7 +15,8 @@ import { CombatStore } from '../../../state/combat/combat.store';
 import { MovementStore } from '../../../state/movement/movement.store';
 import { CyberAttackStore } from '../../../state/cyber/cyber-attack.store';
 import { GAME_CONFIG } from '../../../config/game.config';
-import { RegionPoint } from '../../../models/region.model';
+import { Region, RegionPoint } from '../../../models/region.model';
+import { SeaZone } from '../../../models/sea-zone.model';
 import { MOVEMENT_PHASES } from '../../../core/constants/game.constants';
 import { MapGeometry } from '../interaction/map-geometry';
 import { MapRenderer } from '../rendering/map-renderer';
@@ -25,7 +27,9 @@ import { ActiveUnitMove, UNIT_MOVE_DURATION_MS } from '../rendering/unit-move-re
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from '../rendering/flag-transition';
 import { MapPoint, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
 import { clamp } from '../../../core/utils/math.util';
-import { CLICK_DRAG_THRESHOLD_PX } from './world-map.constants';
+import { CLICK_DRAG_THRESHOLD_PX, FOCUS_DURATION_MS, FOCUS_MAX_SCALE, FOCUS_MIN_SCALE } from './world-map.constants';
+import { focusViewOn, interpolateView } from '../interaction/focus-view.util';
+import { hitTestBattleMarker } from '../rendering/battle-marker-renderer';
 import { clampViewTransform } from '../interaction/clamp-view-transform.util';
 
 function latestEventId(events: readonly { readonly id: number }[]): number {
@@ -74,6 +78,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   private readonly mapBuildingImages = new Map<string, HTMLImageElement>();
 
   private view: ViewTransform = { scale: 1, panX: 0, panY: 0 };
+  /** Camera flight in progress towards a requested capital/battle; any manual pan or zoom drops it. */
+  private viewFlight: { readonly from: ViewTransform; readonly to: ViewTransform; readonly startedAt: number } | null = null;
   private isPointerDown = false;
   private isDragging = false;
   private suppressNextClick = false;
@@ -230,6 +236,14 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       }
     });
 
+    // The start of a human's turn or an unresolved battle asks for the camera.
+    effect(() => {
+      const request = this.mapUiStore.focusRequest();
+      if (request) {
+        this.flyTo(request.locationId);
+      }
+    });
+
     // A drag that started in another component (e.g. a unit card in
     // RegionInfoPanelComponent) has no canvas pointer capture to keep
     // delivering move/up events, so this component takes over tracking at
@@ -262,7 +276,38 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  private flyTo(locationId: string): void {
+    const position = untracked(
+      () => this.gameCoreStore.regions()[locationId]?.position ?? this.gameCoreStore.seaZones()[locationId]?.position,
+    );
+    if (!position) {
+      return;
+    }
+    const { mapViewBoxWidth: width, mapViewBoxHeight: height } = this.config;
+    const scale = clamp(this.view.scale, FOCUS_MIN_SCALE, FOCUS_MAX_SCALE);
+    const to = focusViewOn({ x: position.x * width, y: position.y * height }, scale, width, height);
+    if (this.ambientAnimationEnabled) {
+      this.viewFlight = { from: this.view, to, startedAt: performance.now() };
+      this.ensureAnimationLoopRunning();
+    } else {
+      this.view = to;
+      untracked(() => this.redrawCurrentState());
+    }
+  }
+
+  private advanceViewFlight(now: number): void {
+    if (!this.viewFlight) {
+      return;
+    }
+    const progress = clamp((now - this.viewFlight.startedAt) / FOCUS_DURATION_MS, 0, 1);
+    this.view = interpolateView(this.viewFlight.from, this.viewFlight.to, progress);
+    if (progress >= 1) {
+      this.viewFlight = null;
+    }
+  }
+
   protected resetView(): void {
+    this.viewFlight = null;
     this.view = { scale: 1, panX: 0, panY: 0 };
     this.redrawCurrentState();
   }
@@ -293,6 +338,11 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     // else on the map (other regions, sea zones, empty space) is a no-op,
     // since there's nothing to select or move (PROJECT_RULES.md sections 9-14).
     if (this.gameCoreStore.state()?.phase === 'attack') {
+      const markedBattleId = hitTestBattleMarker(this.contestedLocations(), point, this.view, this.config);
+      if (markedBattleId) {
+        this.combatStore.openCombat(markedBattleId);
+        return;
+      }
       if (region && this.mapUiStore.contestedRegionIds().has(region.id)) {
         this.combatStore.openCombat(region.id);
         return;
@@ -322,6 +372,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
 
   protected onCanvasWheel(event: WheelEvent): void {
     event.preventDefault();
+    this.viewFlight = null;
     const canvas = this.canvasRef().nativeElement;
     const rect = canvas.getBoundingClientRect();
     const screenX = ((event.clientX - rect.left) / rect.width) * this.config.mapViewBoxWidth;
@@ -342,6 +393,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   }
 
   protected onPointerDown(event: PointerEvent): void {
+    this.viewFlight = null;
     const point = this.toWorldPoint(event.clientX, event.clientY);
     const pickup = this.tryPickUpUnit(point);
     if (pickup) {
@@ -612,6 +664,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
     const tick = (): void => {
       const now = performance.now();
+      this.advanceViewFlight(now);
       this.activeEffects = this.activeEffects.filter((effect) => now - effect.startedAt <= mapEffectDurationMs(effect.kind));
       this.activeUnitMoves = this.activeUnitMoves.filter((move) => now - move.startedAt <= UNIT_MOVE_DURATION_MS);
       this.activeProjectiles = this.activeProjectiles.filter((p) => now - p.startedAt <= PROJECTILE_DURATION_MS);
@@ -650,6 +703,13 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     return this.mapUiStore.attackTrajectories().length > 0;
   }
 
+  /** Every region/sea zone with an unresolved battle, for the battle markers and their hit-testing. */
+  private contestedLocations(): readonly (Region | SeaZone)[] {
+    const regions = this.gameCoreStore.regions();
+    const seaZones = this.gameCoreStore.seaZones();
+    return [...this.mapUiStore.contestedRegionIds()].flatMap((id) => regions[id] ?? seaZones[id] ?? []);
+  }
+
   private redrawCurrentState(): void {
     const context = this.context;
     if (!context) {
@@ -681,6 +741,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       activePlayerId: this.gameCoreStore.activePlayer()?.id ?? null,
       movableUnitIds: this.mapUiStore.movableUnitIds(),
       contestedRegionIds: this.mapUiStore.contestedRegionIds(),
+      contestedLocations: this.contestedLocations(),
       missileStrikePreviews: this.mapUiStore.missileStrikePreviews(),
       attackTrajectories: this.mapUiStore.attackTrajectories(),
       activeEffects: this.activeEffects,

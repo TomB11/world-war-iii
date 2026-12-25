@@ -6,6 +6,7 @@ import { GameEngineEvent } from '../../interfaces/game-events';
 import {
   FlagTransitionQueueEntry,
   MapEffectEvent,
+  MapFocusRequest,
   MissileFiredQueueEntry,
   UnitDragState,
   UnitMoveQueueEntry,
@@ -35,6 +36,7 @@ interface MapUiSlice {
   readonly hoveredRegionId: string | null;
   readonly externalDrag: UnitDragState | null;
   readonly pendingAction: PendingMapAction | null;
+  readonly focusRequest: MapFocusRequest | null;
   readonly mapEffectEvents: readonly MapEffectEvent[];
   readonly unitMoveEvents: readonly UnitMoveQueueEntry[];
   readonly missileFiredEvents: readonly MissileFiredQueueEntry[];
@@ -47,6 +49,7 @@ const initialState: MapUiSlice = {
   hoveredRegionId: null,
   externalDrag: null,
   pendingAction: null,
+  focusRequest: null,
   mapEffectEvents: [],
   unitMoveEvents: [],
   missileFiredEvents: [],
@@ -208,6 +211,8 @@ export const MapUiStore = signalStore(
     let nextUnitMoveId = 1;
     let nextMissileFiredId = 1;
     let nextFlagTransitionId = 1;
+    let nextFocusId = 1;
+    let lastFocusedBattleId: string | null = null;
 
     /** Queues an explosion/glitch/spawn burst at regionId for WorldMapComponent to pick up — capped to a small rolling window since only the last moment or two is ever still-animating by the time a consumer next reads it. */
     function pushMapEffect(regionId: string, kind: MapEffectEvent['kind']): void {
@@ -242,6 +247,33 @@ export const MapUiStore = signalStore(
         return undefined;
       }
       return gameCoreStore.factions()[player.factionId]?.capitalRegionId;
+    }
+
+    function isHuman(playerId: string): boolean {
+      const state = gameCoreStore.state();
+      return state !== null && !rules.isAiControlled(state, playerId, gameCoreStore.factions());
+    }
+    function focusLocation(locationId: string): void {
+      patchState(store, { focusRequest: { id: nextFocusId++, locationId } });
+    }
+    /** Brings a human player's capital into view at the start of their turn; AI turns never move the camera. */
+    function focusCapital(playerId: string): void {
+      const capitalRegionId = isHuman(playerId) ? resolveCapitalRegionId(playerId) : undefined;
+      if (capitalRegionId) {
+        focusLocation(capitalRegionId);
+      }
+    }
+    /** Brings an unresolved battle into view, stepping to the next one on every call. */
+    function focusNextBattle(): void {
+      const playerId = gameCoreStore.state()?.activePlayerId;
+      const battleIds = playerId && isHuman(playerId) ? [...store.contestedRegionIds()].sort() : [];
+      const next = battleIds[(battleIds.indexOf(lastFocusedBattleId ?? '') + 1) % battleIds.length];
+      if (next) {
+        lastFocusedBattleId = next;
+        // The region detail left open from Attack Moves could cover the battle.
+        patchState(store, { selectedRegionId: null });
+        focusLocation(next);
+      }
     }
 
     /**
@@ -315,10 +347,19 @@ export const MapUiStore = signalStore(
               selectedRegionId:
                 event.phase === 'buyUnits' ? null : store.selectedRegionId(),
             });
+            if (event.phase === 'attack') {
+              lastFocusedBattleId = null;
+              focusNextBattle();
+            }
+            break;
+          case 'PhaseAdvanceRejected':
+            // Leaving the Attack Phase is refused while battles are pending: show the player one of them.
+            focusNextBattle();
             break;
           case 'TurnEnded':
             // EndTurnCommand always begins the next player's Buy Units phase.
             patchState(store, { pendingAction: null, selectedRegionId: null });
+            focusCapital(event.nextPlayerId);
             break;
         }
       }
@@ -339,6 +380,14 @@ export const MapUiStore = signalStore(
       },
       endExternalDrag(): void {
         patchState(store, { externalDrag: null });
+      },
+      /** Centers a freshly started or loaded game on the active player's capital, dropping any request left over from a previous game. */
+      focusActiveCapital(): void {
+        patchState(store, { focusRequest: null });
+        const playerId = gameCoreStore.state()?.activePlayerId;
+        if (playerId) {
+          focusCapital(playerId);
+        }
       },
       armPendingAction(action: PendingMapAction): void {
         patchState(store, { pendingAction: action });

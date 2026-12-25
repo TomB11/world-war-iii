@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
+import { GameState } from '../../../models/game-state.model';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { AiStore } from '../../../state/ai/ai.store';
 import { SaveGameService } from '../../../services/save-game.service';
@@ -8,7 +10,8 @@ import { SaveGameService } from '../../../services/save-game.service';
  * "Entire game state must be saved"). Save is a localStorage quick-save
  * consumed by MainMenuComponent's "Continue"; Export/Import round-trip the
  * same GameState through a downloaded JSON file for backups or moving a
- * save between machines.
+ * save between machines. Menu leaves for the main menu, asking first when
+ * there is progress that Save has not stored yet.
  */
 @Component({
   selector: 'wwiii-save-load-panel',
@@ -21,6 +24,9 @@ export class SaveLoadPanelComponent {
   protected readonly gameCoreStore = inject(GameCoreStore);
   private readonly aiStore = inject(AiStore);
   private readonly saveGameService = inject(SaveGameService);
+  private readonly router = inject(Router);
+  /** The state Save last stored; GameState is immutable, so any later progress is a different object. */
+  private lastSavedState: GameState | null = null;
 
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
 
@@ -29,12 +35,21 @@ export class SaveLoadPanelComponent {
 
   protected save(): void {
     if (this.gameCoreStore.saveGame()) {
+      this.lastSavedState = this.gameCoreStore.state();
       this.showMessage('Game saved.', false);
     }
   }
 
   protected exportSave(): void {
     this.gameCoreStore.exportSave();
+  }
+
+  protected returnToMenu(): void {
+    const hasUnsavedProgress = this.gameCoreStore.state() !== this.lastSavedState;
+    if (hasUnsavedProgress && !confirm('Return to the main menu? Progress since your last save will be lost.')) {
+      return;
+    }
+    void this.router.navigateByUrl('/');
   }
 
   protected triggerImport(): void {

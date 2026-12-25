@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { BackgroundCarouselComponent } from '../../ui/shared/background-carousel/background-carousel.component';
+import { MusicToggleComponent } from '../../ui/shared/music-toggle/music-toggle.component';
 import { SaveGameService } from '../../services/save-game.service';
 import { MANUAL_PAGES, PROLOGUE_PAGES, BACKGROUND_IMAGES, MANUAL_LENS_SIZE, MANUAL_LENS_ZOOM } from './main-menu.constants';
 import { ManualLens } from './manual-lens.model';
@@ -17,7 +18,7 @@ import { ManualLens } from './manual-lens.model';
 @Component({
   selector: 'wwiii-main-menu',
   standalone: true,
-  imports: [BackgroundCarouselComponent],
+  imports: [BackgroundCarouselComponent, MusicToggleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './main-menu.component.html',
   styleUrl: './main-menu.component.scss',

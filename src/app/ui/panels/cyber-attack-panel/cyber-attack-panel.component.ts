@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { BitcoinIconComponent } from '../../shared/bitcoin-icon/bitcoin-icon.component';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { CyberAttackStore } from '../../../state/cyber/cyber-attack.store';
 import { MapUiStore } from '../../../state/map/map-ui.store';
@@ -6,6 +7,7 @@ import { MapUiStore } from '../../../state/map/map-ui.store';
 @Component({
   selector: 'wwiii-cyber-attack-panel',
   standalone: true,
+  imports: [BitcoinIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './cyber-attack-panel.component.html',
   styleUrl: './cyber-attack-panel.component.scss',

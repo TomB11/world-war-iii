@@ -1,6 +1,20 @@
 @if (gameCoreStore.state(); as state) {
+  @if (state.phase === 'buyUnits') {
+    <button
+      type="button"
+      class="buy-btn"
+      [attr.aria-expanded]="economyStore.windowOpen()"
+      (click)="economyStore.setWindowOpen(!economyStore.windowOpen())"
+    >
+      {{ economyStore.windowOpen() ? 'Hide Buy Units' : 'Buy Units' }}
+    </button>
+  }
+  @if (mapUiStore.contestedRegionIds().size; as battleCount) {
+    <p class="battles" role="status">⚔ {{ battleCount }} {{ battleCount === 1 ? 'battle' : 'battles' }} to resolve</p>
+  }
   <button type="button" class="advance-btn" (click)="advance(state.activePlayerId)">
-    {{ state.phase === 'collectIncome' ? 'End Turn' : 'Advance Phase' }}
+    <span>{{ state.phase === 'collectIncome' ? 'End Turn' : 'Advance Phase' }}</span>
+    <span class="advance-btn__arrow" aria-hidden="true">→</span>
   </button>
   @if (gameCoreStore.phaseAdvanceRejectionReason(); as reason) {
     <p class="rejection">{{ reason }}</p>

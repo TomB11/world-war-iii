@@ -696,3 +696,36 @@ describe('RulesEngine deploy destinations (PROJECT_RULES.md section 18)', () => 
     expect(rules.getDeployDestinations(state, 'p1', 'missile-a', catalog)).toEqual([]);
   });
 });
+
+describe('RulesEngine.getHostileOwnerIds', () => {
+  const rules = new RulesEngine();
+  const factions: Readonly<Record<string, Faction>> = {
+    a: faction({ id: 'a', teamId: 'west' }),
+    b: faction({ id: 'b', teamId: 'west' }),
+    c: faction({ id: 'c', teamId: 'east' }),
+  };
+  const players = [
+    player({ id: 'p1', factionId: 'a' }),
+    player({ id: 'p2', factionId: 'b' }),
+    player({ id: 'p3', factionId: 'c' }),
+  ];
+
+  it('lists the owner first, then other hostile armies, without duplicates, allies or the player', () => {
+    const state = testState({
+      players,
+      regions: { r: region({ id: 'r', ownerId: 'p3' }) },
+      units: ['rebels', 'p3', 'p2', 'p1'].map((ownerId) => unitInstance({ id: `u-${ownerId}`, unitId: 'infantry', ownerId, regionId: 'r' })),
+    });
+    expect(rules.getHostileOwnerIds(state, 'r', 'p1', factions)).toEqual(['p3', 'rebels']);
+  });
+
+  it('reports an unowned region as neutral', () => {
+    const state = testState({ players, regions: { r: region({ id: 'r', ownerId: null }) } });
+    expect(rules.getHostileOwnerIds(state, 'r', 'p1', factions)).toEqual(['neutral']);
+  });
+
+  it('uses only the units present in a sea zone', () => {
+    const state = testState({ players, units: [unitInstance({ id: 'u', unitId: 'infantry', ownerId: 'p3', regionId: 'sea-1' })] });
+    expect(rules.getHostileOwnerIds(state, 'sea-1', 'p1', factions)).toEqual(['p3']);
+  });
+});

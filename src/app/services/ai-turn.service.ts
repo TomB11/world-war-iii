@@ -7,9 +7,10 @@ import { EconomyStore } from '../state/economy/economy.store';
 import { CyberAttackStore } from '../state/cyber/cyber-attack.store';
 import { AiStore } from '../state/ai/ai.store';
 import { routeTurnCycleEvents } from '../state/shared/route-turn-cycle-events';
+import { AiActionUnits } from '../models/ai-turn-summary.model';
 import { GamePhase, GameState } from '../models/game-state.model';
-import { AiOrderAction } from '../models/ai-order.model';
-import { AiAttackConditionsData } from '../models/ai-attack-conditions.model';
+import { AiAttackPlan, AiSealift, AiTransportOrder } from '../models/ai-plan.model';
+import { AiContext } from '../interfaces/ai-context';
 import { AiDecisionEngine } from '../engine/ai/ai-decision-engine';
 import { RulesEngine } from '../engine/rules-engine';
 
@@ -21,8 +22,6 @@ import { RulesEngine } from '../engine/rules-engine';
  * covers many consecutive AI factions' turns before tripping.
  */
 const MAX_DISPATCHES_PER_TRIGGER = 300;
-/** Per Reserve unit-type safety net inside one Place New Units phase — quantity only ever shrinks by 1 per deploy, so this should never actually trip. */
-const MAX_DEPLOYS_PER_UNIT_TYPE = 30;
 /** Safety net for one region's combat loop — a battle can run many rounds, but each round is only a handful of steps, so this comfortably covers a very long fight. */
 const MAX_COMBAT_STEPS_PER_REGION = 200;
 
@@ -53,33 +52,30 @@ export class AiTurnService {
   private readonly decisionEngine = new AiDecisionEngine();
   private readonly rules = new RulesEngine();
   private running = false;
-  /**
-   * This turn's "Determine AI Order" roll, made once at Buy Units entry and
-   * consumed later the same turn (mainly Attack Moves). Not part of
-   * GameState — purely a same-turn scratch value, safe as a single mutable
-   * field since one faction's whole turn always completes before the next
-   * faction's buyUnits phase can overwrite it.
-   */
-  private pendingOrderAction: AiOrderAction | null = null;
 
   constructor() {
     effect(() => {
       this.gameCoreStore.state();
-      if (!this.running && this.aiStore.isActivePlayerAiControlled()) {
+      if (!this.running && this.gameCoreStore.victoryStatus() === null && this.aiStore.isActivePlayerAiControlled()) {
         this.runAiTurns();
       }
     });
   }
 
-  /** Drives consecutive AI factions' turns back-to-back until control reaches a human player, then hands the human a single dismissable summary of everything every AI faction just did. */
+  /**
+   * Drives consecutive AI factions' turns back-to-back until control reaches a
+   * human player, then hands the human a single dismissable summary of
+   * everything every AI faction just did. Stops between phases as soon as
+   * someone wins; if the player chooses to play on, the constructor's effect
+   * resumes here and the log carries on where it left off.
+   */
   private runAiTurns(): void {
     this.running = true;
-    this.aiStore.beginAiTurnLog();
     try {
       let dispatches = 0;
       while (dispatches < MAX_DISPATCHES_PER_TRIGGER) {
         const state = this.gameCoreStore.state();
-        if (!state || !this.aiStore.isActivePlayerAiControlled()) {
+        if (!state || this.gameCoreStore.victoryStatus() !== null || !this.aiStore.isActivePlayerAiControlled()) {
           return;
         }
         this.runPhaseStep(state.activePlayerId, state.phase);
@@ -94,7 +90,10 @@ export class AiTurnService {
         this.endTurn(stuckState.activePlayerId);
       }
     } finally {
-      this.aiStore.finishAiTurnLog();
+      if (!this.aiStore.isActivePlayerAiControlled()) {
+        this.aiStore.finishAiTurnLog();
+        this.aiStore.beginAiTurnLog();
+      }
       this.running = false;
     }
   }
@@ -147,51 +146,69 @@ export class AiTurnService {
     }
   }
 
+  /** Everything a decision needs to know, read fresh — null outside a running Solo Command game. */
+  private context(playerId: string): AiContext | null {
+    const state = this.gameCoreStore.state();
+    const economyConfig = this.gameCoreStore.economyConfig();
+    const strategy = this.aiStore.aiStrategy();
+    if (!state?.aiConfig || !economyConfig || !strategy) {
+      return null;
+    }
+    const unitCatalog = this.gameCoreStore.units();
+    return {
+      state,
+      playerId,
+      unitCatalog,
+      factions: this.gameCoreStore.factions(),
+      economyConfig,
+      strategy,
+      doctrine: strategy.doctrines[state.aiConfig.doctrine],
+      rules: this.rules,
+      odds: this.decisionEngine.oddsFor(unitCatalog),
+    };
+  }
+
   /**
-   * Rulebook "Increase Threat by 1" + "Determine AI Order" + "Buy Units", in
-   * that order: increments the shared Threat Track and applies any
-   * newly-crossed threshold bonus, rolls this turn's order (consumed later
-   * in Attack Moves), then one Purchase Chart roll for the whole turn's
-   * spending. Unaffordable rolled units are skipped silently, never
-   * dispatched (so no spurious rejection toast).
+   * Threat Track and difficulty bonuses, then spending: first enough public
+   * spending to keep the people calm, then whichever units the situation on
+   * the map calls for (AiReinforcementPlanner), then surplus back into
+   * Citizen Satisfaction.
    */
   private runBuyUnits(playerId: string): void {
     this.applyThreatIncrement(playerId);
     this.applyDifficultyPerTurnBonus(playerId);
 
-    this.aiStore.rollAiOrder(playerId);
-    this.pendingOrderAction = this.aiStore.lastAiOrderAction();
-
-    this.aiStore.rollAiPurchaseChart(playerId);
-    const rolledUnitIds = this.aiStore.lastAiPurchaseChartUnitIds();
-
-    const bought: string[] = [];
-    const factionId = this.gameCoreStore.activePlayer()?.factionId;
-    const capitalRegionId = factionId
-      ? this.gameCoreStore.factions()[factionId]?.capitalRegionId
-      : undefined;
-    const capitalLost =
-      capitalRegionId !== undefined &&
-      this.gameCoreStore.regions()[capitalRegionId] !== undefined &&
-      this.gameCoreStore.regions()[capitalRegionId]?.ownerId !== playerId;
-    for (const unitId of rolledUnitIds) {
-      const player = this.gameCoreStore.activePlayer();
-      const cost = this.gameCoreStore.units()[unitId]?.cost ?? 0;
-      if (capitalLost || !player || cost <= 0 || player.treasury < cost) {
-        continue;
-      }
-      this.economyStore.purchaseUnit(playerId, unitId, 1);
-      bought.push(unitId);
-    }
-
-    if (bought.length > 0) {
+    const context = this.context(playerId);
+    if (context) {
+      const plan = this.decisionEngine.planPurchases(context);
       const playerName = this.gameCoreStore.activePlayer()?.displayName ?? playerId;
-      this.aiStore.narrateAiAction(
-        playerId,
-        `${playerName} bought ${this.formatUnitPurchases(bought)}.`,
-      );
+      if (plan.publicSpending > 0) {
+        const before = this.gameCoreStore.activePlayer()?.citizenSatisfaction ?? 0;
+        this.economyStore.raiseCitizenSatisfaction(playerId, plan.publicSpending);
+        const after = this.gameCoreStore.activePlayer()?.citizenSatisfaction ?? before;
+        if (after > before) {
+          this.aiStore.narrateAiAction(playerId, {
+            kind: 'spending',
+            message: `${playerName} raised Citizen Satisfaction by ${after - before} (now ${after}).`,
+          });
+        }
+      }
+      const bought: string[] = [];
+      for (const unitId of plan.unitIds) {
+        const treasuryBefore = this.gameCoreStore.activePlayer()?.treasury ?? 0;
+        this.economyStore.purchaseUnit(playerId, unitId, 1);
+        if ((this.gameCoreStore.activePlayer()?.treasury ?? 0) < treasuryBefore) {
+          bought.push(unitId);
+        }
+      }
+      if (bought.length > 0) {
+        this.aiStore.narrateAiAction(playerId, {
+          kind: 'purchase',
+          message: `${playerName} bought ${this.formatUnitPurchases(bought)}.`,
+          units: this.countUnits(bought),
+        });
+      }
     }
-
     this.advancePhase(playerId);
   }
 
@@ -211,15 +228,16 @@ export class AiTurnService {
     switch (threshold.bonus) {
       case 'treasury':
         this.aiStore.grantFreeTreasury(playerId, threshold.amount ?? 0, 'Threat Track');
-        this.aiStore.narrateAiAction(playerId, `${playerName}'s Threat Track grants +${threshold.amount ?? 0} treasury.`);
+        this.aiStore.narrateAiAction(playerId, {
+          kind: 'treasury',
+          message: `${playerName}'s Threat Track grants +${threshold.amount ?? 0} treasury.`,
+        });
         return;
       case 'freeCyberAttack': {
-        const state = this.gameCoreStore.state();
-        const targetPlayerId = state
-          ? this.decisionEngine.pickHackTarget(state, playerId, this.gameCoreStore.factions(), this.rules)
-          : null;
+        const context = this.context(playerId);
+        const targetPlayerId = context ? this.decisionEngine.pickHackTarget(context) : null;
         if (targetPlayerId) {
-          const targetTreasuryBefore = state?.players.find((candidate) => candidate.id === targetPlayerId)?.treasury ?? 0;
+          const targetTreasuryBefore = context?.state.players.find((candidate) => candidate.id === targetPlayerId)?.treasury ?? 0;
           this.aiStore.freeCyberAttack(playerId, targetPlayerId);
           this.narrateFreeCyberResult(playerId, targetPlayerId, targetTreasuryBefore, 'Threat Track');
         }
@@ -228,18 +246,25 @@ export class AiTurnService {
       case 'freeInfantry':
         if (threshold.unitId && threshold.quantity) {
           this.aiStore.grantFreeUnits(playerId, threshold.unitId, threshold.quantity);
-          this.aiStore.narrateAiAction(playerId, `${playerName}'s Threat Track grants ${threshold.quantity}x free units.`);
+          this.aiStore.narrateAiAction(playerId, {
+            kind: 'purchase',
+            message: `${playerName}'s Threat Track grants ${threshold.quantity}x free units.`,
+            units: [{ unitId: threshold.unitId, quantity: threshold.quantity }],
+          });
         }
         return;
       case 'freeMissileStrike': {
-        const state = this.gameCoreStore.state();
-        const targetRegionId = state
-          ? this.decisionEngine.pickRichestEnemyRegion(state, playerId, this.gameCoreStore.factions(), this.rules)
-          : null;
-        if (targetRegionId) {
+        const context = this.context(playerId);
+        const targetRegionId = context ? this.decisionEngine.pickMissileTarget(context) : null;
+        if (context && targetRegionId) {
+          const targetOwnerIds = this.hostileOwnerIds(context.state, targetRegionId, playerId);
           this.aiStore.applyFreeMissileStrike(playerId, targetRegionId);
           const regionName = this.gameCoreStore.regions()[targetRegionId]?.name ?? targetRegionId;
-          this.aiStore.narrateAiAction(playerId, `${playerName}'s Threat Track triggers a free missile strike on ${regionName}.`);
+          this.aiStore.narrateAiAction(playerId, {
+            kind: 'missile',
+            message: `${playerName}'s Threat Track triggers a free missile strike on ${regionName}.`,
+            targetOwnerIds,
+          });
         }
         return;
       }
@@ -268,12 +293,10 @@ export class AiTurnService {
     if (preset.freeCyberAttackEveryNTurns > 0) {
       const aiTurnCounter = this.gameCoreStore.activePlayer()?.aiTurnCounter ?? 0;
       if (aiTurnCounter > 0 && aiTurnCounter % preset.freeCyberAttackEveryNTurns === 0) {
-        const state = this.gameCoreStore.state();
-        const targetPlayerId = state
-          ? this.decisionEngine.pickHackTarget(state, playerId, this.gameCoreStore.factions(), this.rules)
-          : null;
+        const context = this.context(playerId);
+        const targetPlayerId = context ? this.decisionEngine.pickHackTarget(context) : null;
         if (targetPlayerId) {
-          const targetTreasuryBefore = state?.players.find((candidate) => candidate.id === targetPlayerId)?.treasury ?? 0;
+          const targetTreasuryBefore = context?.state.players.find((candidate) => candidate.id === targetPlayerId)?.treasury ?? 0;
           this.aiStore.freeCyberAttack(playerId, targetPlayerId);
           this.narrateFreeCyberResult(playerId, targetPlayerId, targetTreasuryBefore, 'Nightmare difficulty');
         }
@@ -282,337 +305,154 @@ export class AiTurnService {
   }
 
   /**
-   * Rulebook "Cyber/Political Action" step: if this turn's order was
-   * "pressure a neutral region," that IS the mandatory action for the turn —
-   * the separate roll below is skipped so the same slot isn't used twice.
-   * Otherwise, rolls the Cyber & Political Action table and dispatches the
-   * matching existing command. Cyber State treats a normal "none" roll as a
-   * small preference for Political Influence when its target is available;
-   * every other doctrine follows the table unchanged. 'sabotage' is resolved
-   * through the AI-specific sabotage command.
+   * One Cyber Attack action at most: whichever of influence, hack or sabotage
+   * promises the best return this turn (planCyberAction), or none at all.
    */
   private runCyberAttack(playerId: string): void {
-    const economyConfig = this.gameCoreStore.economyConfig();
-    const player = this.gameCoreStore.activePlayer();
-    if (!economyConfig || !player) {
-      this.advancePhase(playerId);
-      return;
-    }
-
-    if (player.treasury >= economyConfig.cyberAttackCost) {
-      if (this.pendingOrderAction === 'pressureNeutral') {
-        this.attemptInfluence(playerId);
-      } else {
-        this.aiStore.rollAiCyberAction(playerId);
-        const rolledAction = this.aiStore.lastAiCyberAction();
-        const doctrineTuning = this.gameCoreStore.state()?.aiConfig?.doctrine;
-        const fallback = doctrineTuning
-          ? this.aiStore.aiAttackConditions()?.doctrineTuning?.[doctrineTuning].noneRollFallback
-          : null;
-        const action = rolledAction === 'none' && fallback ? fallback : rolledAction;
-        switch (action) {
-          case 'hack':
-            this.attemptHack(playerId);
-            break;
-          case 'influence':
-            if (!this.attemptInfluence(playerId) && rolledAction === 'none') {
-              this.attemptHack(playerId);
-            }
-            break;
-          case 'sabotage':
-            this.attemptSabotage(playerId);
-            break;
-          case 'none':
-          case null:
-            break;
-        }
-      }
+    const context = this.context(playerId);
+    const treasury = this.gameCoreStore.activePlayer()?.treasury ?? 0;
+    const plan =
+      context && treasury >= context.economyConfig.cyberAttackCost
+        ? this.decisionEngine.planCyberAction(context)
+        : null;
+    switch (plan?.action) {
+      case 'hack':
+        this.performHack(playerId, plan.targetPlayerId);
+        break;
+      case 'influence':
+        this.performInfluence(playerId, plan.targetRegionId);
+        break;
+      case 'sabotage':
+        this.performSabotage(playerId, plan.targetPlayerId, plan.targetRegionId);
+        break;
+      case undefined:
+        break;
     }
     this.advancePhase(playerId);
   }
 
-  private attemptHack(playerId: string): void {
-    const state = this.gameCoreStore.state();
-    if (!state) {
-      return;
-    }
-    const targetPlayerId = this.decisionEngine.pickHackTarget(state, playerId, this.gameCoreStore.factions(), this.rules);
-    if (!targetPlayerId) {
-      return;
-    }
+  private performHack(playerId: string, targetPlayerId: string): void {
     this.cyberAttackStore.hack(playerId, targetPlayerId);
-    const targetName = state.players.find((candidate) => candidate.id === targetPlayerId)?.displayName ?? targetPlayerId;
     const outcome = this.cyberAttackStore.cyberAttackResultMessage() ?? 'Hack result unavailable.';
-    this.aiStore.narrateAiAction(playerId, `Hack against ${targetName}: ${outcome}`);
+    this.aiStore.narrateAiAction(playerId, {
+      kind: 'hack',
+      message: `Hack against ${this.playerName(targetPlayerId)}: ${outcome}`,
+      targetOwnerIds: [targetPlayerId],
+    });
   }
 
-  private attemptInfluence(playerId: string): boolean {
+  private performInfluence(playerId: string, targetRegionId: string): void {
     const state = this.gameCoreStore.state();
-    if (!state) {
-      return false;
-    }
-    const targetRegionId = this.decisionEngine.pickInfluenceTarget(state, playerId, this.rules);
-    if (!targetRegionId) {
-      return false;
-    }
+    const targetOwnerIds = state ? this.hostileOwnerIds(state, targetRegionId, playerId) : [];
     this.cyberAttackStore.politicalInfluence(playerId, targetRegionId);
-    const regionName = this.gameCoreStore.regions()[targetRegionId]?.name ?? targetRegionId;
     const outcome = this.cyberAttackStore.cyberAttackResultMessage() ?? 'Influence result unavailable.';
-    this.aiStore.narrateAiAction(playerId, `Political Influence in ${regionName}: ${outcome}`);
-    return true;
+    this.aiStore.narrateAiAction(playerId, {
+      kind: 'influence',
+      message: `Political Influence in ${this.locationName(targetRegionId)}: ${outcome}`,
+      targetOwnerIds,
+    });
   }
 
-  private attemptSabotage(playerId: string): void {
-    const state = this.gameCoreStore.state();
-    if (!state) {
-      return;
-    }
-    const targetRegionId = this.decisionEngine.pickRichestEnemyRegion(state, playerId, this.gameCoreStore.factions(), this.rules);
-    const targetPlayerId = targetRegionId ? state.regions[targetRegionId]?.ownerId : null;
-    if (!targetRegionId || !targetPlayerId) {
-      return;
-    }
+  private performSabotage(playerId: string, targetPlayerId: string, targetRegionId: string): void {
     this.aiStore.aiSabotage(playerId, targetPlayerId, targetRegionId);
-    const playerName = this.gameCoreStore.activePlayer()?.displayName ?? playerId;
-    const targetName = state.players.find((candidate) => candidate.id === targetPlayerId)?.displayName ?? targetPlayerId;
-    const regionName = this.gameCoreStore.regions()[targetRegionId]?.name ?? targetRegionId;
-    this.aiStore.narrateAiAction(playerId, `${playerName} sabotages ${regionName}, owned by ${targetName}.`);
+    this.aiStore.narrateAiAction(playerId, {
+      kind: 'sabotage',
+      message: `${this.playerName(playerId)} sabotages ${this.locationName(targetRegionId)}, owned by ${this.playerName(targetPlayerId)}.`,
+      targetOwnerIds: [targetPlayerId],
+    });
   }
 
   /**
-   * Rulebook "Attack Phase" step (attack MOVES half): picks viable targets
-   * from the rolled order. Doctrine tuning may add one fresh target attempt
-   * for Aggressor, but every attempt still uses the normal Attack Conditions
-   * gate and Aggressor also requires a favorable expected attack ratio.
-   * A naval assault (load a unit onto a
-   * transport, sail it — reusing the naval-repositioning-during-Attack-Moves
-   * capability — and unload as an amphibious assault) is always attempted
-   * IN ADDITION to the land attack above, not merely as a fallback for "no
-   * land target found": it draws on a separate pool of units (an embarked
-   * passenger + its transport), so there's no resource conflict, and gating
-   * it strictly behind "zero land options" made it vanishingly rare in
-   * practice — any faction with even one land-adjacent exclave (e.g. a
-   * forward garrison) would win target selection every single turn, so its
-   * main invasion fleet would sit idle indefinitely. Threat Track's "Total
-   * War" (aiConfig.totalWarActive) doubles this to two separate attack
-   * attempts, each re-reading state fresh so the second attempt sees
-   * whatever the first one changed.
+   * Launches the best attack the map offers, looks again, and repeats until
+   * nothing is worth attacking or the doctrine's limit is reached. By land,
+   * by air and by sea are weighed together, so a landing can join a land
+   * attack on the same target (AiAttackPlanner).
    */
   private runAttackMoves(playerId: string): void {
-    const conditionsData = this.aiStore.aiAttackConditions();
-    if (!this.pendingOrderAction || !conditionsData) {
-      this.advancePhase(playerId);
-      return;
-    }
-
-    const state = this.gameCoreStore.state();
-    const doctrine = state?.aiConfig?.doctrine;
-    const doctrineTuning = doctrine
-      ? conditionsData.doctrineTuning?.[doctrine]
-      : undefined;
-    const regularAttempts = state?.aiConfig?.totalWarActive ? 2 : 1;
-    const attackAttempts = regularAttempts + (doctrineTuning?.extraAttackAttempts ?? 0);
-    const factionId = state?.players.find((player) => player.id === playerId)?.factionId;
-    const capitalRegionId = factionId
-      ? this.gameCoreStore.factions()[factionId]?.capitalRegionId
-      : undefined;
-    const capitalLost =
-      capitalRegionId !== undefined &&
-      state?.regions[capitalRegionId] !== undefined &&
-      state?.regions[capitalRegionId]?.ownerId !== playerId;
     const attemptedTargetIds = new Set<string>();
-    for (let attempt = 0; attempt < attackAttempts; attempt += 1) {
-      const state = this.gameCoreStore.state();
-      if (!state) {
+    let captures = 0;
+    for (let attack = 0; ; attack += 1) {
+      const context = this.context(playerId);
+      if (!context || attack >= this.decisionEngine.attackLimit(context)) {
         break;
       }
-      const attackedTargetId = this.attemptOneAttack(
-        playerId,
-        state,
-        capitalLost ? 'attackNearest' : this.pendingOrderAction,
-        conditionsData,
-        attemptedTargetIds,
-      );
-      if (attackedTargetId) {
-        attemptedTargetIds.add(attackedTargetId);
+      const plan = this.decisionEngine.planAttack(context, attemptedTargetIds, captures);
+      if (!plan) {
+        break;
+      }
+      attemptedTargetIds.add(plan.targetId);
+      if (this.executeAttack(playerId, plan)) {
+        captures += 1;
       }
     }
-
     this.advancePhase(playerId);
   }
 
-  private attemptOneAttack(
-    playerId: string,
-    state: GameState,
-    orderAction: AiOrderAction,
-    conditionsData: AiAttackConditionsData,
-    excludedTargetIds: ReadonlySet<string>,
-  ): string | null {
-    const doctrine = state.aiConfig?.doctrine;
-    const doctrineTuning = doctrine ? conditionsData.doctrineTuning?.[doctrine] : undefined;
-    const effectiveAction =
-      orderAction === 'doctrineSpecial' ? doctrineTuning?.doctrineOrderAttack ?? orderAction : orderAction;
-
-    const attackFlavored: readonly AiOrderAction[] = ['attackNearest', 'attackRichestAdjacent', 'attackWeakestAdjacent'];
-    if (!attackFlavored.includes(effectiveAction)) {
-      return null;
-    }
-
-    const targetRegionId = this.decisionEngine.pickAttackTargetRegion(
-      state,
-      playerId,
-      effectiveAction,
-      this.gameCoreStore.units(),
-      this.gameCoreStore.factions(),
-      this.rules,
-      excludedTargetIds,
-    );
-    let attemptedTargetId: string | null = null;
-    if (targetRegionId) {
-      attemptedTargetId = targetRegionId;
-      this.commitLandAttack(playerId, state, targetRegionId, conditionsData);
-    }
-
-    // Re-read state fresh — commitLandAttack above may have just changed it
-    // (units moved, a region captured) — before independently attempting a
-    // naval assault this same attack attempt.
-    const freshState = this.gameCoreStore.state();
-    if (freshState) {
-      attemptedTargetId ??= this.attemptNavalAssault(playerId, freshState, conditionsData) ?? null;
-    }
-    return attemptedTargetId;
-  }
-
-  private commitLandAttack(
-    playerId: string,
-    state: GameState,
-    targetRegionId: string,
-    conditionsData: AiAttackConditionsData,
-  ): boolean {
-    const committingUnitIds = this.decisionEngine.getCommittingUnitIds(
-      state,
-      playerId,
-      targetRegionId,
-      this.gameCoreStore.units(),
-      this.gameCoreStore.factions(),
-      this.rules,
-    );
-    const passesOrderConditions = this.decisionEngine.evaluateAttackConditions(
-      state,
-      playerId,
-      targetRegionId,
-      committingUnitIds,
-      this.gameCoreStore.units(),
-      this.gameCoreStore.factions(),
-      conditionsData,
-      this.rules,
-    );
-    const doctrine = state.aiConfig?.doctrine;
-    const minimumRatio = doctrine
-      ? conditionsData.doctrineTuning?.[doctrine].minimumExpectedAttackRatio
-      : null;
-    const passesExpectedStrength =
-      minimumRatio === null ||
-      minimumRatio === undefined ||
-      this.decisionEngine.hasExpectedAttackAdvantage(
-        state,
-        playerId,
-        targetRegionId,
-        committingUnitIds,
-        this.gameCoreStore.units(),
-        minimumRatio,
-        this.rules,
-      );
-    const shouldAttack = passesOrderConditions && passesExpectedStrength;
-    if (!shouldAttack || committingUnitIds.length === 0) {
+  /** Carries out one attack plan; returns whether any unit actually got there. */
+  private executeAttack(playerId: string, plan: AiAttackPlan): boolean {
+    const stateBefore = this.gameCoreStore.state();
+    if (!stateBefore) {
       return false;
     }
-    const isDefended = this.rules.getUnitsInRegion(state, targetRegionId).some((unit) => unit.ownerId !== playerId);
-    const unitsToSend = isDefended ? committingUnitIds : committingUnitIds.slice(0, 1);
-    let committedCount = 0;
-    for (const unitInstanceId of unitsToSend) {
-      const before = this.gameCoreStore.state()?.units.find((unit) => unit.id === unitInstanceId)?.regionId;
-      this.movementStore.attackRegion(playerId, unitInstanceId, targetRegionId);
-      const after = this.gameCoreStore.state()?.units.find((unit) => unit.id === unitInstanceId)?.regionId;
-      if (before !== targetRegionId && after === targetRegionId) {
-        committedCount += 1;
-      }
+    for (const unitId of plan.unitIds) {
+      this.movementStore.attackRegion(playerId, unitId, plan.targetId);
     }
-    if (committedCount === 0) {
+    for (const lift of plan.sealifts) {
+      this.executeSealift(playerId, lift, plan.targetId);
+    }
+    const plannedIds = new Set([...plan.unitIds, ...plan.sealifts.flatMap((lift) => lift.landingUnitIds)]);
+    const arrived = (this.gameCoreStore.state()?.units ?? []).filter(
+      (unit) => plannedIds.has(unit.id) && unit.regionId === plan.targetId,
+    );
+    if (arrived.length === 0) {
       return false;
     }
-    this.narrateAttack(playerId, targetRegionId, committedCount);
+    this.narrateAttack(
+      playerId,
+      stateBefore,
+      plan.targetId,
+      arrived.map((unit) => unit.unitId),
+      plan.sealifts.length > 0,
+    );
     return true;
   }
 
-  private attemptNavalAssault(
-    playerId: string,
-    state: GameState,
-    conditionsData: AiAttackConditionsData,
-  ): string | null {
-    const plan = this.decisionEngine.pickNavalAssaultPlan(
-      state,
-      playerId,
-      this.gameCoreStore.units(),
-      this.gameCoreStore.factions(),
-      this.rules,
-    );
-    if (!plan) {
-      return null;
+  private executeSealift(playerId: string, lift: AiSealift, targetId: string): void {
+    this.sail(playerId, lift.transportId, lift.pickupZoneId);
+    for (const unitId of lift.boardingUnitIds) {
+      this.movementStore.loadUnit(playerId, unitId, lift.transportId);
     }
-    const passesOrderConditions = this.decisionEngine.evaluateAttackConditions(
-      state,
-      playerId,
-      plan.targetRegionId,
-      [plan.passengerUnitId],
-      this.gameCoreStore.units(),
-      this.gameCoreStore.factions(),
-      conditionsData,
-      this.rules,
-    );
-    const doctrine = state.aiConfig?.doctrine;
-    const minimumRatio = doctrine
-      ? conditionsData.doctrineTuning?.[doctrine].minimumExpectedAttackRatio
-      : null;
-    const passesExpectedStrength =
-      minimumRatio === null ||
-      minimumRatio === undefined ||
-      this.decisionEngine.hasExpectedAttackAdvantage(
-        state,
-        playerId,
-        plan.targetRegionId,
-        [plan.passengerUnitId],
-        this.gameCoreStore.units(),
-        minimumRatio,
-        this.rules,
-      );
-    const shouldAttack = passesOrderConditions && passesExpectedStrength;
-    if (!shouldAttack) {
-      return null;
+    this.sail(playerId, lift.transportId, lift.dropZoneId);
+    for (const unitId of lift.landingUnitIds) {
+      this.movementStore.unloadUnit(playerId, unitId, targetId);
     }
-
-    this.movementStore.loadUnit(playerId, plan.passengerUnitId, plan.transportUnitId);
-    const transportNow = this.gameCoreStore.state()?.units.find((unit) => unit.id === plan.transportUnitId);
-    if (transportNow && transportNow.regionId !== plan.sailToSeaZoneId) {
-      this.movementStore.moveUnit(playerId, plan.transportUnitId, plan.sailToSeaZoneId);
-    }
-    this.movementStore.unloadUnit(playerId, plan.passengerUnitId, plan.targetRegionId);
-    const passengerAfter = this.gameCoreStore.state()?.units.find((unit) => unit.id === plan.passengerUnitId);
-    if (passengerAfter?.regionId !== plan.targetRegionId) {
-      return null;
-    }
-    this.narrateAttack(playerId, plan.targetRegionId, 1);
-    return plan.targetRegionId;
   }
 
-  private narrateAttack(playerId: string, targetRegionId: string, unitCount: number): void {
-    const regionName = this.gameCoreStore.regions()[targetRegionId]?.name ?? targetRegionId;
-    const ownerId = this.gameCoreStore.regions()[targetRegionId]?.ownerId;
-    const outcome = ownerId === playerId ? 'captured it immediately' : 'combat is pending';
-    this.aiStore.narrateAiAction(
-      playerId,
-      `Attacked ${regionName} with ${unitCount} unit${unitCount === 1 ? '' : 's'}; ${outcome}.`,
-    );
+  private sail(playerId: string, shipId: string, zoneId: string): void {
+    const ship = this.gameCoreStore.state()?.units.find((unit) => unit.id === shipId);
+    if (ship && ship.regionId !== zoneId) {
+      this.movementStore.moveUnit(playerId, shipId, zoneId);
+    }
+  }
+
+  /** `stateBefore` is the state from before the attack — an undefended region has already changed hands by now, so its previous owner is only known from there. */
+  private narrateAttack(
+    playerId: string,
+    stateBefore: GameState,
+    targetId: string,
+    committedUnitIds: readonly string[],
+    bySea: boolean,
+  ): void {
+    const captured = this.gameCoreStore.regions()[targetId]?.ownerId === playerId;
+    const unitCount = committedUnitIds.length;
+    this.aiStore.narrateAiAction(playerId, {
+      kind: captured ? 'victory' : 'attack',
+      message: `Attacked ${this.locationName(targetId)}${bySea ? ' from the sea' : ''} with ${unitCount} unit${unitCount === 1 ? '' : 's'}; ${
+        captured ? 'captured it immediately' : 'combat is pending'
+      }.`,
+      targetOwnerIds: this.hostileOwnerIds(stateBefore, targetId, playerId),
+      units: this.countUnits(committedUnitIds),
+    });
   }
 
   /**
@@ -638,6 +478,9 @@ export class AiTurnService {
 
   private resolveCombatInRegion(playerId: string, regionId: string): void {
     const unitCatalog = this.gameCoreStore.units();
+    // Read before the first roll: afterwards the defenders may be dead and the region already ours.
+    const stateBefore = this.gameCoreStore.state();
+    const targetOwnerIds = stateBefore ? this.hostileOwnerIds(stateBefore, regionId, playerId) : [];
     for (let step = 0; step < MAX_COMBAT_STEPS_PER_REGION; step += 1) {
       const state = this.gameCoreStore.state();
       if (!state) {
@@ -672,7 +515,7 @@ export class AiTurnService {
         (unit) => unit.regionId === regionId && unit.ownerId !== playerId && this.rules.isCombatParticipant(unit, unitCatalog),
       );
       if ((attackers.length === 0 || defenders.length === 0) && !state.combats[regionId]) {
-        this.narrateCombatOutcome(playerId, regionId, state);
+        this.narrateCombatOutcome(playerId, regionId, state, targetOwnerIds);
         return;
       }
 
@@ -686,10 +529,10 @@ export class AiTurnService {
         case 'submarineSurpriseCasualty':
         case 'missileCasualty':
         case 'defenderCasualty':
-          this.combatStore.removeCasualty(playerId, regionId, this.decisionEngine.pickCasualtyUnit(defenders, unitCatalog));
+          this.combatStore.removeCasualty(playerId, regionId, this.decisionEngine.pickCasualtyUnit(defenders, unitCatalog, false));
           break;
         case 'attackerCasualty':
-          this.combatStore.removeCasualty(playerId, regionId, this.decisionEngine.pickCasualtyUnit(attackers, unitCatalog));
+          this.combatStore.removeCasualty(playerId, regionId, this.decisionEngine.pickCasualtyUnit(attackers, unitCatalog, state.regions[regionId] !== undefined));
           break;
         case 'missileChoice':
         case 'missileRoll':
@@ -702,103 +545,124 @@ export class AiTurnService {
     );
   }
 
-  /** Rulebook "Tactical Moves": relocate every unit that didn't fight this turn toward the nearest high-value front, skipping any unit the heuristic has no improvement for. */
-  private runTacticalMoves(playerId: string): void {
-    const state = this.gameCoreStore.state();
-    if (state) {
-      const eligibleUnitIds = state.units
-        .filter((unit) => unit.ownerId === playerId && !unit.hasFoughtThisTurn && unit.movesRemaining > 0)
-        .map((unit) => unit.id);
-
-      for (const unitInstanceId of eligibleUnitIds) {
-        const freshState = this.gameCoreStore.state();
-        const unit = freshState?.units.find((candidate) => candidate.id === unitInstanceId);
-        if (!freshState || !unit || unit.movesRemaining <= 0) {
-          continue;
-        }
-        const destination = this.decisionEngine.pickTacticalDestination(
-          freshState,
-          unit,
-          this.gameCoreStore.units(),
-          this.gameCoreStore.factions(),
-          this.rules,
-        );
-        if (destination) {
-          this.movementStore.moveUnit(playerId, unitInstanceId, destination);
-        }
-      }
-    }
-    this.advancePhase(playerId);
-  }
-
   /**
-   * Rulebook "Spawn Units": deploy every Reserve unit into a still-capacity
-   * region, skipping any unit type with no legal destination right now
-   * rather than getting stuck (it stays in Reserve for a future Place New
-   * Units phase). Fortress adds a small consistent preference for the
-   * most-exposed legal border, but otherwise deploys from the same rules as
-   * every other doctrine.
+   * Regroups everything that did not fight: ships first (collecting idle
+   * troops for an overseas landing next turn), then each land and air unit
+   * goes where it protects or threatens the most (AiPositionBoard).
    */
-  private runPlaceNewUnits(playerId: string): void {
-    const entryState = this.gameCoreStore.state();
-    const entryPlayer = entryState?.players.find((candidate) => candidate.id === playerId);
-    const unitIds = entryPlayer?.reserve.map((entry) => entry.unitId) ?? [];
-    const doctrine = entryState?.aiConfig?.doctrine;
-    const reinforceBorders = doctrine
-      ? this.aiStore.aiAttackConditions()?.doctrineTuning?.[doctrine].reinforceBorders
-      : false;
-    const deployments = new Map<string, number>();
-
-    for (const unitId of unitIds) {
-      for (let deployed = 0; deployed < MAX_DEPLOYS_PER_UNIT_TYPE; deployed += 1) {
-        const state = this.gameCoreStore.state();
-        const player = state?.players.find((candidate) => candidate.id === playerId);
-        const quantity = player?.reserve.find((entry) => entry.unitId === unitId)?.quantity ?? 0;
-        if (quantity <= 0) {
-          break;
+  private runTacticalMoves(playerId: string): void {
+    const ownShipIds = (this.gameCoreStore.state()?.units ?? [])
+      .filter((unit) => unit.ownerId === playerId && this.gameCoreStore.units()[unit.unitId]?.category === 'naval')
+      .map((unit) => unit.id);
+    for (const shipId of ownShipIds) {
+      const context = this.context(playerId);
+      const ship = context?.state.units.find((unit) => unit.id === shipId);
+      if (!context || !ship || ship.hasFoughtThisTurn || ship.movesRemaining <= 0) {
+        continue;
+      }
+      if ((context.unitCatalog[ship.unitId]?.transportCapacity ?? 0) > 0) {
+        const order = this.decisionEngine.planTransportOrder(context, ship);
+        if (order) {
+          this.executeTransportOrder(playerId, order);
         }
-        const destinations = this.movementStore.deployDestinations(unitId);
-        if (destinations.length === 0) {
-          break;
-        }
-        const destination =
-          reinforceBorders && state
-            ? (this.decisionEngine.pickMostThreatenedDestination(state, playerId, destinations, this.rules) ?? destinations[0])
-            : destinations[0];
-        const unitsBefore = this.gameCoreStore.state()?.units.length ?? 0;
-        this.movementStore.deployUnit(playerId, unitId, destination);
-        const unitsAfter = this.gameCoreStore.state()?.units.length ?? 0;
-        if (unitsAfter > unitsBefore) {
-          const key = `${unitId}\u0000${destination}`;
-          deployments.set(key, (deployments.get(key) ?? 0) + 1);
-        }
+        continue;
+      }
+      const escortZoneId = this.decisionEngine.planEscort(context, ship);
+      if (escortZoneId) {
+        this.sail(playerId, shipId, escortZoneId);
       }
     }
 
-    if (deployments.size > 0) {
-      const details = [...deployments.entries()].map(([key, quantity]) => {
-        const [unitId, destination] = key.split('\u0000');
-        const unitName = this.gameCoreStore.units()[unitId]?.name ?? unitId;
-        const locationName =
-          this.gameCoreStore.regions()[destination]?.name ??
-          (this.gameCoreStore.seaZones()[destination]
-            ? `Sea Zone ${this.gameCoreStore.seaZones()[destination].label}`
-            : destination);
-        return `${quantity}x ${unitName} at ${locationName}`;
-      });
-      this.aiStore.narrateAiAction(playerId, `Placed reinforcements: ${details.join(', ')}.`);
+    const context = this.context(playerId);
+    for (const move of context ? this.decisionEngine.planTacticalMoves(context) : []) {
+      this.movementStore.moveUnit(playerId, move.unitId, move.regionId);
     }
-
     this.advancePhase(playerId);
   }
 
-  private formatUnitPurchases(unitIds: readonly string[]): string {
+  private executeTransportOrder(playerId: string, order: AiTransportOrder): void {
+    for (const landing of order.landings) {
+      this.movementStore.unloadUnit(playerId, landing.unitId, landing.regionId);
+    }
+    if (order.pickupZoneId) {
+      this.sail(playerId, order.transportId, order.pickupZoneId);
+    }
+    for (const unitId of order.boardingUnitIds) {
+      this.movementStore.loadUnit(playerId, unitId, order.transportId);
+    }
+    if (order.sailToZoneId) {
+      this.sail(playerId, order.transportId, order.sailToZoneId);
+    }
+    const units = this.gameCoreStore.state()?.units ?? [];
+    const ship = units.find((unit) => unit.id === order.transportId);
+    const boarded = units.filter(
+      (unit) => order.boardingUnitIds.includes(unit.id) && unit.transportedBy === order.transportId,
+    );
+    if (ship && boarded.length > 0) {
+      this.aiStore.narrateAiAction(playerId, {
+        kind: 'transport',
+        message: `Loaded troops onto a transport, now in ${this.locationName(ship.regionId)}.`,
+        units: this.countUnits(boarded.map((unit) => unit.unitId)),
+      });
+    }
+  }
+
+  /** Deploys the Reserve where it is needed most; whatever no factory has room for waits for the next turn. */
+  private runPlaceNewUnits(playerId: string): void {
+    const context = this.context(playerId);
+    const deployments = new Map<string, Map<string, number>>();
+    const deployedUnitIds: string[] = [];
+    for (const { unitId, destinationId } of context ? this.decisionEngine.planPlacements(context) : []) {
+      const unitsBefore = this.gameCoreStore.state()?.units.length ?? 0;
+      this.movementStore.deployUnit(playerId, unitId, destinationId);
+      if ((this.gameCoreStore.state()?.units.length ?? 0) > unitsBefore) {
+        const byUnit = deployments.get(destinationId) ?? new Map<string, number>();
+        byUnit.set(unitId, (byUnit.get(unitId) ?? 0) + 1);
+        deployments.set(destinationId, byUnit);
+        deployedUnitIds.push(unitId);
+      }
+    }
+
+    if (deployedUnitIds.length > 0) {
+      const details = [...deployments].flatMap(([destinationId, byUnit]) =>
+        [...byUnit].map(
+          ([unitId, quantity]) =>
+            `${quantity}x ${this.gameCoreStore.units()[unitId]?.name ?? unitId} at ${this.locationName(destinationId)}`,
+        ),
+      );
+      this.aiStore.narrateAiAction(playerId, {
+        kind: 'deploy',
+        message: `Placed reinforcements: ${details.join(', ')}.`,
+        units: this.countUnits(deployedUnitIds),
+      });
+    }
+    this.advancePhase(playerId);
+  }
+
+  private playerName(playerId: string): string {
+    return this.gameCoreStore.state()?.players.find((player) => player.id === playerId)?.displayName ?? playerId;
+  }
+
+  private hostileOwnerIds(state: GameState, locationId: string, playerId: string): readonly string[] {
+    return this.rules.getHostileOwnerIds(state, locationId, playerId, this.gameCoreStore.factions());
+  }
+
+  private locationName(locationId: string): string {
+    const seaZone = this.gameCoreStore.seaZones()[locationId];
+    return seaZone ? `Sea Zone ${seaZone.label}` : (this.gameCoreStore.regions()[locationId]?.name ?? locationId);
+  }
+
+  private countUnits(unitIds: readonly string[]): readonly AiActionUnits[] {
     const quantities = new Map<string, number>();
     for (const unitId of unitIds) {
       quantities.set(unitId, (quantities.get(unitId) ?? 0) + 1);
     }
-    return [...quantities.entries()]
-      .map(([unitId, quantity]) => `${quantity}x ${this.gameCoreStore.units()[unitId]?.name ?? unitId}`)
+    return [...quantities.entries()].map(([unitId, quantity]) => ({ unitId, quantity }));
+  }
+
+  private formatUnitPurchases(unitIds: readonly string[]): string {
+    return this.countUnits(unitIds)
+      .map(({ unitId, quantity }) => `${quantity}x ${this.gameCoreStore.units()[unitId]?.name ?? unitId}`)
       .join(', ');
   }
 
@@ -814,35 +678,43 @@ export class AiTurnService {
     const targetName = state?.players.find((candidate) => candidate.id === targetPlayerId)?.displayName ?? targetPlayerId;
     const stolen = targetTreasuryBefore - targetTreasuryAfter;
     const outcome = stolen > 0 ? `succeeded and stole ${stolen} treasury` : 'failed';
-    this.aiStore.narrateAiAction(playerId, `${source} cyber attack against ${targetName} ${outcome}.`);
+    this.aiStore.narrateAiAction(playerId, {
+      kind: 'hack',
+      message: `${source} cyber attack against ${targetName} ${outcome}.`,
+      targetOwnerIds: [targetPlayerId],
+    });
   }
 
-  private narrateCombatOutcome(playerId: string, regionId: string, state: GameState): void {
-    const isNaval = state.seaZones[regionId] !== undefined;
-    const locationName = isNaval
-      ? `Sea Zone ${state.seaZones[regionId].label}`
-      : (state.regions[regionId]?.name ?? regionId);
-    if (isNaval) {
+  private narrateCombatOutcome(
+    playerId: string,
+    regionId: string,
+    state: GameState,
+    targetOwnerIds: readonly string[],
+  ): void {
+    const locationName = this.locationName(regionId);
+    if (state.seaZones[regionId] !== undefined) {
       const enemyShipsRemain = state.units.some(
         (unit) =>
           unit.regionId === regionId &&
           unit.ownerId !== playerId &&
           this.rules.isCombatParticipant(unit, this.gameCoreStore.units()),
       );
-      this.aiStore.narrateAiAction(
-        playerId,
-        enemyShipsRemain
+      this.aiStore.narrateAiAction(playerId, {
+        kind: enemyShipsRemain ? 'defeat' : 'victory',
+        message: enemyShipsRemain
           ? `Attack in ${locationName} failed; the enemy fleet held its position.`
           : `Attack in ${locationName} succeeded; the enemy fleet was destroyed.`,
-      );
+        targetOwnerIds,
+      });
       return;
     }
     const captured = state.regions[regionId]?.ownerId === playerId;
-    this.aiStore.narrateAiAction(
-      playerId,
-      captured
+    this.aiStore.narrateAiAction(playerId, {
+      kind: captured ? 'victory' : 'defeat',
+      message: captured
         ? `Attack on ${locationName} succeeded and the region was captured.`
         : `Attack on ${locationName} failed; the region was not captured.`,
-    );
+      targetOwnerIds,
+    });
   }
 }

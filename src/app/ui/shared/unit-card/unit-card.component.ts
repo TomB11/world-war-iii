@@ -1,7 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { BitcoinIconComponent } from '../bitcoin-icon/bitcoin-icon.component';
 import { UnitIconComponent } from '../unit-icon/unit-icon.component';
+import { TooltipPosition } from '../../../interfaces/tooltip-position';
+import { clamp } from '../../../core/utils/math.util';
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 import { GameCoreStore } from '../../../state/core/game-core.store';
+import { TOOLTIP_GAP_PX, TOOLTIP_VIEWPORT_MARGIN_PX } from './unit-card.constants';
 
 /**
  * One "unit + quantity" card — icon in a framed slot, name × count label
@@ -18,7 +22,7 @@ import { GameCoreStore } from '../../../state/core/game-core.store';
 @Component({
   selector: 'wwiii-unit-card',
   standalone: true,
-  imports: [UnitIconComponent],
+  imports: [BitcoinIconComponent, UnitIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './unit-card.component.html',
   styleUrl: './unit-card.component.scss',
@@ -69,4 +73,38 @@ export class UnitCardComponent {
   );
 
   readonly dragStart = output<PointerEvent>();
+
+  private readonly tooltip = viewChild<ElementRef<HTMLElement>>('tooltip');
+  protected readonly tooltipPosition = signal<TooltipPosition | null>(null);
+
+  /**
+   * Positions the tooltip against the browser window rather than the card, so
+   * a scrolling panel around the card can't cut it off: above the card when it
+   * fits there, otherwise below, and always fully on screen.
+   */
+  protected showTooltip(card: HTMLElement): void {
+    const tooltip = this.tooltip()?.nativeElement;
+    if (!tooltip) {
+      return;
+    }
+    const cardRect = card.getBoundingClientRect();
+    const width = tooltip.offsetWidth;
+    const height = tooltip.offsetHeight;
+    const margin = TOOLTIP_VIEWPORT_MARGIN_PX;
+    const cardCenter = cardRect.left + cardRect.width / 2;
+    const left = clamp(cardCenter - width / 2, margin, Math.max(margin, window.innerWidth - width - margin));
+    const topAbove = cardRect.top - TOOLTIP_GAP_PX - height;
+    const below = topAbove < margin;
+    const maxTop = Math.max(margin, window.innerHeight - height - margin);
+    this.tooltipPosition.set({
+      left,
+      top: below ? Math.min(cardRect.bottom + TOOLTIP_GAP_PX, maxTop) : topAbove,
+      arrowLeft: cardCenter - left,
+      below,
+    });
+  }
+
+  protected hideTooltip(): void {
+    this.tooltipPosition.set(null);
+  }
 }

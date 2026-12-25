@@ -13,6 +13,7 @@
 }
 
 .victory-banner__card {
+  max-width: min(720px, 92vw);
   text-align: center;
   padding: 40px 64px;
   background: var(--wwiii-bg-panel);
@@ -42,7 +43,14 @@
   font-size: 14px;
 }
 
-.victory-banner__menu-btn {
+.victory-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.victory-banner__btn {
   padding: 14px 32px;
   font-size: 15px;
   font-weight: 600;
@@ -62,5 +70,16 @@
 
   &:active {
     transform: scale(0.98);
+  }
+}
+
+.victory-banner__btn--secondary {
+  color: var(--wwiii-text);
+  background: transparent;
+  border-color: var(--wwiii-border);
+
+  &:hover {
+    color: var(--wwiii-accent);
+    background: transparent;
   }
 }

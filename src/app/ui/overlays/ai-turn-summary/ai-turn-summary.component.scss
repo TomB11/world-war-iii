@@ -16,7 +16,7 @@
 .ai-turn-summary__card {
   display: flex;
   flex-direction: column;
-  width: min(520px, 90vw);
+  width: min(600px, 92vw);
   max-height: 80vh;
   padding: 28px 32px;
   background: var(--wwiii-bg-panel);
@@ -62,6 +62,9 @@
 }
 
 .ai-turn-summary__faction-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 6px;
   color: var(--faction-color, var(--wwiii-text));
   font-size: 14px;
@@ -72,14 +75,82 @@
 
 .ai-turn-summary__actions {
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
   color: var(--wwiii-text);
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.5;
+  list-style: none;
+}
 
-  li {
-    animation: wwiii-ats-action-in 0.3s ease-out both;
+.ai-turn-summary__action {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+  animation: wwiii-ats-action-in 0.3s ease-out both;
+
+  & + & {
+    border-top: 1px solid color-mix(in srgb, var(--wwiii-border) 55%, transparent);
   }
+}
+
+.ai-turn-summary__action-body {
+  display: flex;
+  min-width: 0;
+  min-height: 30px;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.ai-turn-summary__flag {
+  width: 24px;
+  height: 16px;
+  flex: 0 0 auto;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.ai-turn-summary__targets,
+.ai-turn-summary__units {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-turn-summary__targets-label {
+  color: var(--wwiii-text-dim);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.ai-turn-summary__target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--target-color) 28%, transparent);
+  border: 1px solid var(--target-color);
+  border-radius: 4px;
+}
+
+.ai-turn-summary__units {
+  gap: 12px;
+}
+
+.ai-turn-summary__unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--wwiii-text-dim);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .ai-turn-summary__continue {
@@ -161,7 +232,7 @@
   .ai-turn-summary__kicker,
   .ai-turn-summary__title,
   .ai-turn-summary__faction,
-  .ai-turn-summary__actions li,
+  .ai-turn-summary__action,
   .ai-turn-summary__continue {
     animation: none;
   }

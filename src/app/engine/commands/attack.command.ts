@@ -7,7 +7,7 @@ import { AttackRecord, AttackRecordKind } from '../../models/attack-record.model
 import { EconomyConfig } from '../../models/economy-config.model';
 import { Faction } from '../../models/faction.model';
 import { RulesEngine } from '../rules-engine';
-import { applyForceCaptureSatisfactionPenalty } from './shared/capture-penalties';
+import { applyForceCaptureSatisfactionPenalty, citizenSatisfactionDelta } from './shared/capture-penalties';
 
 /**
  * Moves a unit into a neighboring enemy/neutral region during the Attack
@@ -307,18 +307,11 @@ export class AttackCommand implements Command {
       this.economyConfig,
     );
 
-    const satisfactionDelta: Record<string, number> = {};
-    for (const candidate of nextPlayers) {
-      const before = state.players.find((player) => player.id === candidate.id);
-      if (before && before.citizenSatisfaction !== candidate.citizenSatisfaction) {
-        satisfactionDelta[candidate.id] = candidate.citizenSatisfaction - before.citizenSatisfaction;
-      }
-    }
     const captureRecord: AttackRecord = {
       ...baseRecord('capture'),
       previousOwnerId,
       previousCapturedOnTurn: targetRegion.capturedOnTurn,
-      satisfactionDelta,
+      satisfactionDelta: citizenSatisfactionDelta(state.players, nextPlayers),
     };
 
     const events: readonly GameEngineEvent[] = [

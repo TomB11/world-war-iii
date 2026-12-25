@@ -332,7 +332,7 @@
         "x": 0.487,
         "y": 0.066
       },
-      "isVictoryStar": true
+      "isVictoryStar": false
     },
     {
       "id": "center-russia",
@@ -498,7 +498,7 @@
         "x": 0.6553,
         "y": 0.3925
       },
-      "isVictoryStar": true
+      "isVictoryStar": false
     },
     {
       "id": "west-china",
