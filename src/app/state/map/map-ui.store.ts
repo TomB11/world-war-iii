@@ -3,6 +3,7 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 import { RulesEngine } from '../../engine/rules-engine';
 import { SelectRegionCommand } from '../../engine/commands/select-region.command';
 import { GameEngineEvent } from '../../interfaces/game-events';
+import { MissileStrikePreview } from '../../interfaces/missile-strike-preview';
 import {
   FlagTransitionQueueEntry,
   MapEffectEvent,
@@ -147,7 +148,7 @@ export const MapUiStore = signalStore(
         if (!state || !player || state.phase !== 'attack') {
           return new Set();
         }
-        return new Set(rules.getContestedRegionIds(state, player.id, gameCoreStore.factions()));
+        return new Set(rules.getContestedRegionIds(state, player.id, gameCoreStore.factions(), gameCoreStore.units()));
       }),
       /**
        * Declared-but-unfired Rocket System missile strikes (PROJECT_RULES.md
@@ -156,17 +157,22 @@ export const MapUiStore = signalStore(
        * a trajectory line between them. The launcher itself never moves, so
        * its region only ever changes if it's later ordered elsewhere.
        */
-      missileStrikePreviews: computed<readonly { readonly launcherRegionId: string; readonly targetRegionId: string }[]>(
+      missileStrikePreviews: computed<readonly MissileStrikePreview[]>(
         () => {
           const state = gameCoreStore.state();
           if (!state) {
             return [];
           }
-          const previews: { launcherRegionId: string; targetRegionId: string }[] = [];
-          for (const [targetRegionId, launcherUnitId] of Object.entries(state.missileDeclarations)) {
-            const launcher = state.units.find((unit) => unit.id === launcherUnitId);
-            if (launcher) {
-              previews.push({ launcherRegionId: launcher.regionId, targetRegionId });
+          const previews: MissileStrikePreview[] = [];
+          for (const [targetRegionId, launcherIds] of Object.entries(state.missileDeclarations)) {
+            for (const launcherId of launcherIds) {
+              const launcherRegionId = state.units.find((unit) => unit.id === launcherId)?.regionId;
+              if (launcherRegionId !== undefined) {
+                const lane = previews.filter(
+                  (other) => other.targetRegionId === targetRegionId && other.launcherRegionId === launcherRegionId,
+                ).length;
+                previews.push({ launcherRegionId, targetRegionId, lane });
+              }
             }
           }
           return previews;

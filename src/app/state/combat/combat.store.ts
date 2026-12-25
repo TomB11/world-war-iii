@@ -7,9 +7,10 @@ import { FireMissileCommand } from '../../engine/commands/fire-missile.command';
 import { RemoveCasualtyCommand } from '../../engine/commands/remove-casualty.command';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
-import { RegionCombat } from '../../models/region-combat.model';
+import { MissileOutcome, RegionCombat } from '../../models/region-combat.model';
 import { GameCoreStore } from '../core/game-core.store';
 import { MapUiStore } from '../map/map-ui.store';
+import { STANDALONE_STRIKE_MESSAGES } from './standalone-strike-messages.constants';
 import { clearsAllRejectionBanners } from '../shared/rejection-event-routing';
 
 interface CombatSlice {
@@ -17,6 +18,8 @@ interface CombatSlice {
   readonly combatRejectionReason: string | null;
   readonly combatOutcomeMessage: string | null;
   readonly combatOutcomeWon: boolean | null;
+  /** How the finished battle ended when it was only a missile strike, else null. */
+  readonly standaloneStrikeOutcome: MissileOutcome | null;
   readonly missileStrikeMessage: string | null;
   readonly missileWarningMessage: string | null;
 }
@@ -26,6 +29,7 @@ const initialState: CombatSlice = {
   combatRejectionReason: null,
   combatOutcomeMessage: null,
   combatOutcomeWon: null,
+  standaloneStrikeOutcome: null,
   missileStrikeMessage: null,
   missileWarningMessage: null,
 };
@@ -120,19 +124,22 @@ export const CombatStore = signalStore(
             // A sea zone isn't ownable — "captured" there means "won the naval
             // battle" (the enemy fleet was destroyed), not a territory flip.
             const isNaval = gameCoreStore.seaZones()[event.regionId] !== undefined;
-            const message = isNaval
-              ? event.captured
-                ? 'Enemy fleet destroyed!'
-                : 'Your fleet was destroyed.'
-              : event.captured
-                ? 'Region captured!'
-                : event.attackerWon
-                  ? 'Enemy force destroyed! No surviving capture-capable unit remained, so ownership did not change.'
-                  : 'Attack failed — the region stays with its current owner.';
+            const message = event.standaloneStrikeOutcome
+              ? STANDALONE_STRIKE_MESSAGES[event.standaloneStrikeOutcome]
+              : isNaval
+                ? event.captured
+                  ? 'Enemy fleet destroyed!'
+                  : 'Your attacking force was destroyed.'
+                : event.captured
+                  ? 'Region captured!'
+                  : event.attackerWon
+                    ? 'Enemy force destroyed! No surviving capture-capable unit remained, so ownership did not change.'
+                    : 'Attack failed — the region stays with its current owner.';
             patchState(store, {
               combatRejectionReason: null,
               combatOutcomeMessage: message,
               combatOutcomeWon: event.attackerWon,
+              standaloneStrikeOutcome: event.standaloneStrikeOutcome ?? null,
             });
             break;
           }
@@ -159,11 +166,12 @@ export const CombatStore = signalStore(
           combatRegionId: regionId,
           combatOutcomeMessage: null,
           combatOutcomeWon: null,
+          standaloneStrikeOutcome: null,
           combatRejectionReason: null,
         });
       },
       closeCombat(): void {
-        patchState(store, { combatRegionId: null, combatOutcomeMessage: null, combatOutcomeWon: null });
+        patchState(store, { combatRegionId: null, combatOutcomeMessage: null, combatOutcomeWon: null, standaloneStrikeOutcome: null });
       },
       /** Rolls the next round of dice for whichever side is up in a region's Attack Phase battle. */
       rollCombat(playerId: string, regionId: string): void {

@@ -41,7 +41,7 @@ export class AdvancePhaseCommand implements Command {
 
     if (
       state.phase === 'attack' &&
-      this.rules.getContestedRegionIds(state, this.playerId, this.factions).length > 0
+      this.rules.getContestedRegionIds(state, this.playerId, this.factions, this.unitCatalog).length > 0
     ) {
       return {
         state,

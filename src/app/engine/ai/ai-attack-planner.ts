@@ -3,6 +3,7 @@ import { AiAttackPlan, AiSealift } from '../../models/ai-plan.model';
 import { UnitInstance } from '../../models/unit-instance.model';
 import { AiThreatMap } from './ai-threat-map';
 import { capitalOf, regionWorth } from './ai-region-worth.util';
+import { declaredStrikeChances, freeMissiles, launcherTargets, strikeHitChances } from './ai-missile.util';
 import { misjudgement } from './ai-noise.util';
 import { planSealifts } from './ai-sealift.util';
 import { defendersAt, garrisonAt, isTransport, isWorthwhileTarget } from './ai-situation.util';
@@ -13,13 +14,16 @@ import { defendersAt, garrisonAt, isTransport, isWorthwhileTarget } from './ai-s
  * expected gain (what the place is worth, times the chance of taking it, plus
  * enemy losses) minus expected cost (own losses, public anger over the
  * capture, and how much safer the units would have kept the regions they
- * leave). Called again after each attack, since the map has changed.
+ * leave). Missiles in Reserve can soften a target up first, if that is worth
+ * spending them. Called again after each attack, since the map has changed.
  */
 export class AiAttackPlanner {
   private readonly threats: AiThreatMap;
   private readonly capitalId: string | null;
   private readonly availableUnits: readonly UnitInstance[];
   private readonly contestedIds: ReadonlySet<string>;
+  private readonly launchers: ReadonlyMap<UnitInstance, readonly string[]>;
+  private readonly missiles: readonly number[];
 
   constructor(
     private readonly context: AiContext,
@@ -32,6 +36,8 @@ export class AiAttackPlanner {
         (regionId) => garrisonAt(context, regionId).length > 0 && defendersAt(context, regionId).length > 0,
       ),
     );
+    this.launchers = launcherTargets(context);
+    this.missiles = freeMissiles(context);
     this.availableUnits = context.state.units.filter((unit) => this.isFreeToAttack(unit));
   }
 
@@ -41,7 +47,7 @@ export class AiAttackPlanner {
       if (excludedTargetIds.has(targetId)) {
         continue;
       }
-      const plan = this.planAttackOn(targetId, units);
+      const plan = this.bestPlanFor(targetId, units);
       if (plan && plan.score >= this.context.strategy.attack.minimumScore && (!best || plan.score > best.score)) {
         best = plan;
       }
@@ -95,7 +101,27 @@ export class AiAttackPlanner {
     return targets;
   }
 
-  private planAttackOn(targetId: string, candidates: readonly UnitInstance[]): AiAttackPlan | null {
+  /** The best plan against one target over every number of missiles that could open the attack. */
+  private bestPlanFor(targetId: string, candidates: readonly UnitInstance[]): AiAttackPlan | null {
+    const launcherIds = [...this.launchers]
+      .filter(([, targetIds]) => targetIds.includes(targetId))
+      .map(([launcher]) => launcher.id);
+    const limit = Math.min(launcherIds.length, this.missiles.length, defendersAt(this.context, targetId).length);
+    let best: AiAttackPlan | null = null;
+    for (let count = 0; count <= limit; count += 1) {
+      const plan = this.planAttackOn(targetId, candidates, launcherIds.slice(0, count));
+      if (plan && (!best || plan.score > best.score)) {
+        best = plan;
+      }
+    }
+    return best;
+  }
+
+  private planAttackOn(
+    targetId: string,
+    candidates: readonly UnitInstance[],
+    strikeLauncherIds: readonly string[],
+  ): AiAttackPlan | null {
     const { state, playerId, odds, strategy, doctrine } = this.context;
     const region = state.regions[targetId];
     const mustCapture = region !== undefined;
@@ -105,14 +131,19 @@ export class AiAttackPlanner {
       (unit) => unit.regionId === targetId && unit.ownerId === playerId && unit.transportedBy === null,
     );
     const isRecovery = region !== undefined && (region.ownerId === playerId || targetId === this.capitalId);
+    const declaredStrikes = declaredStrikeChances(this.context, targetId);
+    const strikes = [
+      ...declaredStrikes,
+      ...strikeHitChances(this.context, targetId, this.missiles.slice(0, strikeLauncherIds.length)),
+    ];
     const winChance = (force: readonly UnitInstance[]): number =>
-      odds.forecast([...alreadyThere, ...force], defenders, mustCapture).winChance;
+      odds.forecastAfterStrikes([...alreadyThere, ...force], defenders, mustCapture, strikes).winChance;
 
     const force = this.gatherForce(candidates, defenders.length === 0, defenderIds, winChance);
     let sealifts: readonly AiSealift[] = [];
     let landing: readonly UnitInstance[] = [];
     if (region && winChance(force) < strategy.attack.comfortableWinChance) {
-      sealifts = planSealifts(this.context, targetId, new Set(force.map((unit) => unit.id)), (passengers) => {
+      sealifts = planSealifts(this.context, targetId, new Set([...strikeLauncherIds, ...force.map((unit) => unit.id)]), (passengers) => {
         const together = winChance([...force, ...passengers]);
         return together < strategy.attack.comfortableWinChance;
       }, (unit) => this.mayLeave(unit, force, defenderIds));
@@ -124,7 +155,7 @@ export class AiAttackPlanner {
       return null;
     }
 
-    const forecast = odds.forecast([...alreadyThere, ...committed], defenders, mustCapture);
+    const forecast = odds.forecastAfterStrikes([...alreadyThere, ...committed], defenders, mustCapture, strikes);
     const believedChance = Math.min(1, forecast.winChance * misjudgement(this.context, targetId));
     const requiredChance = isRecovery ? strategy.attack.recoveryMinimumWinChance : doctrine.minimumWinChance;
     if (forecast.winChance === 0 || believedChance < requiredChance) {
@@ -141,14 +172,25 @@ export class AiAttackPlanner {
       ? regionWorth(this.context, region) * (isBeingWonOver ? strategy.attack.claimedNeutralWorthFactor : 1)
       : 0;
     // Units already fighting there would take part anyway; only the improvement counts.
-    const chanceWithoutHelp = alreadyThere.length > 0 ? winChance([]) : 0;
+    const chanceWithoutHelp =
+      alreadyThere.length > 0
+        ? odds.forecastAfterStrikes(alreadyThere, defenders, mustCapture, declaredStrikes).winChance
+        : 0;
     const score =
       doctrine.offenceWeight * (believedChance - chanceWithoutHelp) * worth +
       forecast.defenderLoss * strategy.attack.enemyLossWeight -
       forecast.attackerLoss * strategy.attack.ownLossWeight -
       believedChance * captureAnger -
-      this.exposure(committed, defenderIds);
-    return { targetId, unitIds: force.map((unit) => unit.id), sealifts, winChance: forecast.winChance, score };
+      this.exposure(committed, defenderIds) -
+      strikeLauncherIds.length * strategy.missile.useCost;
+    return {
+      targetId,
+      unitIds: force.map((unit) => unit.id),
+      sealifts,
+      strikeLauncherIds,
+      winChance: forecast.winChance,
+      score,
+    };
   }
 
   /** The smallest force that makes the attack comfortable, taken first from places that can spare it. */

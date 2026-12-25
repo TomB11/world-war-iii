@@ -17,4 +17,6 @@ export interface AiContext {
   readonly doctrine: AiDoctrineTuning;
   readonly rules: RulesEngine;
   readonly odds: BattleOdds;
+  /** Whether this game's difficulty lets the AI sabotage factories (AiDifficultyPreset.sabotageEnabled). */
+  readonly canSabotage: boolean;
 }

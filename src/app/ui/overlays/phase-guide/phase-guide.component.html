@@ -1,27 +1,50 @@
 @if (phaseGuideStore.isOpen() && guide(); as currentGuide) {
   <div class="phase-guide" (click)="phaseGuideStore.close()">
-    <div class="phase-guide__card" (click)="$event.stopPropagation()">
-      <button type="button" class="phase-guide__close" title="Close" (click)="phaseGuideStore.close()">✕</button>
+    <div
+      class="phase-guide__card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="phase-guide-title"
+      [style.--phase-guide-columns]="columns()"
+      (click)="$event.stopPropagation()"
+    >
+      <button type="button" class="phase-guide__close" title="Close" aria-label="Close" (click)="phaseGuideStore.close()">✕</button>
 
-      <p class="phase-guide__kicker">Phase {{ phaseNumber() }} of {{ totalPhases }} · How to play</p>
-      <h1 class="phase-guide__title">{{ currentGuide.title }}</h1>
-      <p class="phase-guide__summary">{{ currentGuide.summary }}</p>
+      <header class="phase-guide__header">
+        <p class="phase-guide__kicker">Phase {{ phaseNumber() }} of {{ totalPhases }} · How to play</p>
+        <h1 id="phase-guide-title" class="phase-guide__title">{{ currentGuide.title }}</h1>
+        <p class="phase-guide__summary">{{ currentGuide.summary }}</p>
+      </header>
 
-      <ol class="phase-guide__steps">
-        @for (step of currentGuide.steps; track step) {
-          <li>{{ step }}</li>
-        }
-      </ol>
+      <div class="phase-guide__body">
+        <ol class="phase-guide__steps">
+          @for (step of currentGuide.steps; track step.image) {
+            <li class="phase-guide__step">
+              <img class="phase-guide__image" [src]="step.image" [alt]="step.alt" width="640" height="400" />
+              <div class="phase-guide__caption">
+                <span class="phase-guide__number" aria-hidden="true">{{ $index + 1 }}</span>
+                <div>
+                  <h2 class="phase-guide__step-title">{{ step.title }}</h2>
+                  <p class="phase-guide__step-text">{{ step.text }}</p>
+                </div>
+              </div>
+            </li>
+          }
+        </ol>
 
-      <p class="phase-guide__tip">💡 {{ currentGuide.tip }}</p>
+        <p class="phase-guide__tip">💡 {{ currentGuide.tip }}</p>
+      </div>
 
-      <label class="phase-guide__auto-toggle">
-        <input type="checkbox" [checked]="phaseGuideStore.autoShowEnabled()" (change)="toggleAutoShow($event)" />
-        Show automatically when a new phase starts
-      </label>
-      <p class="phase-guide__reopen-hint">You can reopen this any time with the <b>i</b> button next to the turn sequence.</p>
-
-      <button type="button" class="phase-guide__got-it" (click)="phaseGuideStore.close()">Got it</button>
+      <footer class="phase-guide__footer">
+        <div>
+          <label class="phase-guide__auto-toggle">
+            <input type="checkbox" [checked]="phaseGuideStore.autoShowEnabled()" (change)="toggleAutoShow($event)" />
+            Show automatically when a new phase starts
+          </label>
+          <p class="phase-guide__reopen-hint">Reopen any time with the <b>i</b> button next to the turn sequence.</p>
+        </div>
+        <button type="button" class="phase-guide__got-it" (click)="phaseGuideStore.close()">Got it</button>
+      </footer>
     </div>
   </div>
 }

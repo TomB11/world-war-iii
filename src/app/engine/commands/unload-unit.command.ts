@@ -20,7 +20,8 @@ import { applyForceCaptureSatisfactionPenalty, citizenSatisfactionDelta } from '
  *   held-a-full-round-before-producing rule as any other capture, section
  *   18), defended coast becomes contested (both armies co-locate), exactly
  *   like a land attack (section 8). A unit that can't capture alone
- *   (Helicopter) can't take an undefended coast by itself. The assault is
+ *   (Helicopter) can't take an undefended coast by itself. An aircraft with
+ *   canAttackShips may instead strike a sea zone holding hostile ships. The assault is
  *   logged in GameState.attackRecords, so CancelAttackCommand can undo it. The valid landing
  *   set for each phase comes from RulesEngine.getReachableUnloads.
  */
@@ -71,11 +72,6 @@ export class UnloadUnitCommand implements Command {
       return reject('This unit has no valid landing here');
     }
 
-    const targetRegion = state.regions[this.destinationRegionId];
-    if (!targetRegion) {
-      return reject(`Unknown region "${this.destinationRegionId}"`);
-    }
-
     const defenders = state.units.filter(
       (candidate) =>
         candidate.regionId === this.destinationRegionId &&
@@ -97,6 +93,12 @@ export class UnloadUnitCommand implements Command {
           }
         : candidate;
 
+    const targetRegion = state.regions[this.destinationRegionId];
+    const strikesShips = isAmphibiousAssault && defenders.length > 0 && this.destinationRegionId in state.seaZones;
+    if (!targetRegion && !strikesShips) {
+      return reject(`Unknown region "${this.destinationRegionId}"`);
+    }
+
     // PEACEFUL landing (Tactical Moves): friendly/empty coast, no combat.
     if (!isAmphibiousAssault) {
       return {
@@ -116,7 +118,7 @@ export class UnloadUnitCommand implements Command {
       launchedFromTransportId: unit.transportedBy,
     };
 
-    // AMPHIBIOUS ASSAULT onto a DEFENDED coast: contest (co-locate).
+    // AMPHIBIOUS ASSAULT onto a DEFENDED coast, or an aircraft striking ships at sea: contest (co-locate).
     if (defenders.length > 0) {
       return {
         state: {
@@ -133,6 +135,9 @@ export class UnloadUnitCommand implements Command {
 
     // AMPHIBIOUS ASSAULT onto an UNDEFENDED coast: this unit must be able to
     // take ground on its own (Helicopters can't, section 22).
+    if (!targetRegion) {
+      return reject(`Unknown region "${this.destinationRegionId}"`);
+    }
     if (unitDef?.canCapture === false) {
       return reject(`${unitDef.name} units cannot capture a region on their own`);
     }

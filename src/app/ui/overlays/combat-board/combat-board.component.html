@@ -104,14 +104,17 @@
               <span class="combat-board__result-laurel combat-board__result-laurel--right">❧</span>
             </div>
             <span class="combat-board__result-kicker">Battle Report · {{ regionLabel() }}</span>
-            <h2>{{ attackerWon() ? 'Victory' : 'Defeat' }}</h2>
+            <h2>{{ outcomeTitle() }}</h2>
             <p class="combat-board__outcome">{{ combatStore.combatOutcomeMessage() }}</p>
             <button type="button" class="combat-board__btn" (click)="close()">Return to Map</button>
           </div>
         } @else if (pendingMissileChoice()) {
           <p class="combat-board__prompt">
-            A Rocket System or Destroyer is declaring a missile strike here — choose which missile to fire, or resolve normal
-            combat instead.
+            @if (missilesToFire() > 1) {
+              {{ missilesToFire() }} missile launchers are striking this region — choose the missile for the next one.
+            } @else {
+              Your missile launcher is striking this region — choose which missile to fire.
+            }
           </p>
           <div class="combat-board__missile-choices">
             @for (missile of reserveMissiles(); track missile.unitId) {

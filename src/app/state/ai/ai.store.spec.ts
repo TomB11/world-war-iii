@@ -30,7 +30,7 @@ function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialG
     economyConfig: TEST_ECONOMY_CONFIG,
     aiStrategy: {} as unknown as InitialGameData['aiStrategy'],
     aiThreatTrack: THREAT_TRACK,
-    aiDifficulty: { presets: { hard: { startingTreasuryDelta: 0, treasuryPerTurn: 3, freeCyberAttackEveryNTurns: 0 } } },
+    aiDifficulty: { presets: { hard: { startingTreasuryDelta: 0, treasuryPerTurn: 3, freeCyberAttackEveryNTurns: 0, threatTrackEnabled: false, sabotageEnabled: false } } },
     aiSabotageEffects: {} as unknown as InitialGameData['aiSabotageEffects'],
     ...overrides,
   };
@@ -84,7 +84,7 @@ describe('AiStore', () => {
     }
     aiStore.setStaticAiData(data);
 
-    expect(aiStore.aiDifficultyPreset()).toEqual({ startingTreasuryDelta: 0, treasuryPerTurn: 3, freeCyberAttackEveryNTurns: 0 });
+    expect(aiStore.aiDifficultyPreset()).toEqual({ startingTreasuryDelta: 0, treasuryPerTurn: 3, freeCyberAttackEveryNTurns: 0, threatTrackEnabled: false, sabotageEnabled: false });
   });
 
   it('incrementThreat dispatches and reports a crossed threshold on level 1', async () => {

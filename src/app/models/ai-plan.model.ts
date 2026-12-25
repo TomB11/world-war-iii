@@ -14,8 +14,17 @@ export interface AiAttackPlan {
   /** Units that march, fly or sail into the target by themselves. */
   readonly unitIds: readonly string[];
   readonly sealifts: readonly AiSealift[];
+  /** Launchers whose missiles soften the target up first. */
+  readonly strikeLauncherIds: readonly string[];
   readonly winChance: number;
   readonly score: number;
+}
+
+/** One missile strike without a ground attack of its own. */
+export interface AiStrikePlan {
+  readonly launcherId: string;
+  readonly targetId: string;
+  readonly gain: number;
 }
 
 export interface AiPurchasePlan {

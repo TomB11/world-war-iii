@@ -13,7 +13,8 @@
  * to 'missileRoll') then 'missileRoll' (the armed missile sits visibly in
  * its hit-threshold column same as any other attacking unit; the player
  * clicks Roll themselves — FireMissileCommand — to resolve interception and
- * the hit roll, optionally landing on 'missileCasualty').
+ * the hit roll, optionally landing on 'missileCasualty'). It repeats once for
+ * every launcher that struck this region.
  *
  * Each round is a simultaneous exchange (PROJECT_RULES.md section 10):
  * attacker rolls, then defender rolls (with its full pre-casualty roster —
@@ -47,7 +48,7 @@ export interface CombatDieRoll {
 
 export type MissileOutcome = 'intercepted' | 'hit' | 'miss';
 
-/** The outcome of a fired missile — set once per battle and kept for display, since the missile sub-phase never repeats (PROJECT_RULES.md section 15). */
+/** The outcome of the last fired missile, kept for display until the next one is armed (PROJECT_RULES.md section 15). */
 export interface MissileResult {
   readonly missileId: string;
   /** Defender's interception roll — only rolled after a hit, and only if a defending Rocket System was in range; otherwise null. */

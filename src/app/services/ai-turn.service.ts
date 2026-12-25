@@ -9,7 +9,7 @@ import { AiStore } from '../state/ai/ai.store';
 import { routeTurnCycleEvents } from '../state/shared/route-turn-cycle-events';
 import { AiActionUnits } from '../models/ai-turn-summary.model';
 import { GamePhase, GameState } from '../models/game-state.model';
-import { AiAttackPlan, AiSealift, AiTransportOrder } from '../models/ai-plan.model';
+import { AiAttackPlan, AiSealift, AiStrikePlan, AiTransportOrder } from '../models/ai-plan.model';
 import { AiContext } from '../interfaces/ai-context';
 import { AiDecisionEngine } from '../engine/ai/ai-decision-engine';
 import { RulesEngine } from '../engine/rules-engine';
@@ -165,6 +165,7 @@ export class AiTurnService {
       doctrine: strategy.doctrines[state.aiConfig.doctrine],
       rules: this.rules,
       odds: this.decisionEngine.oddsFor(unitCatalog),
+      canSabotage: this.aiStore.aiDifficultyPreset()?.sabotageEnabled ?? false,
     };
   }
 
@@ -216,9 +217,13 @@ export class AiTurnService {
    * Rulebook "Threat Track": increments the shared counter and applies
    * whichever one-time bonus (if any) was just crossed. 'totalWar' isn't
    * applied here at all: IncrementThreatCommand itself sets the permanent
-   * aiConfig.totalWarActive flag, read later by runAttackMoves.
+   * aiConfig.totalWarActive flag, read later by runAttackMoves. Does nothing on
+   * difficulties without the Threat Track (everything below Nightmare).
    */
   private applyThreatIncrement(playerId: string): void {
+    if (!this.aiStore.isThreatTrackEnabled()) {
+      return;
+    }
     this.aiStore.incrementThreat(playerId);
     const threshold = this.aiStore.lastThreatCrossedThreshold();
     if (!threshold) {
@@ -385,7 +390,38 @@ export class AiTurnService {
         captures += 1;
       }
     }
+    this.launchStrikes(playerId);
     this.advancePhase(playerId);
+  }
+
+  /** Fires the missiles no ground attack needed at whatever they hurt most; several may hit the same region. */
+  private launchStrikes(playerId: string): void {
+    for (let plan = this.nextStrike(playerId); plan; plan = this.nextStrike(playerId)) {
+      if (!this.declareStrike(playerId, plan.launcherId, plan.targetId)) {
+        return;
+      }
+    }
+  }
+
+  private nextStrike(playerId: string): AiStrikePlan | null {
+    const context = this.context(playerId);
+    return context ? this.decisionEngine.planStrike(context) : null;
+  }
+
+  /** Declares one missile strike; returns whether it was accepted. */
+  private declareStrike(playerId: string, launcherId: string, targetId: string): boolean {
+    const state = this.gameCoreStore.state();
+    this.movementStore.attackRegion(playerId, launcherId, targetId);
+    const isDeclared = this.gameCoreStore.state()?.missileDeclarations[targetId]?.includes(launcherId) === true;
+    if (isDeclared && state) {
+      this.aiStore.narrateAiAction(playerId, {
+        kind: 'missile',
+        message: `Aimed a missile at ${this.locationName(targetId)}.`,
+        targetOwnerIds: this.hostileOwnerIds(state, targetId, playerId),
+        units: this.countUnits(state.units.filter((unit) => unit.id === launcherId).map((unit) => unit.unitId)),
+      });
+    }
+    return isDeclared;
   }
 
   /** Carries out one attack plan; returns whether any unit actually got there. */
@@ -393,6 +429,9 @@ export class AiTurnService {
     const stateBefore = this.gameCoreStore.state();
     if (!stateBefore) {
       return false;
+    }
+    for (const launcherId of plan.strikeLauncherIds) {
+      this.declareStrike(playerId, launcherId, plan.targetId);
     }
     for (const unitId of plan.unitIds) {
       this.movementStore.attackRegion(playerId, unitId, plan.targetId);
@@ -461,15 +500,12 @@ export class AiTurnService {
    * whenever a casualty step is pending, choosing via
    * AiDecisionEngine.pickCasualtyUnit) until each is fully decided — the
    * same gate AdvancePhaseCommand already holds a human to, never bypassed.
-   * Missile sub-phases ('missileChoice'/'missileRoll') are future build
-   * steps (the AI never declares a strike yet, so these should never occur
-   * from the AI's own attacks) — resolveCombatInRegion bails out rather than
-   * looping forever if one is ever encountered.
+   * Declared missiles are fired first, strongest one first.
    */
   private runAttackPhase(playerId: string): void {
     const state = this.gameCoreStore.state();
     if (state) {
-      for (const regionId of this.rules.getContestedRegionIds(state, playerId, this.gameCoreStore.factions())) {
+      for (const regionId of this.rules.getContestedRegionIds(state, playerId, this.gameCoreStore.factions(), this.gameCoreStore.units())) {
         this.resolveCombatInRegion(playerId, regionId);
       }
     }
@@ -481,6 +517,13 @@ export class AiTurnService {
     // Read before the first roll: afterwards the defenders may be dead and the region already ours.
     const stateBefore = this.gameCoreStore.state();
     const targetOwnerIds = stateBefore ? this.hostileOwnerIds(stateBefore, regionId, playerId) : [];
+    const factions = this.gameCoreStore.factions();
+    const isStandaloneStrike =
+      stateBefore !== null &&
+      this.rules.isStandaloneStrikePending(stateBefore, regionId, playerId, unitCatalog, factions);
+    const defendersBefore = (stateBefore?.units ?? []).filter(
+      (unit) => unit.regionId === regionId && unit.ownerId !== playerId && this.rules.isCombatParticipant(unit, unitCatalog),
+    ).length;
     for (let step = 0; step < MAX_COMBAT_STEPS_PER_REGION; step += 1) {
       const state = this.gameCoreStore.state();
       if (!state) {
@@ -514,12 +557,21 @@ export class AiTurnService {
       const defenders = state.units.filter(
         (unit) => unit.regionId === regionId && unit.ownerId !== playerId && this.rules.isCombatParticipant(unit, unitCatalog),
       );
-      if ((attackers.length === 0 || defenders.length === 0) && !state.combats[regionId]) {
-        this.narrateCombatOutcome(playerId, regionId, state, targetOwnerIds);
+      // A missile strike with no ground attack has no attackers in the region, yet still has to be fired.
+      const isStrikePending = this.rules.isStandaloneStrikePending(state, regionId, playerId, unitCatalog, factions);
+      if ((attackers.length === 0 || defenders.length === 0) && !state.combats[regionId] && !isStrikePending) {
+        if (isStandaloneStrike) {
+          this.narrateStrikeOutcome(playerId, regionId, defendersBefore - defenders.length, targetOwnerIds);
+        } else {
+          this.narrateCombatOutcome(playerId, regionId, state, targetOwnerIds);
+        }
         return;
       }
 
-      const combatStep = state.combats[regionId]?.step ?? 'attackerRoll';
+      const combatStep = (
+        state.combats[regionId] ??
+        this.rules.createInitialCombat(state, regionId, playerId, unitCatalog, factions)
+      ).step;
       switch (combatStep) {
         case 'submarineSurpriseRoll':
         case 'attackerRoll':
@@ -534,9 +586,18 @@ export class AiTurnService {
         case 'attackerCasualty':
           this.combatStore.removeCasualty(playerId, regionId, this.decisionEngine.pickCasualtyUnit(attackers, unitCatalog, state.regions[regionId] !== undefined));
           break;
-        case 'missileChoice':
+        case 'missileChoice': {
+          const context = this.context(playerId);
+          const missileId = context ? this.decisionEngine.pickMissile(context) : null;
+          if (!missileId) {
+            return;
+          }
+          this.combatStore.selectMissile(playerId, regionId, missileId);
+          break;
+        }
         case 'missileRoll':
-          return;
+          this.combatStore.fireMissile(playerId, regionId);
+          break;
       }
     }
     // eslint-disable-next-line no-console
@@ -682,6 +743,23 @@ export class AiTurnService {
       kind: 'hack',
       message: `${source} cyber attack against ${targetName} ${outcome}.`,
       targetOwnerIds: [targetPlayerId],
+    });
+  }
+
+  private narrateStrikeOutcome(
+    playerId: string,
+    regionId: string,
+    destroyed: number,
+    targetOwnerIds: readonly string[],
+  ): void {
+    const target = this.locationName(regionId);
+    this.aiStore.narrateAiAction(playerId, {
+      kind: 'missile',
+      message:
+        destroyed > 0
+          ? `Missile strike on ${target} destroyed ${destroyed} unit${destroyed === 1 ? '' : 's'}.`
+          : `Missile strike on ${target} destroyed nothing.`,
+      targetOwnerIds,
     });
   }
 

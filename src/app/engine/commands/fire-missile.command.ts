@@ -6,6 +6,7 @@ import { Faction } from '../../models/faction.model';
 import { MissileResult, RegionCombat } from '../../models/region-combat.model';
 import { RulesEngine } from '../rules-engine';
 import { hasInterceptor, resolveMissileStrike } from './shared/missile-resolution';
+import { endStandaloneStrike } from './shared/standalone-strike';
 
 /**
  * Rolls the missile a player armed via SelectMissileCommand (PROJECT_RULES.md
@@ -13,7 +14,8 @@ import { hasInterceptor, resolveMissileStrike } from './shared/missile-resolutio
  * see AttackCommand and GameState.missileDeclarations. Missiles resolve
  * before any other combat in the Attack Phase — this is always the first
  * thing that can happen in a fresh battle that has one pending (see
- * RulesEngine.hasPendingMissileStrike).
+ * RulesEngine.hasPendingMissileStrike). When several launchers struck the same
+ * region, the missile sub-phase repeats once per launcher.
  *
  * Resolved in one click: the attacker first rolls against the missile's own
  * attack value (Missile A hits on <= 2, Missile B on <= 4, both data-driven
@@ -23,8 +25,10 @@ import { hasInterceptor, resolveMissileStrike } from './shared/missile-resolutio
  * hot-seat convention used for every other "roll for the other side" step
  * this game). A surviving hit leaves exactly one casualty pending
  * for the defender to choose (RemoveCasualtyCommand, step 'missileCasualty');
- * a miss or interception moves straight into normal combat. The missile is
- * removed from Reserve either way, per section 15.
+ * a miss or interception moves on to the next launcher's missile, then into
+ * normal combat, or ends the battle when the strike stood alone (no own units
+ * in the region). The missile
+ * is removed from Reserve either way, per section 15.
  */
 export class FireMissileCommand implements Command {
   readonly type = 'FireMissile';
@@ -51,9 +55,10 @@ export class FireMissileCommand implements Command {
     }
 
     const regionUnits = state.units.filter((unit) => unit.regionId === this.regionId);
-    const attackers = regionUnits.filter((unit) => unit.ownerId === this.playerId);
+    const isStandalone = this.rules.isStandaloneStrikePending(state, this.regionId, this.playerId, this.unitCatalog, this.factions);
+    const hasAttackers = isStandalone || regionUnits.some((unit) => unit.ownerId === this.playerId);
     const defenders = regionUnits.filter((unit) => this.rules.isHostileTo(state, unit.ownerId, this.playerId, this.factions));
-    if (attackers.length === 0 || defenders.length === 0) {
+    if (!hasAttackers || defenders.length === 0) {
       return reject('This region has no pending battle');
     }
 
@@ -96,9 +101,18 @@ export class FireMissileCommand implements Command {
       attackRoll: resolution.attackRoll,
       outcome: resolution.outcome,
     };
+    // This launcher's strike is spent. The (possibly empty) list stays until the battle ends.
+    const [launcherUnitInstanceId, ...waitingLauncherIds] = state.missileDeclarations[this.regionId] ?? [];
+    const spentState: GameState = {
+      ...state,
+      randomSeed: resolution.nextSeed,
+      players: nextPlayers,
+      missileDeclarations: { ...state.missileDeclarations, [this.regionId]: waitingLauncherIds },
+    };
+    const hasNextMissile = this.rules.hasPendingMissileStrike(spentState, this.regionId, this.playerId, this.unitCatalog);
     const nextCombat: RegionCombat = {
       ...combat,
-      step: resolution.outcome === 'hit' ? 'missileCasualty' : 'attackerRoll',
+      step: resolution.outcome === 'hit' ? 'missileCasualty' : hasNextMissile ? 'missileChoice' : 'attackerRoll',
       pendingDefenderCasualties: resolution.outcome === 'hit' ? 1 : 0,
       armedMissileUnitId: null,
       missileResult,
@@ -107,7 +121,6 @@ export class FireMissileCommand implements Command {
     // The launcher never physically enters the battle (PROJECT_RULES.md
     // section 15) — its region only lives in missileDeclarations, purely so
     // the map can animate a projectile traveling from there to the battle.
-    const launcherUnitInstanceId = state.missileDeclarations[this.regionId];
     const launcherRegionId = launcherUnitInstanceId
       ? this.rules.getUnitInstance(state, launcherUnitInstanceId)?.regionId
       : undefined;
@@ -122,14 +135,16 @@ export class FireMissileCommand implements Command {
       },
       ...(launcherRegionId ? [{ type: 'MissileFired' as const, regionId: this.regionId, launcherRegionId }] : []),
     ];
-    return {
-      state: {
-        ...state,
-        randomSeed: resolution.nextSeed,
-        players: nextPlayers,
-        combats: { ...state.combats, [this.regionId]: nextCombat },
-      },
-      events,
+    const firedState: GameState = {
+      ...spentState,
+      combats: { ...state.combats, [this.regionId]: nextCombat },
     };
+    // With no units of its own in the region, nothing is left to fight on with after the last missile.
+    if (isStandalone && resolution.outcome !== 'hit' && !hasNextMissile) {
+      const outcome = combat.defenderCasualties.length > 0 ? 'hit' : resolution.outcome;
+      const ended = endStandaloneStrike(firedState, this.regionId, this.playerId, outcome);
+      return { state: ended.state, events: [...events, ended.event] };
+    }
+    return { state: firedState, events };
   }
 }

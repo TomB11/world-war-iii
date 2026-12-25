@@ -209,6 +209,8 @@ export interface RegionCombatResolvedEvent {
   readonly attackerId: string;
   readonly captured: boolean;
   readonly attackerWon: boolean;
+  /** Only for a missile strike that stood alone: how it ended (PROJECT_RULES.md section 15). */
+  readonly standaloneStrikeOutcome?: MissileOutcome;
 }
 
 export interface MissileStrikeResolvedEvent {
@@ -216,7 +218,7 @@ export interface MissileStrikeResolvedEvent {
   readonly regionId: string;
   readonly missileId: string;
   readonly attackRoll: number | null;
-  readonly outcome: 'hit' | 'miss' | 'intercepted';
+  readonly outcome: MissileOutcome;
 }
 
 /** Solo Command Mode: the shared AI Threat Track increased by 1 (see engine/commands/increment-threat.command.ts). */

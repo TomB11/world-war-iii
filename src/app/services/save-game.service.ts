@@ -34,12 +34,24 @@ function isGameState(value: unknown): value is GameState {
   );
 }
 
+/** Saves from before several launchers could strike one region hold a single launcher id instead of a list. */
+function missileDeclarationsOf(state: GameState): GameState['missileDeclarations'] {
+  const saved: Readonly<Record<string, string | readonly string[]>> = state.missileDeclarations;
+  return Object.fromEntries(
+    Object.entries(saved).map(([regionId, launchers]) => [
+      regionId,
+      typeof launchers === 'string' ? [launchers] : launchers,
+    ]),
+  );
+}
+
 /** Saves written before a field existed lack it — fill in the empty default so the engine never sees `undefined`. */
 function withDefaults(state: GameState): GameState {
   return {
     ...state,
     attackRecords: Array.isArray(state.attackRecords) ? state.attackRecords : [],
     tacticalMoveRecords: Array.isArray(state.tacticalMoveRecords) ? state.tacticalMoveRecords : [],
+    missileDeclarations: missileDeclarationsOf(state),
     teamVictoryOnly: state.teamVictoryOnly === true,
   };
 }

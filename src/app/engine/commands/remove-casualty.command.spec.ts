@@ -68,7 +68,7 @@ describe('RemoveCasualtyCommand', () => {
           hadFoughtBefore: false,
         },
       ],
-      missileDeclarations: { battleground: 'rocket-1', 'other-battle': 'rocket-2' },
+      missileDeclarations: { battleground: ['rocket-1'], 'other-battle': ['rocket-2'] },
     });
 
     const command = new RemoveCasualtyCommand('attacker', 'battleground', 'def-1', catalog, TEST_ECONOMY_CONFIG);
@@ -80,7 +80,7 @@ describe('RemoveCasualtyCommand', () => {
     expect(result.state.combats['battleground']).toBeUndefined();
     expect(result.state.units.some((u) => u.id === 'def-1')).toBe(false);
     expect(result.state.attackRecords.map((record) => record.toRegionId)).toEqual(['other-battle']);
-    expect(result.state.missileDeclarations).toEqual({ 'other-battle': 'rocket-2' });
+    expect(result.state.missileDeclarations).toEqual({ 'other-battle': ['rocket-2'] });
 
     const attacker = must(result.state.players.find((p) => p.id === 'attacker'), 'expected attacker in players');
     const defender = must(result.state.players.find((p) => p.id === 'defender'), 'expected defender in players');

@@ -1,9 +1,11 @@
+import { drawMissileTrajectory } from './missile-trajectory-renderer';
 import { GameConfig } from '../../../config/game.config';
 import { Faction } from '../../../models/faction.model';
 import { Region, RegionPoint } from '../../../models/region.model';
 import { SeaZone } from '../../../models/sea-zone.model';
 import { UnitInstance } from '../../../models/unit-instance.model';
 import { MapGeometry } from '../interaction/map-geometry';
+import { MissileStrikePreview } from '../../../interfaces/missile-strike-preview';
 import { MapPoint, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
 import { DRAG_GHOST_ICON_SIZE_PX } from './unit-icon-config';
 import { UnitIconLookup, drawUnitCluster, drawUnitIcon } from './unit-icon-renderer';
@@ -44,8 +46,8 @@ export interface MapDrawParams {
   readonly contestedRegionIds: ReadonlySet<string>;
   /** The same battles as contestedRegionIds, resolved to their region/sea zone for the big battle markers. */
   readonly contestedLocations: readonly (Region | SeaZone)[];
-  /** Declared-but-unfired Rocket System missile strikes (PROJECT_RULES.md section 15), launcher region -> target region, drawn as a trajectory line. */
-  readonly missileStrikePreviews: readonly { readonly launcherRegionId: string; readonly targetRegionId: string }[];
+  /** Declared-but-unfired missile strikes (PROJECT_RULES.md section 15), launcher region/sea zone -> target region, drawn as arcs (missile-trajectory-renderer.ts). */
+  readonly missileStrikePreviews: readonly MissileStrikePreview[];
   /** This turn's Attack Moves attacks as from -> to routes, drawn as animated arrows (see MapUiStore.attackTrajectories). */
   readonly attackTrajectories: readonly {
     readonly fromRegionId: string;
@@ -167,8 +169,8 @@ export class MapRenderer {
 
     const loadTargets = params.draggingUnit?.loadTargets;
     for (const seaZone of params.seaZones) {
-      const isLoadTarget = loadTargets?.has(seaZone.id) ?? false;
       const isAttackDropTarget = attackTargets.includes(seaZone.id);
+      const isLoadTarget = !isAttackDropTarget && (loadTargets?.has(seaZone.id) ?? false);
       const isLegalDropTarget =
         isLoadTarget ||
         isAttackDropTarget ||
@@ -207,19 +209,28 @@ export class MapRenderer {
       drawBattleSpotlight(context, params.contestedLocations, view.scale, this.config);
     }
 
-    for (const preview of params.missileStrikePreviews) {
-      const from = params.regionsById[preview.launcherRegionId];
-      const to = params.regionsById[preview.targetRegionId];
-      if (from && to) {
-        this.drawMissileTrajectory(context, from.position, to.position, view.scale);
-      }
-    }
-
     for (const route of params.attackTrajectories) {
       const from = params.regionsById[route.fromRegionId]?.position ?? params.seaZonesById[route.fromRegionId]?.position;
       const to = params.regionsById[route.toRegionId]?.position ?? params.seaZonesById[route.toRegionId]?.position;
       if (from && to) {
         this.drawAttackTrajectory(context, from, to, view.scale, params.now, route.captured);
+      }
+    }
+
+    // After the attack arrows: a strike may support an attack on the same target, and must stay visible above it.
+    for (const preview of params.missileStrikePreviews) {
+      // A Destroyer launches from its sea zone, a Rocket System from land.
+      const from = (params.regionsById[preview.launcherRegionId] ?? params.seaZonesById[preview.launcherRegionId])?.position;
+      const to = params.regionsById[preview.targetRegionId]?.position;
+      if (from && to) {
+        drawMissileTrajectory(
+          context,
+          { x: from.x * w, y: from.y * h },
+          { x: to.x * w, y: to.y * h },
+          view.scale,
+          params.now,
+          preview.lane,
+        );
       }
     }
 
@@ -730,59 +741,6 @@ export class MapRenderer {
     context.strokeStyle = '#ffffff';
     context.lineJoin = 'round';
     context.stroke();
-    context.restore();
-  }
-
-  /**
-   * A dashed orange line + arrowhead from a Rocket System's region to the
-   * region it declared a missile strike on (PROJECT_RULES.md section 15) —
-   * the launcher itself never moves, so this is the only visible sign of
-   * the pending strike until its battle opens in the Attack Phase.
-   */
-  private drawMissileTrajectory(
-    context: CanvasRenderingContext2D,
-    fromPoint: RegionPoint,
-    toPoint: RegionPoint,
-    scale: number,
-  ): void {
-    const w = this.config.mapViewBoxWidth;
-    const h = this.config.mapViewBoxHeight;
-    const fromX = fromPoint.x * w;
-    const fromY = fromPoint.y * h;
-    const toX = toPoint.x * w;
-    const toY = toPoint.y * h;
-    const color = '#4fb8e0';
-
-    context.save();
-    context.setLineDash([8 / scale, 6 / scale]);
-    context.lineWidth = 2 / scale;
-    context.strokeStyle = color;
-    context.beginPath();
-    context.moveTo(fromX, fromY);
-    context.lineTo(toX, toY);
-    context.stroke();
-    context.restore();
-
-    const angle = Math.atan2(toY - fromY, toX - fromX);
-    const arrowLength = 12 / scale;
-    context.save();
-    context.fillStyle = color;
-    context.beginPath();
-    context.moveTo(toX, toY);
-    context.lineTo(
-      toX - arrowLength * Math.cos(angle - Math.PI / 6),
-      toY - arrowLength * Math.sin(angle - Math.PI / 6),
-    );
-    context.lineTo(
-      toX - arrowLength * 0.6 * Math.cos(angle),
-      toY - arrowLength * 0.6 * Math.sin(angle),
-    );
-    context.lineTo(
-      toX - arrowLength * Math.cos(angle + Math.PI / 6),
-      toY - arrowLength * Math.sin(angle + Math.PI / 6),
-    );
-    context.closePath();
-    context.fill();
     context.restore();
   }
 }

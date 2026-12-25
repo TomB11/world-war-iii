@@ -36,7 +36,7 @@
 
     <div class="game-screen__status" aria-label="Active player indicators">
       <div class="game-screen__status-item"><wwiii-citizen-satisfaction-track /></div>
-      @if (gameCoreStore.state()?.aiConfig) {
+      @if (aiStore.isThreatTrackEnabled()) {
         <div class="game-screen__status-item"><wwiii-threat-track /></div>
       }
       <div class="game-screen__status-item"><wwiii-hack-level-indicator /></div>

@@ -3,6 +3,8 @@ import { AiPlacement, AiPurchasePlan } from '../../models/ai-plan.model';
 import { PlayerState } from '../../models/player.model';
 import { UnitInstance } from '../../models/unit-instance.model';
 import { AiPositionBoard } from './ai-position-board';
+import { AiAttackPlanner } from './ai-attack-planner';
+import { attackMovesPreview, bestStrike, launcherTargets } from './ai-missile.util';
 import { overseasAppeal, strandedUnits } from './ai-fleet-planner';
 import { isCapitalLost } from './ai-region-worth.util';
 import { misjudgement } from './ai-noise.util';
@@ -28,6 +30,8 @@ export class AiReinforcementPlanner {
   private readonly strandedByZone: ReadonlyMap<string, number>;
   private readonly bestOverseasAppeal: number;
   private readonly plannedShips: { readonly unitId: string; readonly zoneId: string }[] = [];
+  private readonly plannedMissileIds: string[] = [];
+  private readonly missileGains = new Map<string, number>();
   private nextPlannedId = 0;
 
   constructor(private readonly context: AiContext) {
@@ -80,7 +84,15 @@ export class AiReinforcementPlanner {
         const costOf = (unitId: string): number => unitCatalog[unitId]?.cost ?? Infinity;
         const affordable = catalogue.filter((unitId) => costOf(unitId) <= money && !this.isOverShare(unitId));
         const best = this.bestOption(affordable, (option) => option.gain / costOf(option.unitId));
-        if (!best || best.gain / costOf(best.unitId) < minimumGainPerCost) {
+        const unitValue = best ? best.gain / costOf(best.unitId) : 0;
+        const missile = this.bestMissile(money);
+        if (missile && missile.value >= Math.max(unitValue, minimumGainPerCost)) {
+          this.plannedMissileIds.push(missile.unitId);
+          unitIds.push(missile.unitId);
+          money -= costOf(missile.unitId);
+          continue;
+        }
+        if (!best || unitValue < minimumGainPerCost) {
           break;
         }
         this.commit(best);
@@ -93,6 +105,59 @@ export class AiReinforcementPlanner {
     const roomToImprove = strategy.publicSpending.surplusTarget - player.citizenSatisfaction - publicSpending;
     publicSpending += Math.max(0, Math.min(surplus, roomToImprove));
     return { publicSpending: Math.floor(publicSpending), unitIds };
+  }
+
+  /** The missile that adds the most to this turn's attacks for its price, or null when no launcher could use another one. */
+  private bestMissile(money: number): { readonly unitId: string; readonly value: number } | null {
+    let best: { unitId: string; value: number } | null = null;
+    for (const definition of Object.values(this.context.unitCatalog)) {
+      if (definition.category !== 'missile' || definition.cost > money) {
+        continue;
+      }
+      const value = this.missileGain(definition.id) / definition.cost;
+      if (value > (best?.value ?? 0)) {
+        best = { unitId: definition.id, value };
+      }
+    }
+    return best;
+  }
+
+  /** What one more such missile is worth in the coming Attack Moves: a better ground attack, or a strike of its own. */
+  private missileGain(missileId: string): number {
+    const { strategy, rules, state, playerId, unitCatalog } = this.context;
+    const held = rules.countMissilesInReserve(state, playerId, unitCatalog) + this.plannedMissileIds.length;
+    const key = `${missileId}|${this.plannedMissileIds.join(',')}`;
+    const known = this.missileGains.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const before = attackMovesPreview(this.context, this.plannedMissileIds);
+    const after = attackMovesPreview(this.context, [...this.plannedMissileIds, missileId]);
+    const usableLaunchers = [...launcherTargets(after).values()].filter((targets) => targets.length > 0).length;
+    let gain = 0;
+    if (held < Math.min(strategy.missile.maximumMissiles, usableLaunchers)) {
+      const attackScore = (context: AiContext): number =>
+        new AiAttackPlanner(context, 0).bestAttack(new Set())?.score ?? 0;
+      gain =
+        Math.max(attackScore(after) - attackScore(before), bestStrike(after)?.gain ?? 0) *
+        strategy.missile.purchaseWeight *
+        this.context.doctrine.offenceWeight *
+        misjudgement(this.context, missileId);
+    }
+    this.missileGains.set(key, gain);
+    return gain;
+  }
+
+  /** Extra worth of a launcher while the AI has too few of them to use missiles well. */
+  private launcherGain(unitId: string): number {
+    const { unitCatalog, strategy, doctrine } = this.context;
+    if (!unitCatalog[unitId]?.canDeclareMissile) {
+      return 0;
+    }
+    const owned = [...this.ownedCounts]
+      .filter(([id]) => unitCatalog[id]?.canDeclareMissile)
+      .reduce((total, [, count]) => total + count, 0);
+    return owned < strategy.missile.maximumLaunchers ? strategy.missile.launcherGain * doctrine.offenceWeight : 0;
   }
 
   /** Where every unit in Reserve goes, most useful placement first. Units no factory has room for stay in Reserve. */
@@ -166,13 +231,15 @@ export class AiReinforcementPlanner {
     }
     if (category !== 'naval') {
       const unit = this.newUnit(unitId, '');
+      const launcherGain = this.launcherGain(unitId);
       return [...this.capacity]
         .filter(([, left]) => left > 0)
         .map(([regionId]) => ({
           unitId,
           destinationId: regionId,
           factoryRegionId: regionId,
-          gain: this.board.gainOf(unit, regionId) * misjudgement(this.context, `${unitId}:${regionId}`),
+          gain:
+            (this.board.gainOf(unit, regionId) + launcherGain) * misjudgement(this.context, `${unitId}:${regionId}`),
         }));
     }
     const isShipTransport = (this.context.unitCatalog[unitId]?.transportCapacity ?? 0) > 0;

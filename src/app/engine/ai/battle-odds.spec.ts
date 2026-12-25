@@ -2,6 +2,18 @@ import { AI_TEST_UNITS } from './ai-test-fixtures';
 import { BattleOdds } from './battle-odds';
 
 describe('BattleOdds', () => {
+  it('lets missiles destroy the cheapest defenders before the battle', () => {
+    const odds = new BattleOdds(AI_TEST_UNITS);
+    const tank = { unitId: 'tank' };
+    const infantry = { unitId: 'infantry' };
+    expect(odds.forecastAfterStrikes([tank], [infantry], true, [1]).winChance).toBe(1);
+    expect(odds.forecastAfterStrikes([tank], [tank, infantry], true, [1]).winChance).toBeCloseTo(
+      odds.forecast([tank], [tank], true).winChance,
+    );
+    const alone = odds.forecastAfterStrikes([], [infantry], true, [0.5]);
+    expect(alone).toEqual({ winChance: 0, attackerLoss: 0, defenderLoss: AI_TEST_UNITS['infantry'].cost / 2 });
+  });
+
   const odds = new BattleOdds(AI_TEST_UNITS);
   const army = (...unitIds: string[]) => unitIds.map((unitId) => ({ unitId }));
 

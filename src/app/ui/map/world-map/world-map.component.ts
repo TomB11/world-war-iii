@@ -685,7 +685,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     this.animationRafHandle = requestAnimationFrame(tick);
   }
 
-  /** Drag/placement targets and attack arrows are animated (see MapRenderer's target highlights and drawAttackTrajectory), which needs the repaint loop. */
+  /** Drag/placement targets, attack arrows and missile arcs are animated (see MapRenderer's target highlights, drawAttackTrajectory and drawMissileTrajectory), which needs the repaint loop. */
   private hasPulsingTargets(): boolean {
     const drag = this.draggingUnit ?? this.mapUiStore.externalDrag();
     if (
@@ -700,7 +700,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     if ((this.mapUiStore.pendingAction()?.destinations.length ?? 0) > 0) {
       return true;
     }
-    return this.mapUiStore.attackTrajectories().length > 0;
+    return this.mapUiStore.attackTrajectories().length > 0 || this.mapUiStore.missileStrikePreviews().length > 0;
   }
 
   /** Every region/sea zone with an unresolved battle, for the battle markers and their hit-testing. */

@@ -42,9 +42,11 @@ export class SelectMissileCommand implements Command {
     }
 
     const regionUnits = state.units.filter((unit) => unit.regionId === this.regionId);
-    const attackers = regionUnits.filter((unit) => unit.ownerId === this.playerId);
+    const hasAttackers =
+      regionUnits.some((unit) => unit.ownerId === this.playerId) ||
+      this.rules.isStandaloneStrikePending(state, this.regionId, this.playerId, this.unitCatalog, this.factions);
     const defenders = regionUnits.filter((unit) => this.rules.isHostileTo(state, unit.ownerId, this.playerId, this.factions));
-    if (attackers.length === 0 || defenders.length === 0) {
+    if (!hasAttackers || defenders.length === 0) {
       return reject('This region has no pending battle');
     }
 
@@ -65,8 +67,15 @@ export class SelectMissileCommand implements Command {
     if (!player || !reserveEntry || reserveEntry.quantity <= 0) {
       return reject(`You have no "${missileDef.name}" in Reserve`);
     }
+    // Armed missiles leave Reserve only when fired, so one could otherwise be promised to two battles.
+    const armedElsewhere = Object.values(state.combats).filter(
+      (other) => other.regionId !== this.regionId && other.armedMissileUnitId === this.missileUnitId,
+    ).length;
+    if (reserveEntry.quantity <= armedElsewhere) {
+      return reject(`Your last "${missileDef.name}" is already armed for another strike`);
+    }
 
-    const nextCombat: RegionCombat = { ...combat, step: 'missileRoll', armedMissileUnitId: this.missileUnitId };
+    const nextCombat: RegionCombat = { ...combat, step: 'missileRoll', armedMissileUnitId: this.missileUnitId, missileResult: null };
     const events: readonly GameEngineEvent[] = [{ type: 'CombatRoundRolled', regionId: this.regionId }];
     return {
       state: { ...state, combats: { ...state.combats, [this.regionId]: nextCombat } },

@@ -21,9 +21,10 @@ describe('AttackCommand — Rocket System missile declaration (PROJECT_RULES.md 
     return { state, result: command.execute(state) };
   }
 
-  it('rejects a Rocket System declaring on a defended region its own side is not already attacking', () => {
+  it('lets a Rocket System strike a defended region its own side is not attacking', () => {
     const { result } = run(
       {
+        players: [player({ id: 'attacker', reserve: [{ unitId: 'missile-a', quantity: 1 }] }), player({ id: 'defender' })],
         regions: {
           home: region({ id: 'home', ownerId: 'attacker', neighbors: ['front'] }),
           front: region({ id: 'front', ownerId: 'defender', neighbors: ['home'] }),
@@ -38,13 +39,9 @@ describe('AttackCommand — Rocket System missile declaration (PROJECT_RULES.md 
     );
 
     expect(result.events).toEqual([
-      {
-        type: 'MovementRejected',
-        playerId: 'attacker',
-        reason: 'A Rocket System can only support an attack your own units have already opened on that region',
-      },
+      { type: 'MissileStrikeDeclared', playerId: 'attacker', regionId: 'front', unitInstanceId: 'launcher-1' },
     ]);
-    expect(result.state.missileDeclarations['front']).toBeUndefined();
+    expect(result.state.missileDeclarations['front']).toEqual(['launcher-1']);
   });
 
   it('rejects a Rocket System declaring a strike when its Reserve holds no missiles', () => {
@@ -98,7 +95,7 @@ describe('AttackCommand — Rocket System missile declaration (PROJECT_RULES.md 
     expect(result.events).toEqual([
       { type: 'MissileStrikeDeclared', playerId: 'attacker', regionId: 'front', unitInstanceId: 'launcher-1' },
     ]);
-    expect(result.state.missileDeclarations['front']).toBe('launcher-1');
+    expect(result.state.missileDeclarations['front']).toEqual(['launcher-1']);
 
     const launcher = result.state.units.find((u) => u.id === 'launcher-1');
     expect(launcher?.regionId).toBe('home');
@@ -162,7 +159,7 @@ describe('AttackCommand — Rocket System missile declaration (PROJECT_RULES.md 
     expect(result.events).toEqual([
       { type: 'MissileStrikeDeclared', playerId: 'attacker', regionId: 'far', unitInstanceId: 'launcher-1' },
     ]);
-    expect(result.state.missileDeclarations['far']).toBe('launcher-1');
+    expect(result.state.missileDeclarations['far']).toEqual(['launcher-1']);
 
     const launcher = result.state.units.find((u) => u.id === 'launcher-1');
     expect(launcher?.regionId).toBe('home');
@@ -250,7 +247,7 @@ describe('AttackCommand — Destroyer missile declaration', () => {
       },
     ]);
     expect(result.state.units.find((unit) => unit.id === 'destroyer-1')?.regionId).toBe('sea');
-    expect(result.state.missileDeclarations['front']).toBe('destroyer-1');
+    expect(result.state.missileDeclarations['front']).toEqual(['destroyer-1']);
   });
 
   it('attacks an enemy fleet normally instead of trying to launch a land missile', () => {

@@ -37,7 +37,7 @@ const DIFFICULTY_OPTIONS: readonly DifficultyOption[] = [
   { id: 'easy', name: 'Easy', description: 'AI starts with -5 money and often misjudges its chances.' },
   { id: 'normal', name: 'Normal', description: 'Standard rules.' },
   { id: 'hard', name: 'Hard', description: 'AI gains +3 money each turn and rarely misjudges its chances.' },
-  { id: 'nightmare', name: 'Nightmare', description: 'AI gains +5 money each turn and a free cyber attack every second turn, and never misjudges its chances.' },
+  { id: 'nightmare', name: 'Nightmare', description: 'AI gains +5 money each turn and a free cyber attack every second turn, can sabotage factories, grows stronger through the Threat Track, and never misjudges its chances.' },
 ];
 
 /**
