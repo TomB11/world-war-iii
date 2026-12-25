@@ -2,25 +2,36 @@ import { UnitDefinition } from '../../models/unit.model';
 import { UnitInstance } from '../../models/unit-instance.model';
 
 /**
- * Solo Command Mode's casualty-choice heuristic, used for the AI's own side
- * of the RemoveCasualtyCommand loop (whichever side must remove a unit this
- * round): sacrifices the cheapest unit first, preserving the strongest
- * survivors for the rest of the battle. `candidates` must be non-empty —
- * callers only invoke this when a casualty step is actually pending, which
- * guarantees at least one unit is present to remove.
+ * The order in which a side gives up its units: cheapest first. With
+ * `protectCapturer`, its best ground-holding unit goes last, because a battle
+ * won with only aircraft left standing captures nothing. BattleOdds assumes
+ * exactly this order, so an estimate matches how the AI then fights.
  */
+export function casualtyOrder<T extends { readonly unitId: string }>(
+  units: readonly T[],
+  unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  protectCapturer: boolean,
+): readonly T[] {
+  const costOf = (unit: T): number => unitCatalog[unit.unitId]?.cost ?? 0;
+  const order = [...units].sort((a, b) => costOf(a) - costOf(b));
+  if (!protectCapturer) {
+    return order;
+  }
+  for (let index = order.length - 1; index >= 0; index -= 1) {
+    if (unitCatalog[order[index].unitId]?.canCapture !== false) {
+      const [capturer] = order.splice(index, 1);
+      order.push(capturer);
+      break;
+    }
+  }
+  return order;
+}
+
+/** The unit to remove next. `candidates` must be non-empty — callers only ask while a casualty is pending. */
 export function chooseCasualtyUnit(
   candidates: readonly UnitInstance[],
   unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  protectCapturer = false,
 ): string {
-  let cheapest = candidates[0];
-  let cheapestCost = unitCatalog[cheapest.unitId]?.cost ?? 0;
-  for (const candidate of candidates.slice(1)) {
-    const cost = unitCatalog[candidate.unitId]?.cost ?? 0;
-    if (cost < cheapestCost) {
-      cheapest = candidate;
-      cheapestCost = cost;
-    }
-  }
-  return cheapest.id;
+  return casualtyOrder(candidates, unitCatalog, protectCapturer)[0].id;
 }

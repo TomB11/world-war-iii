@@ -38,8 +38,6 @@ export interface UnitDefinition {
   readonly canDeclareMissile?: boolean;
   /** For a missile (category 'missile') only: how many hops away a Rocket System holding one in Reserve may declare a strike (PROJECT_RULES.md section 16 — Missile B's longer range). Defaults to 1 when absent. */
   readonly missileRange?: number;
-  /** Solo Command Mode only: whether this unit counts as "tank or fighter support" for the AI's attack-conditions check (rulebook section 3 — Tank, Fighter). Defaults to false when absent. */
-  readonly aiAttackSupport?: boolean;
   /** Enemy naval unit ids that block this vessel from submerging through their sea zone. */
   readonly navalBypassBlockedUnitIds?: readonly string[];
   /** Whether an attack opened by this unit receives a submarine surprise-first roll. */

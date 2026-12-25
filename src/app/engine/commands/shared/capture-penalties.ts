@@ -41,3 +41,18 @@ export function applyForceCaptureSatisfactionPenalty(
     return candidate;
   });
 }
+
+/** The Citizen Satisfaction change each player actually received (after clamping), so AttackRecord can reverse it exactly. */
+export function citizenSatisfactionDelta(
+  before: readonly PlayerState[],
+  after: readonly PlayerState[],
+): Readonly<Record<string, number>> {
+  const delta: Record<string, number> = {};
+  for (const candidate of after) {
+    const previous = before.find((player) => player.id === candidate.id);
+    if (previous && previous.citizenSatisfaction !== candidate.citizenSatisfaction) {
+      delta[candidate.id] = candidate.citizenSatisfaction - previous.citizenSatisfaction;
+    }
+  }
+  return delta;
+}

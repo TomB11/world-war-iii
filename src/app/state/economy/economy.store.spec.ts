@@ -14,10 +14,7 @@ function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialG
     factions: [faction({ id: 'p1', teamId: 'team-east' }), faction({ id: 'p2', teamId: 'team-west' })],
     units: { infantry: unitDef({ id: 'infantry', cost: 3 }) },
     economyConfig: TEST_ECONOMY_CONFIG,
-    aiPurchaseChart: {} as unknown as InitialGameData['aiPurchaseChart'],
-    aiOrderTable: {} as unknown as InitialGameData['aiOrderTable'],
-    aiAttackConditions: {} as unknown as InitialGameData['aiAttackConditions'],
-    aiCyberActionTable: {} as unknown as InitialGameData['aiCyberActionTable'],
+    aiStrategy: {} as unknown as InitialGameData['aiStrategy'],
     aiThreatTrack: {} as unknown as InitialGameData['aiThreatTrack'],
     aiDifficulty: { presets: {} },
     aiSabotageEffects: {} as unknown as InitialGameData['aiSabotageEffects'],
@@ -91,5 +88,15 @@ describe('EconomyStore', () => {
     economyStore.reactToEvents([{ type: 'RegionCaptured', playerId: 'p1', regionId: 'home', previousOwnerId: null }]);
 
     expect(economyStore.purchaseRejectionReason()).toBeNull();
+  });
+
+  it('a closed economy window opens again when the turn moves on', () => {
+    const { economyStore } = setup();
+    economyStore.setWindowOpen(false);
+    expect(economyStore.windowOpen()).toBe(false);
+
+    economyStore.reactToEvents([{ type: 'TurnEnded', previousPlayerId: 'p1', nextPlayerId: 'p2', turnNumber: 1 }]);
+
+    expect(economyStore.windowOpen()).toBe(true);
   });
 });

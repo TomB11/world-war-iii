@@ -6,7 +6,23 @@
       <p class="victory-banner__detail">
         Captured {{ status.starCount }} white-star region{{ status.starCount === 1 ? '' : 's' }}
       </p>
-      <button type="button" class="victory-banner__menu-btn" (click)="returnToMenu()">Return to Menu</button>
+      @if (status.type === 'solo') {
+        <p class="victory-banner__detail">
+          Their alliance holds {{ gameCoreStore.teamStarCount(status.winnerId) }} of the
+          {{ gameCoreStore.economyConfig()?.teamVictoryStarCount }} stars needed for an alliance victory.
+          End the game here, or play on until an alliance wins?
+        </p>
+        <div class="victory-banner__actions">
+          <button type="button" class="victory-banner__btn" (click)="gameCoreStore.continueToTeamVictory()">
+            Continue to Alliance Victory
+          </button>
+          <button type="button" class="victory-banner__btn victory-banner__btn--secondary" (click)="returnToMenu()">
+            End Game
+          </button>
+        </div>
+      } @else {
+        <button type="button" class="victory-banner__btn" (click)="returnToMenu()">Return to Menu</button>
+      }
     </div>
   </div>
 }

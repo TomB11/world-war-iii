@@ -20,4 +20,14 @@ describe('chooseCasualtyUnit', () => {
     const candidates = [unitInstance({ id: 'only', unitId: 'tank', ownerId: 'p1', regionId: 'front' })];
     expect(chooseCasualtyUnit(candidates, catalog)).toBe('only');
   });
+
+  it('keeps the last unit able to hold ground alive when the battle is about capturing', () => {
+    const withAircraft = { ...catalog, fighter: unitDef({ id: 'fighter', cost: 9, canCapture: false }) };
+    const candidates = [
+      unitInstance({ id: 'u-infantry', unitId: 'infantry', ownerId: 'p1', regionId: 'front' }),
+      unitInstance({ id: 'u-fighter', unitId: 'fighter', ownerId: 'p1', regionId: 'front' }),
+    ];
+    expect(chooseCasualtyUnit(candidates, withAircraft, true)).toBe('u-fighter');
+    expect(chooseCasualtyUnit(candidates, withAircraft, false)).toBe('u-infantry');
+  });
 });

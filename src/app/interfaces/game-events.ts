@@ -1,7 +1,5 @@
 import { GamePhase } from '../models/game-state.model';
 import { AttackRecordKind } from '../models/attack-record.model';
-import { AiOrderAction } from '../models/ai-order.model';
-import { AiCyberAction } from '../models/ai-cyber-action.model';
 import { ThreatThreshold } from '../models/ai-threat-track.model';
 import { AiSabotageEffect } from '../models/ai-sabotage.model';
 import { MissileOutcome } from '../models/region-combat.model';
@@ -221,31 +219,6 @@ export interface MissileStrikeResolvedEvent {
   readonly outcome: 'hit' | 'miss' | 'intercepted';
 }
 
-/** Solo Command Mode: the AI rolled its Purchase Chart for this Buy Units phase (see engine/commands/roll-ai-purchase-chart.command.ts). */
-export interface AiPurchaseChartRolledEvent {
-  readonly type: 'AiPurchaseChartRolled';
-  readonly playerId: string;
-  readonly roll: number;
-  readonly specialRoll: number | null;
-  readonly unitIds: readonly string[];
-}
-
-/** Solo Command Mode: the AI rolled its "Determine AI Order" die for this turn (see engine/commands/roll-ai-order.command.ts). */
-export interface AiOrderRolledEvent {
-  readonly type: 'AiOrderRolled';
-  readonly playerId: string;
-  readonly roll: number;
-  readonly action: AiOrderAction;
-}
-
-/** Solo Command Mode: the AI rolled its Cyber & Political Action for this Cyber Attack Phase (see engine/commands/roll-ai-cyber-action.command.ts). */
-export interface AiCyberActionRolledEvent {
-  readonly type: 'AiCyberActionRolled';
-  readonly playerId: string;
-  readonly roll: number;
-  readonly action: AiCyberAction;
-}
-
 /** Solo Command Mode: the shared AI Threat Track increased by 1 (see engine/commands/increment-threat.command.ts). */
 export interface ThreatIncreasedEvent {
   readonly type: 'ThreatIncreased';
@@ -331,9 +304,6 @@ export type GameEngineEvent =
   | PhaseAdvanceRejectedEvent
   | RegionCombatResolvedEvent
   | MissileStrikeResolvedEvent
-  | AiPurchaseChartRolledEvent
-  | AiOrderRolledEvent
-  | AiCyberActionRolledEvent
   | ThreatIncreasedEvent
   | TreasuryGrantedEvent
   | FreeUnitsGrantedEvent

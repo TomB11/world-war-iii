@@ -121,6 +121,7 @@ export function testState(overrides: Partial<GameState> = {}): GameState {
     sabotagedRegionIds: [],
     attackRecords: [],
     tacticalMoveRecords: [],
+    teamVictoryOnly: false,
     ...overrides,
   };
 }

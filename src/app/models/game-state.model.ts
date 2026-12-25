@@ -71,4 +71,6 @@ export interface GameState {
   readonly attackRecords: readonly AttackRecord[];
   /** This turn's reversible Tactical Moves, oldest first. Cleared when the Tactical Moves phase ends. */
   readonly tacticalMoveRecords: readonly TacticalMoveRecord[];
+  /** True once the player chose to play on past a solo win — only a team victory ends the game then (ContinueToTeamVictoryCommand). */
+  readonly teamVictoryOnly: boolean;
 }

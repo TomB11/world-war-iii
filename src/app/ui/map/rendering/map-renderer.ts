@@ -14,6 +14,7 @@ import { ActiveUnitMove, unitMovePosition } from './unit-move-renderer';
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from './flag-transition';
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 import { drawAmbientClouds, drawWavingFlag } from './ambient-map-animation';
+import { drawBattleMarkers, drawBattleSpotlight } from './battle-marker-renderer';
 import { drawMapBuildings, MapBuildingImageLookup } from './map-building-renderer';
 
 export interface MapDrawParams {
@@ -41,6 +42,8 @@ export interface MapDrawParams {
   readonly movableUnitIds: ReadonlySet<string>;
   /** Regions with an unresolved Attack Phase battle — only these are highlighted/clickable while phase === 'attack' (PROJECT_RULES.md sections 9-14). */
   readonly contestedRegionIds: ReadonlySet<string>;
+  /** The same battles as contestedRegionIds, resolved to their region/sea zone for the big battle markers. */
+  readonly contestedLocations: readonly (Region | SeaZone)[];
   /** Declared-but-unfired Rocket System missile strikes (PROJECT_RULES.md section 15), launcher region -> target region, drawn as a trajectory line. */
   readonly missileStrikePreviews: readonly { readonly launcherRegionId: string; readonly targetRegionId: string }[];
   /** This turn's Attack Moves attacks as from -> to routes, drawn as animated arrows (see MapUiStore.attackTrajectories). */
@@ -200,6 +203,10 @@ export class MapRenderer {
       }
     }
 
+    if (params.contestedLocations.length > 0) {
+      drawBattleSpotlight(context, params.contestedLocations, view.scale, this.config);
+    }
+
     for (const preview of params.missileStrikePreviews) {
       const from = params.regionsById[preview.launcherRegionId];
       const to = params.regionsById[preview.targetRegionId];
@@ -246,6 +253,8 @@ export class MapRenderer {
       const color = params.factions[unit.ownerId]?.color ?? '#888888';
       drawUnitIcon(context, unit.unitId, point.x, point.y, DRAG_GHOST_ICON_SIZE_PX / view.scale, unit.ownerId, color, view.scale, params.getUnitIcon);
     }
+
+    drawBattleMarkers(context, params.contestedLocations, view, params.now, this.config);
 
     if (params.activeProjectiles.length > 0) {
       drawProjectiles(
@@ -331,7 +340,7 @@ export class MapRenderer {
     // so a contested fleet reads as clickable/urgent exactly like a contested
     // land region does.
     if (flags.isContested) {
-      this.drawBattleHighlight(context, scale, now, cx + radius * 0.75, cy - radius * 0.75, () => {
+      this.drawBattleHighlight(context, scale, now, () => {
         context.arc(cx, cy, radius, 0, Math.PI * 2);
       });
     }
@@ -353,17 +362,15 @@ export class MapRenderer {
   }
 
   /**
-   * Eye-catching pending-battle marker shared by land regions and sea zones:
-   * a pulsing red glow + solid ring, the marching-ants dashes on top, and a
-   * crossed-swords badge at the given corner. `trace` adds the outline path
-   * (rect/arc) to the context.
+   * Pending-battle outline shared by land regions and sea zones: a pulsing
+   * red glow + solid ring with marching-ants dashes on top. The large badge
+   * is drawn separately, above all units (battle-marker-renderer.ts).
+   * `trace` adds the outline path (rect/arc) to the context.
    */
   private drawBattleHighlight(
     context: CanvasRenderingContext2D,
     scale: number,
     now: number,
-    badgeX: number,
-    badgeY: number,
     trace: () => void,
   ): void {
     const pulse = 0.5 + 0.5 * Math.sin(now / 220);
@@ -388,22 +395,6 @@ export class MapRenderer {
     context.beginPath();
     trace();
     context.stroke();
-    context.restore();
-
-    const badgeRadius = 11 / scale;
-    context.save();
-    context.beginPath();
-    context.arc(badgeX, badgeY, badgeRadius, 0, Math.PI * 2);
-    context.fillStyle = `rgba(200, 40, 35, ${0.85 + 0.15 * pulse})`;
-    context.fill();
-    context.lineWidth = 1.5 / scale;
-    context.strokeStyle = '#ffffff';
-    context.stroke();
-    context.fillStyle = '#ffffff';
-    context.font = `${13 / scale}px Segoe UI Symbol, Segoe UI, sans-serif`;
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText('⚔', badgeX, badgeY + 0.5 / scale);
     context.restore();
   }
 
@@ -642,7 +633,7 @@ export class MapRenderer {
       const pulse = 0.5 + 0.5 * Math.sin(now / 220);
       context.fillStyle = `rgba(255, 59, 48, ${0.22 + 0.2 * pulse})`;
       context.fillRect(left, top, boxWidth, boxHeight);
-      this.drawBattleHighlight(context, scale, now, left + boxWidth, top, () => {
+      this.drawBattleHighlight(context, scale, now, () => {
         context.rect(left, top, boxWidth, boxHeight);
       });
     }
@@ -657,7 +648,8 @@ export class MapRenderer {
       });
     }
 
-    if (flags.isSelected || flags.isHovered || flags.isNeighbor || flags.isLegalDropTarget || flags.isContested) {
+    // A contested region's name is on its battle badge, which would cover this one.
+    if (!flags.isContested && (flags.isSelected || flags.isHovered || flags.isNeighbor || flags.isLegalDropTarget)) {
       context.fillStyle = '#e6e9f0';
       context.font = `${11 / scale}px Segoe UI, Roboto, sans-serif`;
       context.textAlign = 'center';

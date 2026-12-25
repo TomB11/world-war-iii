@@ -2,24 +2,27 @@ import { Command, CommandResult } from '../../interfaces/command';
 import { GameState } from '../../models/game-state.model';
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { UnitDefinition } from '../../models/unit.model';
+import { AttackRecord } from '../../models/attack-record.model';
 import { UnitInstance } from '../../models/unit-instance.model';
 import { EconomyConfig } from '../../models/economy-config.model';
 import { Faction } from '../../models/faction.model';
 import { RulesEngine } from '../rules-engine';
-import { applyForceCaptureSatisfactionPenalty } from './shared/capture-penalties';
+import { applyForceCaptureSatisfactionPenalty, citizenSatisfactionDelta } from './shared/capture-penalties';
 
 /**
- * Disembarks a unit from its transport onto a coastal region bordering the
- * transport's sea zone (PROJECT_RULES.md section 30), costing the unit one
- * movement point (the landing IS its move for the turn). Phase-dependent:
+ * Disembarks a unit from its transport (PROJECT_RULES.md section 30). A
+ * land/support unit lands on a coast bordering the transport's sea zone for
+ * one movement point; an aircraft takes off and may fly as far as its
+ * remaining movement allows, paying the distance flown. Phase-dependent:
  * - Tactical Moves: a peaceful landing onto a friendly or empty coast.
  * - Attack Moves: an amphibious ASSAULT onto a hostile coast (section 7) —
  *   undefended coast is captured (stamped with capturedOnTurn, same
  *   held-a-full-round-before-producing rule as any other capture, section
  *   18), defended coast becomes contested (both armies co-locate), exactly
  *   like a land attack (section 8). A unit that can't capture alone
- *   (Helicopter) can't take an undefended coast by itself. The valid landing
- *   set for each phase comes from RulesEngine.getUnloadDestinations.
+ *   (Helicopter) can't take an undefended coast by itself. The assault is
+ *   logged in GameState.attackRecords, so CancelAttackCommand can undo it. The valid landing
+ *   set for each phase comes from RulesEngine.getReachableUnloads.
  */
 export class UnloadUnitCommand implements Command {
   readonly type = 'UnloadUnit';
@@ -61,7 +64,10 @@ export class UnloadUnitCommand implements Command {
       return reject('This unit has no movement remaining to disembark this turn');
     }
 
-    if (!this.rules.getUnloadDestinations(state, unit, this.factions).includes(this.destinationRegionId)) {
+    const cost = this.rules
+      .getReachableUnloads(state, unit, this.unitCatalog, this.factions)
+      .get(this.destinationRegionId);
+    if (cost === undefined) {
       return reject('This unit has no valid landing here');
     }
 
@@ -78,7 +84,7 @@ export class UnloadUnitCommand implements Command {
     const isAmphibiousAssault = state.phase === 'attackMoves';
 
     // The disembarking unit always leaves the transport, lands in the target
-    // region, spends one movement point, and (on an assault) is marked as
+    // region, pays the movement cost, and (on an assault) is marked as
     // having fought this turn.
     const disembark = (candidate: UnitInstance): UnitInstance =>
       candidate.id === this.unitInstanceId
@@ -86,7 +92,7 @@ export class UnloadUnitCommand implements Command {
             ...candidate,
             transportedBy: null,
             regionId: this.destinationRegionId,
-            movesRemaining: candidate.movesRemaining - 1,
+            movesRemaining: candidate.movesRemaining - cost,
             hasFoughtThisTurn: isAmphibiousAssault ? true : candidate.hasFoughtThisTurn,
           }
         : candidate;
@@ -100,11 +106,24 @@ export class UnloadUnitCommand implements Command {
     }
 
     const unitDef = this.unitCatalog[unit.unitId];
+    const assaultRecord: AttackRecord = {
+      kind: 'contest',
+      unitInstanceId: this.unitInstanceId,
+      fromRegionId: unit.regionId,
+      toRegionId: this.destinationRegionId,
+      movesBefore: unit.movesRemaining,
+      hadFoughtBefore: unit.hasFoughtThisTurn,
+      launchedFromTransportId: unit.transportedBy,
+    };
 
     // AMPHIBIOUS ASSAULT onto a DEFENDED coast: contest (co-locate).
     if (defenders.length > 0) {
       return {
-        state: { ...state, units: state.units.map(disembark) },
+        state: {
+          ...state,
+          units: state.units.map(disembark),
+          attackRecords: [...state.attackRecords, assaultRecord],
+        },
         events: [
           { type: 'UnitUnloaded', unitInstanceId: this.unitInstanceId },
           { type: 'RegionContested', playerId: this.playerId, regionId: this.destinationRegionId },
@@ -144,6 +163,16 @@ export class UnloadUnitCommand implements Command {
         },
         units: state.units.map(disembark),
         players: nextPlayers,
+        attackRecords: [
+          ...state.attackRecords,
+          {
+            ...assaultRecord,
+            kind: 'capture',
+            previousOwnerId,
+            previousCapturedOnTurn: targetRegion.capturedOnTurn,
+            satisfactionDelta: citizenSatisfactionDelta(state.players, nextPlayers),
+          },
+        ],
       },
       events,
     };

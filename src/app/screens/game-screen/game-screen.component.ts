@@ -21,9 +21,11 @@ import { SubmarineEncounterComponent } from '../../ui/overlays/submarine-encount
 import { UnitQuantityPickerComponent } from '../../ui/overlays/unit-quantity-picker/unit-quantity-picker.component';
 import { TreasuryOverviewComponent } from '../../ui/panels/treasury-overview/treasury-overview.component';
 import { SaveLoadPanelComponent } from '../../ui/panels/save-load-panel/save-load-panel.component';
+import { MusicToggleComponent } from '../../ui/shared/music-toggle/music-toggle.component';
 import { GameCoreStore } from '../../state/core/game-core.store';
 import { AiStore } from '../../state/ai/ai.store';
 import { CombatStore } from '../../state/combat/combat.store';
+import { EconomyStore } from '../../state/economy/economy.store';
 import { MapUiStore } from '../../state/map/map-ui.store';
 import { AiTurnService } from '../../services/ai-turn.service';
 import { SaveGameService } from '../../services/save-game.service';
@@ -53,6 +55,7 @@ import { SaveGameService } from '../../services/save-game.service';
     UnitQuantityPickerComponent,
     SaveLoadPanelComponent,
     TreasuryOverviewComponent,
+    MusicToggleComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './game-screen.component.html',
@@ -63,6 +66,7 @@ export class GameScreenComponent implements OnInit {
   protected readonly phaseGuideStore = inject(PhaseGuideStore);
   private readonly aiStore = inject(AiStore);
   private readonly combatStore = inject(CombatStore);
+  private readonly economyStore = inject(EconomyStore);
   protected readonly mapUiStore = inject(MapUiStore);
   private readonly saveGameService = inject(SaveGameService);
   /** Unused directly — injecting forces AiTurnService's constructor (and its state-watching effect) to run for the lifetime of a game, exactly like GameCoreStore itself is force-instantiated here. */
@@ -72,6 +76,9 @@ export class GameScreenComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     // The feature stores are root-scoped, so UI state from a previous game (an open combat board, a selection, an armed deploy) would otherwise leak into this one.
     this.combatStore.closeCombat();
+    this.aiStore.beginAiTurnLog();
+    this.aiStore.dismissAiTurnSummary();
+    this.economyStore.setWindowOpen(true);
     this.mapUiStore.setSelected(null);
     this.mapUiStore.clearPendingAction();
     this.mapUiStore.endExternalDrag();
@@ -80,5 +87,6 @@ export class GameScreenComponent implements OnInit {
     if (data) {
       this.aiStore.setStaticAiData(data);
     }
+    this.mapUiStore.focusActiveCapital();
   }
 }

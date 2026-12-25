@@ -39,6 +39,7 @@
           <button type="button" class="main-menu__btn" (click)="openManual()">Manual</button>
           <button type="button" class="main-menu__btn" (click)="openPrologue()">Prologue</button>
           <button type="button" class="main-menu__btn main-menu__btn--danger" (click)="exit()">Quit</button>
+          <wwiii-music-toggle class="main-menu__music" [labelled]="true" />
         </div>
         <input
           #saveFileInput

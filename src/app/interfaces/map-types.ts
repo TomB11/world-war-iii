@@ -5,6 +5,12 @@ export interface ViewTransform {
   readonly panY: number;
 }
 
+/** A one-shot request for the map to pan/zoom to a region or sea zone; `id` grows with each request. */
+export interface MapFocusRequest {
+  readonly id: number;
+  readonly locationId: string;
+}
+
 /** A point in map-unit pixel space (0..mapViewBoxWidth/Height) — NOT the normalized 0..1 RegionPoint. */
 export interface MapPoint {
   readonly x: number;

@@ -13,7 +13,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
     title: 'Buy Units',
     summary: 'Spend your treasury on forces. Nothing you buy lands on the map yet — it waits in your Reserve.',
     steps: [
-      'Check your treasury in the Economy panel.',
+      'Check your treasury in the Economy window. Drag it by its title bar, or close it, to see the map.',
       'Buy the units or missiles you want — they go to your Reserve.',
       'Optionally spend money to raise Citizen Satisfaction (1 money = 1 point).',
       'Press "Advance Phase" when you are done.',
@@ -49,7 +49,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
       'Missile strikes are resolved first.',
       'An undefended region is captured immediately.',
       'A defended region is contested — open its combat board and roll the dice.',
-      'Press "Advance Phase" once every battle is finished.',
+      'Press "Advance Phase" once every battle is finished — until then it takes you to one that is still open.',
     ],
     tip: 'Capturing by force lowers Citizen Satisfaction; political takeover does not.',
   },

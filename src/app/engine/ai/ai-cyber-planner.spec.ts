@@ -1,0 +1,53 @@
+import { GameState } from '../../models/game-state.model';
+import { player, region, testState } from '../test-fixtures';
+import { expectedLoot, pickHackTarget, planCyberAction } from './ai-cyber-planner';
+import { aiContext } from './ai-test-fixtures';
+
+describe('AI cyber planning', () => {
+  const context = (state: Partial<GameState>) => aiContext(testState({ phase: 'cyberAttack', ...state }));
+
+  it('weighs both the wealth and the security of a rival, and never hacks a teammate', () => {
+    const players = [
+      player({ id: 'p1' }),
+      player({ id: 'p2', treasury: 500, hackLevel: 4 }),
+      player({ id: 'p3', treasury: 90, hackLevel: 1 }),
+      player({ id: 'p4', treasury: 20, hackLevel: 4 }),
+    ];
+    expect(pickHackTarget(context({ players }))).toBe('p4');
+    expect(expectedLoot(players[2])).toBeCloseTo(3.5 / 6, 10);
+  });
+
+  it('finishes a neutral region it has already started on, even next to an untouched richer one', () => {
+    const plan = planCyberAction(
+      context({
+        players: [player({ id: 'p1' }), player({ id: 'p3' })],
+        regions: {
+          home: region({ id: 'home', ownerId: 'p1', neighbors: ['started', 'richer'] }),
+          started: region({ id: 'started', value: 3, influenceTokens: { p1: 1 }, neighbors: ['home'] }),
+          richer: region({ id: 'richer', value: 4, neighbors: ['home'] }),
+        },
+      }),
+    );
+    expect(plan).toEqual({ action: 'influence', targetRegionId: 'started' });
+  });
+
+  it('leaves a region its teammate is working on alone', () => {
+    const plan = planCyberAction(
+      context({
+        players: [player({ id: 'p1' }), player({ id: 'p2' })],
+        regions: { shared: region({ id: 'shared', value: 6, influenceTokens: { p2: 1 } }) },
+      }),
+    );
+    expect(plan).toBeNull();
+  });
+
+  it('does not waste money on a hopeless hack but uses free sabotage', () => {
+    const plan = planCyberAction(
+      context({
+        players: [player({ id: 'p1' }), player({ id: 'p3', treasury: 50, hackLevel: 1 })],
+        regions: { plant: region({ id: 'plant', ownerId: 'p3', factory: 6 }) },
+      }),
+    );
+    expect(plan).toEqual({ action: 'sabotage', targetPlayerId: 'p3', targetRegionId: 'plant' });
+  });
+});

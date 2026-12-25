@@ -1,144 +1,129 @@
-import { GameState } from '../../models/game-state.model';
+import { AiContext } from '../../interfaces/ai-context';
+import {
+  AiAttackPlan,
+  AiCyberPlan,
+  AiPlacement,
+  AiPurchasePlan,
+  AiTacticalMove,
+  AiTransportOrder,
+} from '../../models/ai-plan.model';
 import { UnitDefinition } from '../../models/unit.model';
 import { UnitInstance } from '../../models/unit-instance.model';
-import { Faction } from '../../models/faction.model';
-import { RulesEngine } from '../rules-engine';
-import { AiOrderAction } from '../../models/ai-order.model';
-import { AiAttackConditionsData } from '../../models/ai-attack-conditions.model';
-import { getCommittingUnitIds, pickAttackTargetRegion } from './ai-order-targets.util';
-import { evaluateAttackConditions, hasExpectedAttackAdvantage } from './ai-attack-conditions';
-import { chooseTacticalDestination, pickMostThreatenedDestination } from './ai-tactical-move.util';
+import { AiAttackPlanner } from './ai-attack-planner';
 import { chooseCasualtyUnit } from './ai-casualty-choice.util';
-import { NavalAssaultPlan, pickNavalAssaultPlan } from './ai-naval-assault.util';
-import { pickHackTarget, pickInfluenceTarget, pickRichestEnemyRegion } from './ai-cyber-targets.util';
+import { pickHackTarget, pickMissileTarget, planCyberAction } from './ai-cyber-planner';
+import { planEscort, planTransportOrder } from './ai-fleet-planner';
+import { AiPositionBoard } from './ai-position-board';
+import { AiReinforcementPlanner } from './ai-reinforcement-planner';
+import { isTransport } from './ai-situation.util';
+import { BattleOdds } from './battle-odds';
 
 /**
- * Solo Command Mode's decision engine: pure TypeScript, zero Angular/DOM,
- * mirroring RulesEngine's style — answers "what should the AI do" questions
- * for services/ai-turn.service.ts by composing the small pure util files in
- * this folder. It never mutates state or rolls dice itself (that stays in
- * Commands, to keep GameState.randomSeed the sole source of determinism);
- * it only picks *what/who* the orchestration service should then dispatch
- * through GameStore's normal public methods.
+ * Solo Command Mode's decision engine: pure TypeScript, zero Angular/DOM.
+ * It first reads the situation on the map (AiThreatMap: what can hit us;
+ * AiPositionBoard: what our units protect and threaten) and derives every
+ * decision of the turn from it — spending, attacks, landings, movement,
+ * placement and cyber actions. It never mutates state or rolls dice itself
+ * (that stays in Commands, to keep GameState.randomSeed the sole source of
+ * determinism); services/ai-turn.service.ts carries the plans out through the
+ * stores' normal public methods. All weights live in data/ai-strategy.json.
  */
 export class AiDecisionEngine {
-  pickAttackTargetRegion(
-    state: GameState,
-    playerId: string,
-    action: AiOrderAction,
-    unitCatalog: Readonly<Record<string, UnitDefinition>>,
-    factions: Readonly<Record<string, Faction>>,
-    rules: RulesEngine,
-    excludedTargetRegionIds: ReadonlySet<string> = new Set(),
-  ): string | null {
-    return pickAttackTargetRegion(state, playerId, action, unitCatalog, factions, rules, excludedTargetRegionIds);
+  private odds: BattleOdds | null = null;
+
+  /** Battle odds are cached for as long as the unit catalog stays the same. */
+  oddsFor(unitCatalog: Readonly<Record<string, UnitDefinition>>): BattleOdds {
+    if (!this.odds?.isFor(unitCatalog)) {
+      this.odds = new BattleOdds(unitCatalog);
+    }
+    return this.odds;
   }
 
-  getCommittingUnitIds(
-    state: GameState,
-    playerId: string,
-    targetRegionId: string,
-    unitCatalog: Readonly<Record<string, UnitDefinition>>,
-    factions: Readonly<Record<string, Faction>>,
-    rules: RulesEngine,
-  ): readonly string[] {
-    return getCommittingUnitIds(state, playerId, targetRegionId, unitCatalog, factions, rules);
+  planPurchases(context: AiContext): AiPurchasePlan {
+    return new AiReinforcementPlanner(context).planPurchases();
   }
 
-  evaluateAttackConditions(
-    state: GameState,
-    playerId: string,
-    targetRegionId: string,
-    committingUnitIds: readonly string[],
-    unitCatalog: Readonly<Record<string, UnitDefinition>>,
-    factions: Readonly<Record<string, Faction>>,
-    conditionsData: AiAttackConditionsData,
-    rules: RulesEngine,
-  ): boolean {
-    return evaluateAttackConditions(
-      state,
-      playerId,
-      targetRegionId,
-      committingUnitIds,
-      unitCatalog,
-      factions,
-      conditionsData,
-      rules,
+  planPlacements(context: AiContext): readonly AiPlacement[] {
+    return new AiReinforcementPlanner(context).planPlacements();
+  }
+
+  /** How many attacks this doctrine makes per turn at most, given good enough targets. */
+  attackLimit(context: AiContext): number {
+    const { attack } = context.strategy;
+    return (
+      attack.attacksPerTurn +
+      context.doctrine.extraAttacks +
+      (context.state.aiConfig?.totalWarActive ? attack.totalWarExtraAttacks : 0)
     );
   }
 
-  hasExpectedAttackAdvantage(
-    state: GameState,
-    playerId: string,
-    targetRegionId: string,
-    committingUnitIds: readonly string[],
+  planAttack(
+    context: AiContext,
+    excludedTargetIds: ReadonlySet<string>,
+    capturesThisTurn: number,
+  ): AiAttackPlan | null {
+    return new AiAttackPlanner(context, capturesThisTurn).bestAttack(excludedTargetIds);
+  }
+
+  planCyberAction(context: AiContext): AiCyberPlan | null {
+    return planCyberAction(context);
+  }
+
+  pickHackTarget(context: AiContext): string | null {
+    return pickHackTarget(context);
+  }
+
+  pickMissileTarget(context: AiContext): string | null {
+    return pickMissileTarget(context);
+  }
+
+  /** Moves for every land and air unit that would be more useful elsewhere, each taking the earlier ones into account. */
+  planTacticalMoves(context: AiContext): readonly AiTacticalMove[] {
+    const { state, playerId, rules, unitCatalog, factions, strategy } = context;
+    const board = new AiPositionBoard(context);
+    const moves: AiTacticalMove[] = [];
+    for (const unit of state.units) {
+      if (
+        unit.ownerId !== playerId ||
+        unit.transportedBy !== null ||
+        unit.hasFoughtThisTurn ||
+        unit.movesRemaining <= 0 ||
+        unitCatalog[unit.unitId]?.category === 'naval'
+      ) {
+        continue;
+      }
+      board.remove(unit, unit.regionId);
+      let regionId = unit.regionId;
+      let bestGain = board.gainOf(unit, regionId) + strategy.positioning.minimumMoveGain;
+      for (const candidateId of rules.getTacticalMoveDestinations(state, unit, unitCatalog, factions)) {
+        const gain = board.gainOf(unit, candidateId);
+        if (gain > bestGain) {
+          regionId = candidateId;
+          bestGain = gain;
+        }
+      }
+      board.add(unit, regionId);
+      if (regionId !== unit.regionId) {
+        moves.push({ unitId: unit.id, regionId });
+      }
+    }
+    return moves;
+  }
+
+  planTransportOrder(context: AiContext, ship: UnitInstance): AiTransportOrder | null {
+    return planTransportOrder(context, ship, new AiPositionBoard(context));
+  }
+
+  /** Where a warship should sail during Tactical Moves, or null to stay. */
+  planEscort(context: AiContext, ship: UnitInstance): string | null {
+    return isTransport(context, ship) ? null : planEscort(context, ship);
+  }
+
+  pickCasualtyUnit(
+    candidates: readonly UnitInstance[],
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
-    minimumRatio: number,
-    rules: RulesEngine,
-  ): boolean {
-    return hasExpectedAttackAdvantage(
-      state,
-      playerId,
-      targetRegionId,
-      committingUnitIds,
-      unitCatalog,
-      minimumRatio,
-      rules,
-    );
-  }
-
-  pickTacticalDestination(
-    state: GameState,
-    unit: UnitInstance,
-    unitCatalog: Readonly<Record<string, UnitDefinition>>,
-    factions: Readonly<Record<string, Faction>>,
-    rules: RulesEngine,
-  ): string | null {
-    return chooseTacticalDestination(state, unit, unitCatalog, factions, rules);
-  }
-
-  pickCasualtyUnit(candidates: readonly UnitInstance[], unitCatalog: Readonly<Record<string, UnitDefinition>>): string {
-    return chooseCasualtyUnit(candidates, unitCatalog);
-  }
-
-  pickNavalAssaultPlan(
-    state: GameState,
-    playerId: string,
-    unitCatalog: Readonly<Record<string, UnitDefinition>>,
-    factions: Readonly<Record<string, Faction>>,
-    rules: RulesEngine,
-  ): NavalAssaultPlan | null {
-    return pickNavalAssaultPlan(state, playerId, unitCatalog, factions, rules);
-  }
-
-  pickHackTarget(
-    state: GameState,
-    playerId: string,
-    factions: Readonly<Record<string, Faction>>,
-    rules: RulesEngine,
-  ): string | null {
-    return pickHackTarget(state, playerId, factions, rules);
-  }
-
-  pickInfluenceTarget(state: GameState, playerId: string, rules: RulesEngine): string | null {
-    return pickInfluenceTarget(state, playerId, rules);
-  }
-
-  pickRichestEnemyRegion(
-    state: GameState,
-    playerId: string,
-    factions: Readonly<Record<string, Faction>>,
-    rules: RulesEngine,
-  ): string | null {
-    return pickRichestEnemyRegion(state, playerId, factions, rules);
-  }
-
-  pickMostThreatenedDestination(
-    state: GameState,
-    playerId: string,
-    destinations: readonly string[],
-    rules: RulesEngine,
-  ): string | null {
-    return pickMostThreatenedDestination(state, playerId, destinations, rules);
+    protectCapturer: boolean,
+  ): string {
+    return chooseCasualtyUnit(candidates, unitCatalog, protectCapturer);
   }
 }

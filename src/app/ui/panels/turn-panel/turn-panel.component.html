@@ -12,9 +12,9 @@
     @if (gameCoreStore.activePlayer()) {
       <dl>
         <dt>Treasury</dt>
-        <dd>{{ treasury() }}</dd>
+        <dd><wwiii-bitcoin-icon /> {{ treasury() }}</dd>
         <dt>Income</dt>
-        <dd>+{{ gameCoreStore.projectedIncome() }} / turn</dd>
+        <dd><wwiii-bitcoin-icon /> +{{ gameCoreStore.projectedIncome() }} / turn</dd>
         <dt>Regions</dt>
         <dd>{{ ownedRegionCount() }}</dd>
         <dt>Victory Stars</dt>

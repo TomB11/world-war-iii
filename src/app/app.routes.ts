@@ -1,33 +1,43 @@
-import { Routes } from '@angular/router';
+import { Routes } from "@angular/router";
 
 export const routes: Routes = [
   {
-    path: '',
+    path: "",
     loadComponent: () =>
-      import('./screens/main-menu/main-menu.component').then((m) => m.MainMenuComponent),
+      import("./screens/main-menu/main-menu.component").then(
+        (m) => m.MainMenuComponent,
+      ),
   },
   {
-    path: 'game-mode',
+    path: "game-mode",
     loadComponent: () =>
-      import('./screens/game-mode/game-mode.component').then((m) => m.GameModeComponent),
+      import("./screens/game-mode/game-mode.component").then(
+        (m) => m.GameModeComponent,
+      ),
   },
   {
-    path: 'choose-side',
+    path: "choose-side",
     loadComponent: () =>
-      import('./screens/choose-side/choose-side.component').then((m) => m.ChooseSideComponent),
+      import("./screens/choose-side/choose-side.component").then(
+        (m) => m.ChooseSideComponent,
+      ),
   },
   {
-    path: 'solo-setup',
+    path: "solo-setup",
     loadComponent: () =>
-      import('./screens/solo-setup/solo-setup.component').then((m) => m.SoloSetupComponent),
+      import("./screens/solo-setup/solo-setup.component").then(
+        (m) => m.SoloSetupComponent,
+      ),
   },
   {
-    path: 'game',
+    path: "game",
     loadComponent: () =>
-      import('./screens/game-screen/game-screen.component').then((m) => m.GameScreenComponent),
+      import("./screens/game-screen/game-screen.component").then(
+        (m) => m.GameScreenComponent,
+      ),
   },
   {
-    path: '**',
-    redirectTo: '',
+    path: "**",
+    redirectTo: "",
   },
 ];

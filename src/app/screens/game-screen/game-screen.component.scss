@@ -219,6 +219,7 @@ wwiii-phase-stepper {
   cursor: pointer;
 
   &:hover {
+    color: #0b0e14;
     background: var(--wwiii-accent-hover);
   }
 }
@@ -267,8 +268,13 @@ wwiii-region-info-panel {
 wwiii-advance-phase-bar {
   display: block;
   flex: 0 0 auto;
+  /* Stays in view when the panels above it are taller than the sidebar. */
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   margin-top: auto;
-  padding-top: 10px;
+  padding: 10px 0 4px;
+  background: #0d121c;
   border-top: 1px solid rgba(138, 160, 188, 0.16);
 }
 

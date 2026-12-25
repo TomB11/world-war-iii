@@ -40,6 +40,7 @@ function withDefaults(state: GameState): GameState {
     ...state,
     attackRecords: Array.isArray(state.attackRecords) ? state.attackRecords : [],
     tacticalMoveRecords: Array.isArray(state.tacticalMoveRecords) ? state.tacticalMoveRecords : [],
+    teamVictoryOnly: state.teamVictoryOnly === true,
   };
 }
 

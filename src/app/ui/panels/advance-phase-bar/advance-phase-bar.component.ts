@@ -16,10 +16,10 @@ import { routeTurnCycleEvents } from '../../../state/shared/route-turn-cycle-eve
 })
 export class AdvancePhaseBarComponent {
   protected readonly gameCoreStore = inject(GameCoreStore);
-  private readonly mapUiStore = inject(MapUiStore);
+  protected readonly mapUiStore = inject(MapUiStore);
   private readonly combatStore = inject(CombatStore);
   private readonly movementStore = inject(MovementStore);
-  private readonly economyStore = inject(EconomyStore);
+  protected readonly economyStore = inject(EconomyStore);
   private readonly cyberAttackStore = inject(CyberAttackStore);
 
   protected advance(playerId: string): void {

@@ -31,7 +31,6 @@
       "movement": 2,
       "transportCapacity": 0,
       "captureThrough": true,
-      "aiAttackSupport": true,
       "specialAbility": "Capture-through: may continue into a second undefended region after capturing the first."
     },
     {
@@ -102,7 +101,6 @@
       "transportCapacity": 0,
       "requiresCarrier": true,
       "canCapture": false,
-      "aiAttackSupport": true,
       "specialAbility": "Flies over land and sea. Must be carried by an Aircraft Carrier and cannot capture land alone."
     },
     {

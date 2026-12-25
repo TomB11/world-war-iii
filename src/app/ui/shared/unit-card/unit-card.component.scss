@@ -69,10 +69,10 @@
 }
 
 .unit-card__tooltip {
-  position: absolute;
+  position: fixed;
   z-index: 200;
-  left: 50%;
-  bottom: calc(100% + 12px);
+  left: 0;
+  top: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -88,13 +88,12 @@
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transform: translate(-50%, 6px);
-  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+  transition: opacity 0.15s ease;
 
   &::after {
     content: '';
     position: absolute;
-    left: 50%;
+    left: var(--arrow-left, 50%);
     top: 100%;
     width: 10px;
     height: 10px;
@@ -110,11 +109,14 @@
   }
 }
 
-.unit-card:hover .unit-card__tooltip,
-.unit-card:focus-visible .unit-card__tooltip {
+.unit-card__tooltip--visible {
   opacity: 1;
   visibility: visible;
-  transform: translate(-50%, 0);
+}
+
+.unit-card__tooltip--below::after {
+  top: 0;
+  transform: translate(-50%, -6px) rotate(225deg);
 }
 
 .unit-card__ability {

@@ -1,4 +1,4 @@
-/** What an AttackCommand actually did, so CancelAttackCommand knows how to undo it. */
+/** What an attack (AttackCommand, or UnloadUnitCommand straight off a ship) actually did, so CancelAttackCommand knows how to undo it. */
 export type AttackRecordKind =
   /** Moved in alongside hostile defenders — a battle is pending. */
   | 'contest'
@@ -21,6 +21,8 @@ export interface AttackRecord {
   readonly toRegionId: string;
   readonly movesBefore: number;
   readonly hadFoughtBefore: boolean;
+  /** Only for an attack launched straight off a ship: the transport the unit was aboard, so cancelling puts it back on board. */
+  readonly launchedFromTransportId?: string;
   /** 'capture' only: who owned the region before, and its previous capturedOnTurn stamp. */
   readonly previousOwnerId?: string | null;
   readonly previousCapturedOnTurn?: number;

@@ -1,0 +1,41 @@
+:host {
+  --icon-color: var(--wwiii-accent);
+
+  display: flex;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  color: var(--icon-color);
+  background: color-mix(in srgb, var(--icon-color) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--icon-color) 45%, transparent);
+  border-radius: 50%;
+}
+
+:host([data-kind='attack']),
+:host([data-kind='missile']),
+:host([data-kind='sabotage']) {
+  --icon-color: #ef7a6d;
+}
+
+:host([data-kind='victory']) {
+  --icon-color: #6fcf7c;
+}
+
+:host([data-kind='defeat']) {
+  --icon-color: #9aa8ba;
+}
+
+:host([data-kind='treasury']) {
+  --icon-color: #e3bd4f;
+}
+
+svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
