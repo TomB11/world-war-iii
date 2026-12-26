@@ -1,0 +1,73 @@
+:host {
+  display: contents;
+}
+
+/* Over the full-screen map (game-screen.component.scss), so nothing on it can be clicked. */
+.victory-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.victory-tour__bar {
+  height: 9vh;
+  background: #000;
+  animation: bar-in 0.9s ease-out;
+}
+
+.victory-tour__bar--bottom {
+  --from: 100%;
+  position: relative;
+  display: flex;
+  height: auto;
+  min-height: 15vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 120px;
+  text-align: center;
+}
+
+.victory-tour__title,
+.victory-tour__line {
+  margin: 0;
+}
+
+.victory-tour__title {
+  color: var(--wwiii-accent);
+  font-size: clamp(20px, 3vw, 34px);
+  font-weight: 700;
+}
+
+.victory-tour__line {
+  color: var(--wwiii-text);
+  font-size: 15px;
+}
+
+.victory-tour__skip {
+  position: absolute;
+  top: 50%;
+  right: 24px;
+  padding: 10px 20px;
+  color: var(--wwiii-text);
+  background: transparent;
+  border: 1px solid var(--wwiii-border);
+  border-radius: 4px;
+  cursor: pointer;
+  transform: translateY(-50%);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--wwiii-accent);
+    border-color: var(--wwiii-accent);
+  }
+}
+
+@keyframes bar-in {
+  from {
+    transform: translateY(var(--from, -100%));
+  }
+}

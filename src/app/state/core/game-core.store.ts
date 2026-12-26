@@ -2,6 +2,7 @@ import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { GameEngine } from '../../engine/game-engine';
 import { RulesEngine } from '../../engine/rules-engine';
+import { updateWarRecord } from '../../engine/war-record';
 import { getOwnerFlagPath } from '../../core/utils/owner-flag.util';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
@@ -178,7 +179,13 @@ export const GameCoreStore = signalStore(
         return [];
       }
       const result = engine.execute(currentState, command);
-      patchState(store, { state: result.state });
+      const warRecord = updateWarRecord(
+        { before: currentState, after: result.state, events: result.events },
+        store.units(),
+        store.factions(),
+        rules,
+      );
+      patchState(store, { state: warRecord === result.state.warRecord ? result.state : { ...result.state, warRecord } });
       for (const event of result.events) {
         if (
           event.type === 'RegionCaptured' &&

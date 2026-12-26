@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  computed,
   effect,
   inject,
   untracked,
@@ -16,21 +17,31 @@ import { MovementStore } from '../../../state/movement/movement.store';
 import { CyberAttackStore } from '../../../state/cyber/cyber-attack.store';
 import { GAME_CONFIG } from '../../../config/game.config';
 import { Region, RegionPoint } from '../../../models/region.model';
+import { UnitInstance } from '../../../models/unit-instance.model';
 import { SeaZone } from '../../../models/sea-zone.model';
 import { MOVEMENT_PHASES } from '../../../core/constants/game.constants';
 import { MapGeometry } from '../interaction/map-geometry';
 import { MapRenderer } from '../rendering/map-renderer';
 import { unitDetailAt } from '../rendering/unit-display.util';
+import { IconLayoutEntry } from '../rendering/unit-icon-renderer';
 import { UnitIconImageCache } from '../rendering/unit-icon-images';
 import { ActiveMapEffect, createMapEffect, mapEffectDurationMs } from '../rendering/effects-renderer';
 import { ActiveProjectile, PROJECTILE_DURATION_MS } from '../rendering/projectile-renderer';
 import { ActiveUnitMove, UNIT_MOVE_DURATION_MS } from '../rendering/unit-move-renderer';
+import { MARCH_MS } from '../rendering/figures/marches.util';
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from '../rendering/flag-transition';
-import { MapPoint, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
+import { Celebration, MapPoint, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
 import { clamp } from '../../../core/utils/math.util';
 import { CLICK_DRAG_THRESHOLD_PX, FOCUS_DURATION_MS, FOCUS_MAX_SCALE, FOCUS_MIN_SCALE } from './world-map.constants';
 import { focusViewOn, interpolateView } from '../interaction/focus-view.util';
 import { hitTestBattleMarker } from '../rendering/battle-marker-renderer';
+import { isInInset } from '../rendering/ambience/day-night.util';
+import { VICTORY_TOUR } from '../interaction/victory-tour.constants';
+import { pickTourStops, tourViewAt } from '../interaction/victory-tour.util';
+import { cityCenter } from '../rendering/landmark.util';
+import { MAP_BUILDINGS } from '../rendering/map-building-catalog';
+import { UnitSoundService } from '../../../services/unit-sound.service';
+import { VictoryStore } from '../../../state/victory/victory.store';
 import { clampViewTransform } from '../interaction/clamp-view-transform.util';
 
 function latestEventId(events: readonly { readonly id: number }[]): number {
@@ -64,6 +75,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   private readonly combatStore = inject(CombatStore);
   private readonly movementStore = inject(MovementStore);
   private readonly cyberAttackStore = inject(CyberAttackStore);
+  protected readonly victoryStore = inject(VictoryStore);
+  private readonly unitSoundService = inject(UnitSoundService);
 
   private readonly geometry = new MapGeometry(this.config);
   private readonly renderer = new MapRenderer(this.config, this.geometry);
@@ -81,6 +94,26 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   private view: ViewTransform = { scale: 1, panX: 0, panY: 0 };
   /** Camera flight in progress towards a requested capital/battle; any manual pan or zoom drops it. */
   private viewFlight: { readonly from: ViewTransform; readonly to: ViewTransform; readonly startedAt: number } | null = null;
+  /** Camera tour over the victor's cities; null until the first frame of one. */
+  private victoryTour: { readonly from: ViewTransform; readonly stops: readonly MapPoint[]; readonly startedAt: number } | null = null;
+  /** The victor's landmark cities, the capital's first; empty while the war goes on. */
+  private readonly celebrations = computed<readonly Celebration[]>(() => {
+    if (this.victoryStore.victoryKey() === null) {
+      return [];
+    }
+    const regions = this.gameCoreStore.regions();
+    const factions = this.gameCoreStore.factions();
+    const winnerIds = this.victoryStore.winnerIds();
+    const capitalId = factions[winnerIds[0] ?? '']?.capitalRegionId;
+    const { mapViewBoxWidth: width, mapViewBoxHeight: height } = this.config;
+    return MAP_BUILDINGS.flatMap((building) => {
+      const region = regions[building.regionId];
+      const ownerId = region?.ownerId ?? null;
+      return region && ownerId !== null && winnerIds.includes(ownerId)
+        ? [{ city: cityCenter(region, building, width, height), color: factions[ownerId]?.color ?? '#ffffff', isCapital: region.id === capitalId }]
+        : [];
+    }).sort((a, b) => Number(b.isCapital) - Number(a.isCapital));
+  });
   private isPointerDown = false;
   private isDragging = false;
   private suppressNextClick = false;
@@ -132,6 +165,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       this.mapUiStore.missileStrikePreviews();
       this.mapUiStore.attackTrajectories();
       this.mapUiStore.battleAftermath();
+      this.mapUiStore.unrestCapitals();
       this.mapUiStore.externalDrag();
       this.mapUiStore.pendingAction();
       this.redrawCurrentState();
@@ -308,6 +342,27 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  private advanceVictoryTour(now: number): void {
+    if (!this.victoryStore.isTouring()) {
+      this.victoryTour = null;
+      return;
+    }
+    this.victoryTour ??= {
+      from: this.view,
+      // The insets are maps of their own: flying there would cross half the ocean.
+      stops: pickTourStops(this.celebrations().map(({ city }) => city).filter((city) => !isInInset(city)), VICTORY_TOUR.stops),
+      startedAt: now,
+    };
+    const { from, stops, startedAt } = this.victoryTour;
+    const view = tourViewAt(from, stops, now - startedAt, this.config.mapViewBoxWidth, this.config.mapViewBoxHeight);
+    if (view) {
+      this.viewFlight = null;
+      this.view = view;
+    } else {
+      this.victoryStore.finishTour();
+    }
+  }
+
   protected resetView(): void {
     this.viewFlight = null;
     this.view = { scale: 1, panX: 0, panY: 0 };
@@ -334,6 +389,10 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
 
     const point = this.toWorldPoint(event.clientX, event.clientY);
     const locationId = this.locationAt(point);
+    const clickedUnit = this.unitIconAt(point);
+    if (clickedUnit) {
+      this.unitSoundService.play(clickedUnit.entry.unitId);
+    }
 
     // During the Attack Phase, only regions/sea zones with a pending battle
     // respond to clicks — clicking one opens the combat board; everything
@@ -388,6 +447,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     const pickup = this.tryPickUpUnit(point);
     if (pickup) {
       this.draggingUnit = pickup;
+      // Heard for a plain click and for a drag alike.
+      this.unitSoundService.play(pickup.unitId);
       this.dragPointerPoint = { x: point.x * this.config.mapViewBoxWidth, y: point.y * this.config.mapViewBoxHeight };
       this.setPointerCaptureSafely(event.pointerId);
       this.canvasRef().nativeElement.classList.add('unit-dragging');
@@ -496,22 +557,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     if (!state || !MOVEMENT_PHASES.includes(state.phase)) {
       return null;
     }
-    // Zoomed out, only the unfolded location has icons to grab.
-    const expandedId = this.expandedLocationId();
-    const unitsByRegion = this.gameCoreStore.unitsByRegion();
-    const shownUnits =
-      unitDetailAt(this.view.scale) === 'full'
-        ? unitsByRegion
-        : expandedId === null
-          ? {}
-          : { [expandedId]: unitsByRegion[expandedId] ?? [] };
-    const hit = this.geometry.hitTestUnitIcon(
-      point,
-      shownUnits,
-      this.gameCoreStore.regions(),
-      this.gameCoreStore.seaZones(),
-      this.view.scale,
-    );
+    const hit = this.unitIconAt(point);
     if (!hit) {
       return null;
     }
@@ -552,6 +598,31 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       unloadTargets: [],
       loadTargets,
     };
+  }
+
+  /** The unit type drawn under this point, whoever it belongs to. */
+  private unitIconAt(
+    point: RegionPoint,
+  ): { entry: IconLayoutEntry; units: readonly UnitInstance[]; originId: string } | null {
+    if (!this.mapUiStore.unitPanelsVisible()) {
+      return null;
+    }
+    // Zoomed out, only the unfolded location has icons to grab.
+    const expandedId = this.expandedLocationId();
+    const unitsByRegion = this.gameCoreStore.unitsByRegion();
+    const shownUnits =
+      unitDetailAt(this.view.scale) === 'full'
+        ? unitsByRegion
+        : expandedId === null
+          ? {}
+          : { [expandedId]: unitsByRegion[expandedId] ?? [] };
+    return this.geometry.hitTestUnitIcon(
+      point,
+      shownUnits,
+      this.gameCoreStore.regions(),
+      this.gameCoreStore.seaZones(),
+      this.view.scale,
+    );
   }
 
   /** Whether a client-space point currently falls within the canvas's on-screen bounds. */
@@ -687,8 +758,10 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     const tick = (): void => {
       const now = performance.now();
       this.advanceViewFlight(now);
+      this.advanceVictoryTour(now);
       this.activeEffects = this.activeEffects.filter((effect) => now - effect.startedAt <= mapEffectDurationMs(effect.kind));
-      this.activeUnitMoves = this.activeUnitMoves.filter((move) => now - move.startedAt <= UNIT_MOVE_DURATION_MS);
+      const moveDuration = this.ambientAnimationEnabled ? MARCH_MS : UNIT_MOVE_DURATION_MS;
+      this.activeUnitMoves = this.activeUnitMoves.filter((move) => now - move.startedAt <= moveDuration);
       this.activeProjectiles = this.activeProjectiles.filter((p) => now - p.startedAt <= PROJECTILE_DURATION_MS);
       this.activeFlagTransitions = Object.fromEntries(
         Object.entries(this.activeFlagTransitions).filter(([, t]) => now - t.startedAt <= FLAG_TRANSITION_DURATION_MS),
@@ -774,6 +847,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       activeUnitMoves: this.activeUnitMoves,
       activeFlagTransitions: this.activeFlagTransitions,
       battleAftermath: this.mapUiStore.battleAftermath(),
+      unrestCapitals: this.mapUiStore.unrestCapitals(),
+      celebrations: this.celebrations(),
       ambientAnimationEnabled: this.ambientAnimationEnabled,
       coveredByBattle: this.combatStore.combatRegionId() !== null,
       now: performance.now(),

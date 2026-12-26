@@ -10,5 +10,7 @@
     (pointerup)="onPointerUp($event)"
     (pointerleave)="onPointerLeave()"
   ></canvas>
-  <button type="button" class="reset-view" (click)="resetView()">Reset View</button>
+  @if (!victoryStore.isTouring()) {
+    <button type="button" class="reset-view" (click)="resetView()">Reset View</button>
+  }
 </div>

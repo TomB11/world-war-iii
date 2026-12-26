@@ -22,12 +22,12 @@ export class FigurePainter {
   private readonly dust = createPuff(FIGURE_COLORS.dust);
   private readonly foam = createPuff(FIGURE_COLORS.foam);
 
-  /** `size` is the miniature's length in map units; `seed` keeps neighbors from marching in lockstep. */
-  draw(context: CanvasRenderingContext2D, look: FigureLook, pose: FigurePose, size: number, alpha: number, now: number, seed: number): void {
+  /** `size` is the miniature's length in map units; `seed` keeps neighbors from marching in lockstep. Standing still, it raises no dust. */
+  draw(context: CanvasRenderingContext2D, look: FigureLook, pose: FigurePose, size: number, alpha: number, now: number, seed: number, isMoving = true): void {
     const { a, b } = context.getTransform();
     const pixels = size * Math.hypot(a, b);
     const { steps } = sheetOf(look.kind);
-    const sprite = this.sprites.get(look, pixels, pose.heading, Math.floor(now / WALK_FRAME_MS + seed * 3) % steps);
+    const sprite = this.sprites.get(look, pixels, pose.heading, isMoving ? Math.floor(now / WALK_FRAME_MS + seed * 3) % steps : 0);
     if (!sprite) {
       return;
     }
@@ -48,7 +48,9 @@ export class FigurePainter {
       // Hovering in the air.
       context.translate(0, Math.sin(now / 620 + seed) * size * 0.05);
     }
-    this.drawTraces(context, look, pose, size, pixels, alpha, now, seed);
+    if (isMoving) {
+      this.drawTraces(context, look, pose, size, pixels, alpha, now, seed);
+    }
     drawSprite(context, look, sprite, size);
     if (look.kind === 'helicopter') {
       drawRotor(context, size, alpha, now + seed * 100);

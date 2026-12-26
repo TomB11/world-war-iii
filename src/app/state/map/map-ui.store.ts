@@ -7,6 +7,7 @@ import { MissileStrikePreview } from '../../interfaces/missile-strike-preview';
 import {
   AttackTrajectory,
   BattleAftermath,
+  CapitalUnrest,
   FlagTransitionQueueEntry,
   MapEffectEvent,
   MapFocusRequest,
@@ -17,6 +18,7 @@ import {
 import { Region } from '../../models/region.model';
 import { SeaZone } from '../../models/sea-zone.model';
 import { GameCoreStore } from '../core/game-core.store';
+import { REBEL_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constants';
 
 /**
  * An armed "click a highlighted region on the map" action (PROJECT_RULES.md
@@ -158,6 +160,19 @@ export const MapUiStore = signalStore(
         }
         return new Set(rules.getContestedRegionIds(state, player.id, gameCoreStore.factions(), gameCoreStore.units()));
       }),
+      /** Capitals whose citizens are in the rebellion zone (PROJECT_RULES.md section 5); a foreign occupier's troops keep the streets quiet. */
+      unrestCapitals: computed<readonly CapitalUnrest[]>(() => {
+        const rebellion = gameCoreStore.economyConfig()?.citizenSatisfactionZones['rebellion'];
+        const regions = gameCoreStore.regions();
+        return (gameCoreStore.state()?.players ?? []).flatMap((player) => {
+          const regionId = gameCoreStore.factions()[player.factionId]?.capitalRegionId ?? '';
+          const ownerId = regions[regionId]?.ownerId;
+          const isUnhappy = rebellion !== undefined && player.citizenSatisfaction <= rebellion.max;
+          return isUnhappy && (ownerId === player.id || ownerId === REBEL_OWNER_ID)
+            ? [{ regionId, level: Math.max(1, player.rebellionLevel) }]
+            : [];
+        });
+      }),
       /**
        * Declared-but-unfired Rocket System missile strikes (PROJECT_RULES.md
        * section 15), resolved from GameState.missileDeclarations to the
@@ -211,6 +226,14 @@ export const MapUiStore = signalStore(
             toRegionId: record.toRegionId,
             captured: (existing?.captured ?? false) || record.kind === 'capture',
             units: [...(existing?.units ?? []), unit],
+            defenders:
+              existing?.defenders ??
+              state.units.filter(
+                (candidate) =>
+                  candidate.regionId === record.toRegionId &&
+                  candidate.transportedBy === null &&
+                  rules.isHostileTo(state, candidate.ownerId, unit.ownerId, gameCoreStore.factions()),
+              ),
           });
         }
         return [...byRoute.values()];

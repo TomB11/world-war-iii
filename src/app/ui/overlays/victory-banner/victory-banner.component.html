@@ -1,11 +1,12 @@
-@if (gameCoreStore.victoryStatus(); as status) {
+@if (victoryStore.isSummaryVisible() && gameCoreStore.victoryStatus(); as status) {
   <div class="victory-banner">
     <div class="victory-banner__card">
       <p class="victory-banner__kicker">{{ status.type === 'solo' ? 'Solo Victory' : 'Team Victory' }}</p>
-      <h1 class="victory-banner__winner">{{ winnerLabel() }}</h1>
+      <h1 class="victory-banner__winner">{{ victoryStore.winnerLabel() }}</h1>
       <p class="victory-banner__detail">
         Captured {{ status.starCount }} white-star region{{ status.starCount === 1 ? '' : 's' }}
       </p>
+      <wwiii-war-summary />
       @if (status.type === 'solo') {
         <p class="victory-banner__detail">
           Their alliance holds {{ gameCoreStore.teamStarCount(status.winnerId) }} of the

@@ -945,6 +945,9 @@ Current Turn
 
 Random Seed
 
+War record (regions taken and units lost per faction, the largest battle) for
+the summary at the end of the war; saves from before it existed start it empty
+
 ---
 
 # 41. DATA DRIVEN

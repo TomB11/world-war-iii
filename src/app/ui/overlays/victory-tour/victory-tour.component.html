@@ -1,0 +1,10 @@
+@if (victoryStore.isTouring()) {
+  <div class="victory-tour">
+    <div class="victory-tour__bar"></div>
+    <div class="victory-tour__bar victory-tour__bar--bottom">
+      <p class="victory-tour__title">{{ victoryStore.winnerLabel() }}</p>
+      <p class="victory-tour__line">The war is won.</p>
+      <button type="button" class="victory-tour__skip" (click)="skip()">Skip</button>
+    </div>
+  </div>
+}

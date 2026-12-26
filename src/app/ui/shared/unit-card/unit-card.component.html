@@ -4,7 +4,7 @@
   [class.unit-card--draggable]="draggable()"
   tabindex="0"
   [attr.aria-label]="tooltipTitle()"
-  (pointerdown)="dragStart.emit($event)"
+  (pointerdown)="onPointerDown($event)"
   (mouseenter)="showTooltip(card)"
   (mouseleave)="hideTooltip()"
   (focus)="showTooltip(card)"

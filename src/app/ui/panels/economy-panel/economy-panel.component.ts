@@ -5,6 +5,7 @@ import { GameCoreStore } from '../../../state/core/game-core.store';
 import { EconomyStore } from '../../../state/economy/economy.store';
 import { WindowDragHandleDirective } from '../../../directives/window-drag-handle.directive';
 import { UnitIconComponent } from '../../shared/unit-icon/unit-icon.component';
+import { UnitSoundService } from '../../../services/unit-sound.service';
 
 /**
  * Buy Units phase: a floating window over the map, so the player can check the
@@ -22,6 +23,7 @@ import { UnitIconComponent } from '../../shared/unit-icon/unit-icon.component';
 })
 export class EconomyPanelComponent {
   protected readonly gameCoreStore = inject(GameCoreStore);
+  private readonly unitSoundService = inject(UnitSoundService);
   protected readonly economyStore = inject(EconomyStore);
 
   protected readonly selectedUnitId = signal<string>('');
@@ -48,6 +50,7 @@ export class EconomyPanelComponent {
 
   /** Selecting a different unit resets the quantity stepper back to 1 (re-clicking the already-selected unit leaves it as-is). */
   protected onSelectUnit(unitId: string): void {
+    this.unitSoundService.play(unitId);
     if (this.selectedUnitId() !== unitId) {
       this.selectedUnitId.set(unitId);
       this.quantity.set(1);

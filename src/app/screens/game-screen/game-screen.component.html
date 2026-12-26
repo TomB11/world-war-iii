@@ -30,7 +30,8 @@
           <path class="game-screen__units-btn-slash" d="m4 4 16 16" />
         </svg>
       </button>
-      <wwiii-music-toggle />
+      <wwiii-sound-toggle />
+      <wwiii-sound-toggle channel="units" />
       <button type="button" class="game-screen__info-btn" title="How to play this phase" aria-label="How to play this phase" (click)="phaseGuideStore.open()">i</button>
     </div>
 
@@ -44,7 +45,7 @@
   </header>
 
   <div class="game-screen__body">
-    <main class="game-screen__map">
+    <main class="game-screen__map" [class.game-screen__map--cinematic]="victoryStore.isTouring()">
       @if (gameCoreStore.loadError(); as error) {
         <div class="game-screen__error">
           Failed to load game data: {{ error }}
@@ -53,9 +54,11 @@
         <div class="game-screen__loading">Loading world map…</div>
       } @else {
         <wwiii-world-map />
-        <wwiii-region-info-panel />
-        @if (gameCoreStore.state()?.phase === 'buyUnits') {
-          <wwiii-economy-panel />
+        @if (!victoryStore.isTouring()) {
+          <wwiii-region-info-panel />
+          @if (gameCoreStore.state()?.phase === 'buyUnits') {
+            <wwiii-economy-panel />
+          }
         }
       }
     </main>
@@ -74,6 +77,7 @@
     </aside>
   </div>
 
+  <wwiii-victory-tour />
   <wwiii-victory-banner />
   <wwiii-combat-board />
   <wwiii-phase-guide />

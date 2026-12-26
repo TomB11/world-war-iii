@@ -1,6 +1,7 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { CombatStore } from '../state/combat/combat.store';
+import { readStoredFlag, storeFlag } from '../core/utils/stored-flag.util';
 import { MUSIC_MUTED_LOCAL_STORAGE_KEY } from './audio.constants';
 
 type MusicTrack = 'menu' | 'tactical-map' | 'battle';
@@ -21,7 +22,7 @@ const MUSIC_VOLUME = 0.5;
  * combat board/"battlefield" is open) — reverting to tactical-map.mp3 the
  * instant CombatStore.closeCombat() runs. One <audio> element per track,
  * paused rather than recreated, so a track resumes where it left off next
- * time it's selected. The player can switch the music off (MusicToggleComponent);
+ * time it's selected. The player can switch the music off (SoundToggleComponent);
  * that choice is remembered in localStorage. Instantiated once from AppComponent so it's alive for
  * the whole app lifetime (see root AppComponent constructor).
  */
@@ -30,7 +31,7 @@ export class AudioService {
   private readonly router = inject(Router);
   private readonly combatStore = inject(CombatStore);
 
-  private readonly mutedSignal = signal(this.readStoredMuted());
+  private readonly mutedSignal = signal(readStoredFlag(MUSIC_MUTED_LOCAL_STORAGE_KEY));
   /** Whether the player switched the music off. */
   readonly muted = this.mutedSignal.asReadonly();
 
@@ -74,19 +75,7 @@ export class AudioService {
   toggleMuted(): void {
     const muted = !this.muted();
     this.mutedSignal.set(muted);
-    try {
-      localStorage.setItem(MUSIC_MUTED_LOCAL_STORAGE_KEY, String(muted));
-    } catch {
-      // Storage unavailable (e.g. blocked by the browser) — the choice still applies until the page is reloaded.
-    }
-  }
-
-  private readStoredMuted(): boolean {
-    try {
-      return localStorage.getItem(MUSIC_MUTED_LOCAL_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
+    storeFlag(MUSIC_MUTED_LOCAL_STORAGE_KEY, muted);
   }
 
   private pauseAll(): void {

@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { EMPTY_WAR_RECORD } from '../engine/constants/war-record.constants';
 import { GameState } from '../models/game-state.model';
 import { SAVE_GAME_FILE_NAME_PREFIX, SAVE_GAME_LOCAL_STORAGE_KEY } from './save-game.constants';
 
@@ -57,6 +58,7 @@ function withDefaults(state: GameState): GameState {
     tacticalMoveRecords: Array.isArray(state.tacticalMoveRecords) ? state.tacticalMoveRecords : [],
     missileDeclarations: missileDeclarationsOf(state),
     teamVictoryOnly: state.teamVictoryOnly === true,
+    warRecord: isRecord(state.warRecord) ? state.warRecord : EMPTY_WAR_RECORD,
   };
 }
 

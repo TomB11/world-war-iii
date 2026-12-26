@@ -196,6 +196,14 @@ wwiii-world-map {
   min-height: 0;
 }
 
+/* The camera tour after a victory fills the screen, over every panel but under the tour's own frame. */
+.game-screen__map--cinematic {
+  position: fixed;
+  inset: 0;
+  z-index: 990;
+  padding: 0;
+}
+
 wwiii-phase-stepper {
   min-width: 0;
   flex: 1 1 auto;

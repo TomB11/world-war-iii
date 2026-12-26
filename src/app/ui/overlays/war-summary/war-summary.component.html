@@ -1,0 +1,29 @@
+<table class="war-summary__table">
+  <caption>The war lasted {{ turnNumber() }} {{ turnNumber() === 1 ? 'turn' : 'turns' }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">Faction</th>
+      <th scope="col">Regions held</th>
+      <th scope="col">Regions taken</th>
+      <th scope="col">Units lost</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (row of rows(); track row.id) {
+      <tr [class.is-winner]="row.isWinner">
+        <th scope="row"><img [src]="row.flagPath" alt="" />{{ row.name }}</th>
+        <td>{{ row.regionsHeld }}</td>
+        <td>{{ row.regionsTaken }}</td>
+        <td>{{ row.unitsLost }}</td>
+      </tr>
+    }
+  </tbody>
+</table>
+@if (largestBattle(); as battle) {
+  <p class="war-summary__battle">
+    <strong>Largest battle: {{ battle.place }}, turn {{ battle.turnNumber }}</strong>
+    {{ battle.attackerName }} attacked with {{ battle.attackers }} and lost {{ battle.attackerLosses }}.
+    {{ battle.defenderName }} defended with {{ battle.defenders }} and lost {{ battle.defenderLosses }}.
+    {{ battle.attackerWon ? 'The attack succeeded.' : 'The attack was beaten back.' }}
+  </p>
+}
