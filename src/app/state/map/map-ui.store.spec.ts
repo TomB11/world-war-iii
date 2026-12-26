@@ -170,4 +170,35 @@ describe('MapUiStore', () => {
     await gameCoreStore.initialize();
     expect(mapUiStore.movableUnitIds().size).toBe(0);
   });
+
+  it('marks a battle for two full rounds: burning first, then smoldering', async () => {
+    const { mapUiStore, gameCoreStore } = setup();
+    await gameCoreStore.initialize();
+    const endRound = (): void => {
+      mapUiStore.reactToEvents([
+        { type: 'TurnEnded', previousPlayerId: 'p1', nextPlayerId: 'p2', turnNumber: 1 },
+        { type: 'TurnEnded', previousPlayerId: 'p2', nextPlayerId: 'p1', turnNumber: 2 },
+      ]);
+    };
+    mapUiStore.reactToEvents([
+      { type: 'RegionCombatResolved', regionId: 'front', attackerId: 'p1', captured: false, attackerWon: false },
+    ]);
+    expect(mapUiStore.battleAftermath()).toEqual([{ locationId: 'front', stage: 'burning' }]);
+    endRound();
+    expect(mapUiStore.battleAftermath()).toEqual([{ locationId: 'front', stage: 'smoldering' }]);
+    endRound();
+    expect(mapUiStore.battleAftermath()).toEqual([]);
+  });
+
+  it('leaves no marks after a lone missile that missed, nor in a newly opened game', async () => {
+    const { mapUiStore, gameCoreStore } = setup();
+    await gameCoreStore.initialize();
+    const strike = { type: 'RegionCombatResolved', regionId: 'front', attackerId: 'p1', captured: false } as const;
+    mapUiStore.reactToEvents([{ ...strike, attackerWon: false, standaloneStrikeOutcome: 'miss' }]);
+    expect(mapUiStore.battleAftermath()).toEqual([]);
+    mapUiStore.reactToEvents([{ ...strike, attackerWon: true, standaloneStrikeOutcome: 'hit' }]);
+    expect(mapUiStore.battleAftermath().length).toBe(1);
+    mapUiStore.focusActiveCapital();
+    expect(mapUiStore.battleAftermath()).toEqual([]);
+  });
 });

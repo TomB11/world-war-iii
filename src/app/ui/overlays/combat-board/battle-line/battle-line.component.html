@@ -1,0 +1,65 @@
+<div class="battle-line__columns">
+  @for (column of columns(); track column.value) {
+    <div
+      class="battle-line__column"
+      [class.battle-line__column--empty]="!column.units.length && !column.casualties.length && !column.missileId"
+    >
+      <div class="battle-line__units">
+        @for (unit of column.units; track unit.instanceId) {
+          <wwiii-combat-unit-slot
+            [attr.data-slot]="unit.instanceId"
+            [unitId]="unit.unitId"
+            [unitName]="unit.unitName"
+            [ownerId]="unit.ownerId"
+            [color]="unit.color"
+            [size]="42"
+            [rollInfo]="rollFor(unit.instanceId)"
+            [interactive]="true"
+            [clickable]="clickable()"
+            (unitClick)="unitClick.emit(unit)"
+          />
+        }
+        @if (column.missileId; as missileId) {
+          <wwiii-combat-unit-slot
+            [attr.data-slot]="armedSlotId"
+            [unitId]="missileId"
+            [unitName]="unitTypeName(missileId)"
+            [color]="color()"
+            [ownerId]="ownerId()"
+            [size]="42"
+            [armed]="true"
+          />
+        }
+      </div>
+      <div class="battle-line__badge" [title]="'Units here hit on a roll of ' + column.value + ' or less'">
+        ≤ {{ column.value }}
+      </div>
+      <div class="battle-line__casualties">
+        @for (unit of column.casualties; track unit.instanceId) {
+          <wwiii-combat-unit-slot
+            [unitId]="unit.unitId"
+            [unitName]="unit.unitName"
+            [ownerId]="unit.ownerId"
+            [color]="unit.color"
+            [size]="24"
+          />
+        }
+      </div>
+    </div>
+  }
+</div>
+
+<header class="battle-line__banner">
+  <img class="battle-line__flag" [src]="flagPath()" alt="" />
+  <h2 class="battle-line__name">{{ name() }}</h2>
+  <span class="battle-line__role">{{ side() === 'attacker' ? 'Attacker' : 'Defender' }}</span>
+  <span class="battle-line__count">
+    {{ units().length }} {{ units().length === 1 ? 'unit' : 'units' }}
+    @if (nonCombatantCount(); as count) {
+      ({{ count }} cannot {{ side() === 'attacker' ? 'attack' : 'defend' }})
+    }
+    @if (casualties().length) {
+      <strong class="battle-line__lost">{{ casualties().length }} lost</strong>
+    }
+  </span>
+</header>

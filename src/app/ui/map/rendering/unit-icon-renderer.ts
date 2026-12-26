@@ -1,6 +1,7 @@
 import { Faction } from '../../../models/faction.model';
 import { UnitInstance } from '../../../models/unit-instance.model';
 import { AIRBORNE_INFANTRY_UNIT_ID } from '../../shared/unit-faction-icons';
+import { MapPoint, MapRect } from '../../../interfaces/map-types';
 import { pathRoundedRect } from './canvas-shapes';
 import {
   COUNT_BADGE_FONT_PX,
@@ -119,6 +120,7 @@ export function drawUnitIcon(
     drawWidth = size * aspect;
   }
 
+  context.imageSmoothingQuality = 'high';
   context.drawImage(icon, cx - drawWidth / 2, cy - drawHeight / 2, drawWidth, drawHeight);
 
   if (unitId === AIRBORNE_INFANTRY_UNIT_ID) {
@@ -162,6 +164,17 @@ export function drawCountBadge(
   drawBadge(context, x, y, String(count), scale, '#c0392b');
 }
 
+/** The backing plate of a cluster showing `typeCount` unit types. */
+export function unitClusterRect(anchor: MapPoint, typeCount: number, scale: number): MapRect {
+  const iconSize = UNIT_ICON_SIZE_PX / scale;
+  const spacing = UNIT_ICON_SPACING_PX / scale;
+  const paddingX = UNIT_ICON_PLATE_PADDING_X_PX / scale;
+  const paddingY = UNIT_ICON_PLATE_PADDING_Y_PX / scale;
+  const width = Math.min(UNIT_ICONS_PER_ROW, typeCount) * spacing + paddingX * 2;
+  const height = Math.ceil(typeCount / UNIT_ICONS_PER_ROW) * spacing + paddingY * 2;
+  return { x: anchor.x - width / 2, y: anchor.y - iconSize / 2 - paddingY, width, height };
+}
+
 /**
  * Unit silhouettes for the units at one map location (land region or sea
  * zone): one icon per unit type present, filled with the owning faction's
@@ -188,20 +201,10 @@ export function drawUnitCluster(
   }
 
   const iconSize = UNIT_ICON_SIZE_PX / scale;
-  const spacing = UNIT_ICON_SPACING_PX / scale;
-  const perRow = UNIT_ICONS_PER_ROW;
-  const rowCount = Math.ceil(layout.length / perRow);
-  const colsInFirstRow = Math.min(perRow, layout.length);
-
-  const platePaddingX = UNIT_ICON_PLATE_PADDING_X_PX / scale;
-  const platePaddingY = UNIT_ICON_PLATE_PADDING_Y_PX / scale;
-  const plateWidth = colsInFirstRow * spacing + platePaddingX * 2;
-  const plateHeight = rowCount * spacing + platePaddingY * 2;
-  const plateLeft = anchorX - plateWidth / 2;
-  const plateTop = anchorY - iconSize / 2 - platePaddingY;
+  const plate = unitClusterRect({ x: anchorX, y: anchorY }, layout.length, scale);
   const hasMovable = units.some((u) => movableUnitIds.has(u.id));
 
-  pathRoundedRect(context, plateLeft, plateTop, plateWidth, plateHeight, UNIT_ICON_PLATE_CORNER_RADIUS_PX / scale);
+  pathRoundedRect(context, plate.x, plate.y, plate.width, plate.height, UNIT_ICON_PLATE_CORNER_RADIUS_PX / scale);
   context.fillStyle = 'rgba(11, 14, 20, 0.72)';
   context.fill();
   context.lineWidth = (hasMovable ? 2 : 1) / scale;

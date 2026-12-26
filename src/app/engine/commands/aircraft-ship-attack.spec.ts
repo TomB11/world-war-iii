@@ -91,6 +91,31 @@ describe('aircraft attacking ships', () => {
       expect(find(win(sunk), 'air')).toEqual(jasmine.objectContaining({ regionId: 'other', transportedBy: null }));
       expect(win({ ...sunk, regions: {} }).units).toEqual([]);
     });
+
+    describe('that has meanwhile opened its own battle elsewhere', () => {
+      /** The carrier sits in "near-sea" with an enemy ship, its battle there still unresolved. */
+      const carrierBusy = (): GameState => {
+        const launched = launch(carrierState(), 'air');
+        const enemy = unitInstance({ id: 'enemy-2', unitId: 'destroyer', ownerId: 'p2', regionId: 'near-sea' });
+        const record = { ...launched.attackRecords[0], unitInstanceId: 'carrier', fromRegionId: 'far-sea', toRegionId: 'near-sea' };
+        return {
+          ...launched,
+          units: [...launched.units, enemy],
+          attackRecords: [...launched.attackRecords, { ...record, kind: 'contest', launchedFromTransportId: undefined }],
+        };
+      };
+
+      it('lands elsewhere instead of joining that battle', () => {
+        const won = win(carrierBusy());
+        expect(rules.getContestedRegionIds(won, 'p1', {}, catalog)).toEqual(['near-sea']);
+        expect(find(won, 'air')).toEqual(jasmine.objectContaining({ regionId: 'other', transportedBy: null }));
+      });
+
+      it('still boards it when the aircraft would otherwise be lost', () => {
+        const won = win({ ...carrierBusy(), regions: {} });
+        expect(find(won, 'air')).toEqual(jasmine.objectContaining({ regionId: 'near-sea', transportedBy: 'carrier' }));
+      });
+    });
   });
 
   it('keeps a sea battle pending after the aircraft that opened it is shot down next to an own ship', () => {

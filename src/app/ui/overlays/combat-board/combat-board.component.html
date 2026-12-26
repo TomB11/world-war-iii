@@ -1,236 +1,99 @@
-@if (combatStore.combatRegionId()) {
+@if (combatStore.combatRegionId(); as regionId) {
   <div class="combat-board">
     <div class="combat-board__card" [style.--attacker-color]="attackerColor()" [style.--defender-color]="defenderColor()">
-      <button type="button" class="combat-board__close" title="Close and return to the map" (click)="close()">
-        ✕
-      </button>
+      <div #field class="combat-board__field">
+        <wwiii-battlefield [regionId]="regionId" [naval]="isNaval()" (impact)="shakeField($event)" />
 
-      <p class="combat-board__region">⚔ {{ regionLabel() }} ⚔</p>
+        <div class="combat-board__title">
+          <p class="combat-board__region">Battle of {{ regionLabel() }}</p>
+          <button type="button" class="combat-board__close" title="Close and return to the map" (click)="close()">✕</button>
+        </div>
 
-      <header class="combat-board__side combat-board__side--attacker">
-        <h1>Attacker</h1>
-        <p class="combat-board__side-name">{{ attackerName() }}</p>
-      </header>
+        <wwiii-battle-line
+          side="attacker"
+          [name]="attackerName()"
+          [ownerId]="attackerId()"
+          [color]="attackerColor()"
+          [units]="attackerUnits()"
+          [casualties]="attackerCasualties()"
+          [rolls]="lastAttackerRolls()"
+          [catalog]="gameCoreStore.units()"
+          [clickable]="attackerClickable()"
+          [armedMissileUnitId]="pendingMissileRoll() ? armedMissileUnitId() : null"
+          (unitClick)="removeCasualty($event)"
+        />
 
-      <div class="combat-board__columns combat-board__columns--attacker">
-        @for (value of columns; track value) {
-          <div class="combat-board__column">
-            <div class="combat-board__casualties">
-              @for (unit of attackerCasualtyColumn(value); track unit.instanceId) {
-                <wwiii-combat-unit-slot
-                  [unitId]="unit.unitId"
-                  [unitName]="unit.unitName"
-                  [ownerId]="unit.ownerId"
-                  [color]="unit.color"
-                  [size]="22"
-                  [rollInfo]="attackerRollFor(unit.instanceId)"
-                />
-              }
-            </div>
-            <div class="combat-board__badge">{{ value }}</div>
-            <div class="combat-board__units">
-              @for (unit of attackerColumn(value); track unit.instanceId) {
-                <wwiii-combat-unit-slot
-                  [unitId]="unit.unitId"
-                  [unitName]="unit.unitName"
-                  [ownerId]="unit.ownerId"
-                  [color]="unit.color"
-                  [rollInfo]="attackerRollFor(unit.instanceId)"
-                  [interactive]="true"
-                  [clickable]="attackerClickable()"
-                  (unitClick)="removeCasualty(unit)"
-                />
-              }
-              @if (armedMissileFor(value); as missileUnitId) {
-                <wwiii-combat-unit-slot
-                  [unitId]="missileUnitId"
-                  [unitName]="armedMissileName() + ' — armed, awaiting roll'"
-                  [armed]="true"
-                />
-              }
-            </div>
-          </div>
-        }
-      </div>
-
-      @if (attackerNonCombatants().length > 0) {
-        <p class="combat-board__note">
-          Non-combat: {{ attackerNonCombatants().length }} unit(s) present but cannot attack.
-        </p>
-      }
-
-      <div class="combat-board__status">
-        @if (missileResult(); as missile) {
-          <p class="combat-board__missile-result" [class]="'combat-board__missile-result combat-board__missile-result--' + missile.outcome">
-            @switch (missile.outcome) {
-              @case ('intercepted') {
-                🛡 {{ missileName(missile.missileId) }} would have hit (rolled {{ missile.attackRoll }}) but was shot
-                down by a defending missile launcher (rolled {{ missile.interceptRoll }}).
-              }
-              @case ('hit') {
-                💥 {{ missileName(missile.missileId) }} struck home (rolled {{ missile.attackRoll }})!
-              }
-              @case ('miss') {
-                🚀 {{ missileName(missile.missileId) }} missed its target (rolled {{ missile.attackRoll }}).
-              }
-            }
-          </p>
-          <div class="combat-board__missile-dice">
-            @for (die of missileDice(); track die.tone) {
-              <div class="combat-board__missile-die-wrap">
-                <span
-                  class="combat-board__missile-die"
-                  [class.combat-board__missile-die--success]="die.success"
-                  [class.combat-board__missile-die--intercept]="die.tone === 'intercept'"
-                  >{{ die.value }}</span
-                >
-                <span class="combat-board__missile-die-label">{{ die.label }}</span>
-              </div>
-            }
-          </div>
-        }
-
-        @if (resolved()) {
-          <div
-            class="combat-board__result"
-            [class.combat-board__result--victory]="attackerWon()"
-            [class.combat-board__result--defeat]="!attackerWon()"
-          >
-            <div class="combat-board__result-emblem" aria-hidden="true">
-              <span class="combat-board__result-laurel">❧</span>
-              @if (outcomeFlagPath(); as flagPath) {
-                <img [src]="flagPath" alt="" />
-              }
-              <span class="combat-board__result-laurel combat-board__result-laurel--right">❧</span>
-            </div>
-            <span class="combat-board__result-kicker">Battle Report · {{ regionLabel() }}</span>
-            <h2>{{ outcomeTitle() }}</h2>
-            <p class="combat-board__outcome">{{ combatStore.combatOutcomeMessage() }}</p>
-            <button type="button" class="combat-board__btn" (click)="close()">Return to Map</button>
-          </div>
-        } @else if (pendingMissileChoice()) {
-          <p class="combat-board__prompt">
-            @if (missilesToFire() > 1) {
-              {{ missilesToFire() }} missile launchers are striking this region — choose the missile for the next one.
-            } @else {
-              Your missile launcher is striking this region — choose which missile to fire.
-            }
-          </p>
-          <div class="combat-board__missile-choices">
-            @for (missile of reserveMissiles(); track missile.unitId) {
-              <button type="button" class="combat-board__btn" (click)="selectMissile(missile.unitId)">
-                {{ missile.name }} (×{{ missile.quantity }})
-              </button>
-            }
-          </div>
-
-          @if (combatStore.combatRejectionReason(); as reason) {
-            <p class="combat-board__rejection">{{ reason }}</p>
+        <div class="combat-board__status" aria-live="polite">
+          @if (!resolved() && !busy() && visibleMissileResult(); as missile) {
+            <wwiii-missile-result [result]="missile" [missile]="gameCoreStore.units()[missile.missileId]" />
           }
-        } @else if (pendingMissileRoll()) {
-          <p class="combat-board__prompt">
-            {{ armedMissileName() }} is armed — roll the die yourself to see if it hits.
-          </p>
-          <button type="button" class="combat-board__btn" (click)="rollMissile()">Roll Missile Dice</button>
 
-          @if (combatStore.combatRejectionReason(); as reason) {
-            <p class="combat-board__rejection">{{ reason }}</p>
-          }
-        } @else {
-          <p class="combat-board__round">Round {{ round() }}</p>
-
-          @switch (step()) {
-            @case ('submarineSurpriseRoll') {
+          @if (busy(); as action) {
+            <p class="combat-board__action">{{ action }}</p>
+          } @else if (!resolved()) {
+            @if (pendingMissileChoice()) {
               <p class="combat-board__prompt">
-                Submarine surprise attack — only Submarines roll. A hit destroys a defender before it can return fire.
+                @if (missilesToFire() > 1) {
+                  {{ missilesToFire() }} launchers are striking this region. Choose the next missile.
+                } @else {
+                  Your launcher is striking this region. Choose a missile.
+                }
               </p>
+              <div class="combat-board__missile-choices">
+                @for (missile of reserveMissiles(); track missile.unitId) {
+                  <button type="button" class="wwiii-battle-btn" (click)="selectMissile(missile.unitId)">
+                    {{ missile.name }} (×{{ missile.quantity }})
+                  </button>
+                }
+              </div>
+            } @else if (pendingMissileRoll()) {
+              <p class="combat-board__prompt">{{ armedMissileName() }} is armed. Roll to see if it hits.</p>
+              <button type="button" class="wwiii-battle-btn" (click)="rollMissile()">Roll Missile Dice</button>
+            } @else {
+              <!-- Keyed by round, so the number stamps in again every time a new one starts. -->
+              @for (current of [round()]; track current) {
+                <p class="combat-board__round">Round {{ current }}</p>
+              }
+              <p class="combat-board__prompt" [class.combat-board__prompt--danger]="casualtyCount() > 0">{{ prompt() }}</p>
+              @if (canRoll()) {
+                <button type="button" class="wwiii-battle-btn" (click)="roll()">{{ rollLabel() }}</button>
+              }
             }
-            @case ('submarineSurpriseCasualty') {
-              <p class="combat-board__prompt combat-board__prompt--danger">
-                Surprise hit — defender must remove {{ pendingDefenderCasualties() }}
-                casualt{{ pendingDefenderCasualties() === 1 ? 'y' : 'ies' }} without returning fire. Click a defending unit below.
-              </p>
-            }
-            @case ('attackerRoll') {
-              <p class="combat-board__prompt">Attacker rolls — one d6 per attacking unit.</p>
-            }
-            @case ('defenderRoll') {
-              <p class="combat-board__prompt">Defender rolls — one d6 per defending unit.</p>
-            }
-            @case ('missileCasualty') {
-              <p class="combat-board__prompt combat-board__prompt--danger">
-                The missile hit — choose which defending unit is destroyed.
-              </p>
-            }
-            @case ('defenderCasualty') {
-              <p class="combat-board__prompt combat-board__prompt--danger">
-                Defender must remove {{ pendingDefenderCasualties() }}
-                casualt{{ pendingDefenderCasualties() === 1 ? 'y' : 'ies' }} — click a defending unit below.
-              </p>
-            }
-            @case ('attackerCasualty') {
-              <p class="combat-board__prompt combat-board__prompt--danger">
-                Attacker must remove {{ pendingAttackerCasualties() }}
-                casualt{{ pendingAttackerCasualties() === 1 ? 'y' : 'ies' }} — click an attacking unit above.
-              </p>
-            }
-          }
 
-          @if (combatStore.combatRejectionReason(); as reason) {
-            <p class="combat-board__rejection">{{ reason }}</p>
-            <button type="button" class="combat-board__btn" (click)="close()">Back to Map</button>
+            @if (combatStore.combatRejectionReason(); as reason) {
+              <p class="combat-board__rejection">{{ reason }}</p>
+              <button type="button" class="wwiii-battle-btn" (click)="close()">Back to Map</button>
+            }
           }
+        </div>
 
-          @if (canRoll()) {
-            <button type="button" class="combat-board__btn" (click)="roll()">{{ rollLabel() }}</button>
-          }
+        <wwiii-battle-line
+          side="defender"
+          [name]="defenderName()"
+          [ownerId]="defenderOwnerId()"
+          [color]="defenderColor()"
+          [units]="defenderUnits()"
+          [casualties]="defenderCasualties()"
+          [rolls]="lastDefenderRolls()"
+          [catalog]="gameCoreStore.units()"
+          [clickable]="defenderClickable()"
+          (unitClick)="removeCasualty($event)"
+        />
+
+        @if (resolved() && !busy()) {
+          <wwiii-battle-report
+            [title]="outcomeTitle()"
+            [message]="combatStore.combatOutcomeMessage()"
+            [won]="attackerWon()"
+            [flagPath]="outcomeFlagPath()"
+            (dismissed)="close()"
+          >
+            @if (combatStore.standaloneMissileResult(); as missile) {
+              <wwiii-missile-result [result]="missile" [missile]="gameCoreStore.units()[missile.missileId]" />
+            }
+          </wwiii-battle-report>
         }
       </div>
-
-      @if (defenderNonCombatants().length > 0) {
-        <p class="combat-board__note">
-          Non-combat: {{ defenderNonCombatants().length }} unit(s) present but cannot defend.
-        </p>
-      }
-
-      <div class="combat-board__columns combat-board__columns--defender">
-        @for (value of columns; track value) {
-          <div class="combat-board__column">
-            <div class="combat-board__units">
-              @for (unit of defenderColumn(value); track unit.instanceId) {
-                <wwiii-combat-unit-slot
-                  [unitId]="unit.unitId"
-                  [unitName]="unit.unitName"
-                  [ownerId]="unit.ownerId"
-                  [color]="unit.color"
-                  [rollInfo]="defenderRollFor(unit.instanceId)"
-                  [interactive]="true"
-                  [clickable]="defenderClickable()"
-                  (unitClick)="removeCasualty(unit)"
-                />
-              }
-            </div>
-            <div class="combat-board__badge">{{ value }}</div>
-            <div class="combat-board__casualties">
-              @for (unit of defenderCasualtyColumn(value); track unit.instanceId) {
-                <wwiii-combat-unit-slot
-                  [unitId]="unit.unitId"
-                  [unitName]="unit.unitName"
-                  [ownerId]="unit.ownerId"
-                  [color]="unit.color"
-                  [size]="22"
-                  [rollInfo]="defenderRollFor(unit.instanceId)"
-                />
-              }
-            </div>
-          </div>
-        }
-      </div>
-
-      <footer class="combat-board__side combat-board__side--defender">
-        <p class="combat-board__side-name">{{ defenderName() }}</p>
-        <h1>Defender</h1>
-      </footer>
     </div>
   </div>
 }

@@ -90,6 +90,15 @@ describe('standalone missile strike', () => {
       expect(result.state.combats).toEqual({});
       expect(result.state.units.some((unit) => unit.id === 'def-front')).toBe(true);
     }
+    // The battle is gone from the state, so the event has to carry the dice for the battle report.
+    const diceOf = (result: CommandResult) =>
+      result.events.flatMap((event) => (event.type === 'RegionCombatResolved' ? [event.missileResult] : []));
+    expect(diceOf(miss)).toEqual([
+      { missileId: 'missile-a', outcome: 'miss', attackRoll: jasmine.any(Number), interceptRoll: null },
+    ]);
+    expect(diceOf(intercepted)).toEqual([
+      { missileId: 'missile-a', outcome: 'intercepted', attackRoll: jasmine.any(Number), interceptRoll: jasmine.any(Number) },
+    ]);
   });
 
   it('does not hand a region to surviving rebels', () => {

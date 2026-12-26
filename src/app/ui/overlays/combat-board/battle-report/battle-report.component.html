@@ -1,0 +1,9 @@
+<div class="battle-report" [class.battle-report--won]="won()" role="status">
+  @if (flagPath(); as path) {
+    <img class="battle-report__flag" [src]="path" alt="" />
+  }
+  <h2 class="battle-report__title">{{ title() }}</h2>
+  <p class="battle-report__message">{{ message() }}</p>
+  <ng-content />
+  <button type="button" class="wwiii-battle-btn" (click)="dismissed.emit()">Return to Map</button>
+</div>

@@ -1,19 +1,41 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { CombatStore } from '../../../state/combat/combat.store';
 import { UnitInstance } from '../../../models/unit-instance.model';
-import { CombatCasualty, CombatDieRoll, CombatStep } from '../../../models/region-combat.model';
-import { CombatUnitSlotComponent } from './combat-unit-slot/combat-unit-slot.component';
-import { COMBAT_COLUMNS } from './combat-board.constants';
+import { CombatCasualty, CombatDieRoll, CombatStep, MissileResult, RegionCombat } from '../../../models/region-combat.model';
+import { BattlePoint, BattleShot } from '../../../interfaces/battle-fx';
+import { CombatUnit } from '../../../interfaces/combat-unit';
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
-
-interface CombatUnit {
-  readonly instanceId: string;
-  readonly unitId: string;
-  readonly unitName: string;
-  readonly ownerId: string | null;
-  readonly color: string;
-}
+import { prefersReducedMotion } from '../../../core/utils/reduced-motion.util';
+import { AIRBORNE_INFANTRY_UNIT_ID } from '../../shared/unit-faction-icons';
+import { BattleLineComponent } from './battle-line/battle-line.component';
+import { BattleReportComponent } from './battle-report/battle-report.component';
+import { DEFAULT_WEAPON, UNIT_WEAPONS } from './battlefield/battle-fx.constants';
+import { BattlefieldComponent } from './battlefield/battlefield.component';
+import { MissileResultComponent } from './missile-result/missile-result.component';
+import {
+  ARMED_MISSILE_SLOT_ID,
+  FINAL_BLOW_MS,
+  HOLD_MAX_RECHECKS,
+  HOLD_RECHECK_MS,
+  MISSILE_FLIGHT_MS,
+  MISSILE_RESULT_MS,
+  TUMBLE_DURATION_MS,
+  VOLLEY_DURATION_MS,
+  VOLLEY_SPREAD_MS,
+} from './combat-board.constants';
 
 /**
  * The Attack Phase "battle mat" (PROJECT_RULES.md sections 9-15): units are
@@ -27,11 +49,14 @@ interface CombatUnit {
  * Rocket System or Destroyer declared a strike (section 15 — the launcher
  * itself stays wherever it was), the battle opens with a missile choice
  * before any of that, and ends with it when no own units attack there.
+ *
+ * Every command resolves instantly in the engine; `busy` only holds back what
+ * the board shows until the matching shots have crossed the battlefield.
  */
 @Component({
   selector: 'wwiii-combat-board',
   standalone: true,
-  imports: [CombatUnitSlotComponent],
+  imports: [BattleLineComponent, BattleReportComponent, BattlefieldComponent, MissileResultComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './combat-board.component.html',
   styleUrl: './combat-board.component.scss',
@@ -39,7 +64,58 @@ interface CombatUnit {
 export class CombatBoardComponent {
   protected readonly gameCoreStore = inject(GameCoreStore);
   protected readonly combatStore = inject(CombatStore);
-  protected readonly columns = COMBAT_COLUMNS;
+  private readonly field = viewChild<ElementRef<HTMLElement>>('field');
+  private readonly battlefield = viewChild(BattlefieldComponent);
+  private timers: ReturnType<typeof setTimeout>[] = [];
+
+  /** What is happening on the field right now, or null once the player may act again. */
+  protected readonly busy = signal<string | null>(null);
+  /** The strike whose dice are still up for reading; older ones disappear. */
+  private readonly recentMissileResult = signal<MissileResult | null>(null);
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.clearTimers());
+    // Another battle (or none) is open: nothing may carry over from the last one.
+    effect(() => {
+      this.combatStore.combatRegionId();
+      untracked(() => {
+        this.clearTimers();
+        this.busy.set(null);
+        this.recentMissileResult.set(null);
+        // Read even while the board is closed, so the next battle in this region chooses its ground anew.
+        this.isNaval();
+      });
+    });
+  }
+
+  /**
+   * Fought over open water: in a sea zone, or anywhere with only ships and aircraft involved.
+   * Settled when the battle opens, so the ground never changes under it as units fall.
+   */
+  protected readonly isNaval = linkedSignal<{ regionId: string | null; overWater: boolean }, boolean>({
+    source: () => ({ regionId: this.combatStore.combatRegionId(), overWater: this.isOverWater() }),
+    computation: ({ regionId, overWater }, previous) =>
+      previous && previous.source.regionId === regionId ? previous.value : overWater,
+  });
+
+  private isOverWater(): boolean {
+    if (this.gameCoreStore.seaZones()[this.combatStore.combatRegionId() ?? '']) {
+      return true;
+    }
+    const combat = this.combat();
+    const fighters = [
+      ...this.regionUnits(),
+      ...(combat?.attackerCasualties ?? []),
+      ...(combat?.defenderCasualties ?? []),
+    ];
+    return fighters.length > 0 && fighters.every(({ unitId }) => this.fightsOverWater(unitId));
+  }
+
+  /** Airborne Infantry counts as an air unit, but it fights on foot. */
+  private fightsOverWater(unitId: string): boolean {
+    const category = this.gameCoreStore.units()[unitId]?.category;
+    return category === 'naval' || (category === 'air' && unitId !== AIRBORNE_INFANTRY_UNIT_ID);
+  }
 
   /** The battle's location name — a Region for a land fight, or a SeaZone's label for a naval one (combatRegionId is a sea zone id there). */
   protected readonly regionLabel = computed(() => {
@@ -47,15 +123,14 @@ export class CombatBoardComponent {
     if (!id) {
       return '';
     }
-    return this.gameCoreStore.regions()[id]?.name ?? this.gameCoreStore.seaZones()[id]?.label ?? '';
+    return this.gameCoreStore.regions()[id]?.name ?? `Sea Zone ${this.gameCoreStore.seaZones()[id]?.label ?? ''}`;
   });
 
   protected readonly attackerId = computed(() => this.gameCoreStore.activePlayer()?.id ?? null);
   protected readonly attackerName = computed(() => this.gameCoreStore.activePlayer()?.displayName ?? '');
-  protected readonly defenderName = computed(() => {
-    const defender = this.defenderUnits()[0];
-    return defender ? (this.gameCoreStore.factions()[this.defenderOwnerId() ?? '']?.name ?? 'Defender') : 'Defender';
-  });
+  protected readonly defenderName = computed(
+    () => this.gameCoreStore.factions()[this.defenderOwnerId() ?? '']?.name ?? 'Defender',
+  );
 
   /** Faction colors driving the board's per-side accents (columns, badges, glow) — falls back to the generic theme colors if a side has no units yet. */
   protected readonly attackerColor = computed(
@@ -65,8 +140,12 @@ export class CombatBoardComponent {
     () => this.gameCoreStore.factions()[this.defenderOwnerId() ?? '']?.color ?? '#b8433f',
   );
 
-  private readonly combat = this.combatStore.activeCombat;
   protected readonly resolved = computed(() => this.combatStore.combatOutcomeMessage() !== null);
+  /** Stays on the last known state once the battle is over, so losses and dice do not vanish behind the battle report. */
+  private readonly combat = linkedSignal<{ active: RegionCombat | null; resolved: boolean }, RegionCombat | null>({
+    source: () => ({ active: this.combatStore.activeCombat(), resolved: this.resolved() }),
+    computation: ({ active, resolved }, previous) => (resolved && previous ? previous.value : active),
+  });
   protected readonly attackerWon = computed(() => this.combatStore.combatOutcomeWon() === true);
   protected readonly outcomeTitle = computed(() => {
     switch (this.combatStore.standaloneStrikeOutcome()) {
@@ -89,8 +168,38 @@ export class CombatBoardComponent {
   });
   protected readonly step = computed<CombatStep>(() => this.combat()?.step ?? 'attackerRoll');
   protected readonly round = computed(() => this.combat()?.round ?? 1);
-  protected readonly pendingDefenderCasualties = computed(() => this.combat()?.pendingDefenderCasualties ?? 0);
-  protected readonly pendingAttackerCasualties = computed(() => this.combat()?.pendingAttackerCasualties ?? 0);
+  /** Units the side being hit still has to give up in the current step. */
+  protected readonly casualtyCount = computed(() => {
+    switch (this.step()) {
+      case 'missileCasualty':
+      case 'submarineSurpriseCasualty':
+      case 'defenderCasualty':
+        return this.combat()?.pendingDefenderCasualties ?? 0;
+      case 'attackerCasualty':
+        return this.combat()?.pendingAttackerCasualties ?? 0;
+      default:
+        return 0;
+    }
+  });
+  protected readonly prompt = computed(() => {
+    const units = this.casualtyCount() === 1 ? '1 unit' : `${this.casualtyCount()} units`;
+    switch (this.step()) {
+      case 'submarineSurpriseRoll':
+        return 'Surprise attack: only submarines roll, and whatever they hit cannot return fire.';
+      case 'submarineSurpriseCasualty':
+        return `Surprise hit. The defender loses ${units} without returning fire: click a defending unit.`;
+      case 'missileCasualty':
+        return 'Choose the defending unit the missile destroys.';
+      case 'defenderCasualty':
+        return `The defender loses ${units}: click a defending unit.`;
+      case 'attackerCasualty':
+        return `The attacker loses ${units}: click an attacking unit.`;
+      case 'defenderRoll':
+        return 'The defender returns fire, one die per unit.';
+      default:
+        return 'The attacker fires, one die per unit.';
+    }
+  });
   protected readonly lastAttackerRolls = computed(() => this.combat()?.lastAttackerRolls ?? []);
   protected readonly lastDefenderRolls = computed(() => this.combat()?.lastDefenderRolls ?? []);
 
@@ -107,10 +216,13 @@ export class CombatBoardComponent {
     }
     return this.step() === 'defenderRoll' ? 'Roll Defender Dice' : 'Roll Attacker Dice';
   });
-  protected readonly attackerClickable = computed(() => !this.resolved() && this.step() === 'attackerCasualty');
+  protected readonly attackerClickable = computed(
+    () => !this.resolved() && !this.busy() && this.step() === 'attackerCasualty',
+  );
   protected readonly defenderClickable = computed(
     () =>
       !this.resolved() &&
+      !this.busy() &&
       (this.step() === 'defenderCasualty' ||
         this.step() === 'missileCasualty' ||
         this.step() === 'submarineSurpriseCasualty'),
@@ -121,36 +233,14 @@ export class CombatBoardComponent {
   protected readonly missilesToFire = computed(
     () => this.gameCoreStore.state()?.missileDeclarations[this.combatStore.combatRegionId() ?? '']?.length ?? 0,
   );
-  protected readonly missileResult = computed(() => this.combat()?.missileResult ?? null);
-
-  /** The dice behind the last missile strike, so the player sees the actual rolls: the hit die against the missile's own Attack value, then (only when it hit and a defending Rocket System was in range) the interception die. */
-  protected readonly missileDice = computed<
-    readonly { label: string; value: number; success: boolean; tone: 'attack' | 'intercept' }[]
-  >(() => {
-    const result = this.missileResult();
-    if (!result) {
-      return [];
-    }
-    const dice: { label: string; value: number; success: boolean; tone: 'attack' | 'intercept' }[] = [];
-    if (result.attackRoll !== null) {
-      const needed = this.gameCoreStore.units()[result.missileId]?.attack ?? 0;
-      dice.push({
-        label: `Missile die (needs ≤ ${needed})`,
-        value: result.attackRoll,
-        success: result.attackRoll <= needed,
-        tone: 'attack',
-      });
-    }
-    if (result.interceptRoll !== null) {
-      dice.push({
-        label: 'Interception die',
-        value: result.interceptRoll,
-        success: result.outcome === 'intercepted',
-        tone: 'intercept',
-      });
-    }
-    return dice;
-  });
+  /**
+   * The last strike's dice, only while they still matter: until its casualty
+   * is chosen, or for a moment after it missed or was shot down. Then the board
+   * goes back to the battle itself.
+   */
+  protected readonly visibleMissileResult = computed(() =>
+    this.step() === 'missileCasualty' ? (this.combat()?.missileResult ?? null) : this.recentMissileResult(),
+  );
 
   /** Set once a missile is armed (SelectMissileCommand) until it's rolled (FireMissileCommand) — the player picked which missile but hasn't rolled the die yet. */
   protected readonly pendingMissileRoll = computed(() => !this.resolved() && this.step() === 'missileRoll');
@@ -159,12 +249,6 @@ export class CombatBoardComponent {
     const unitId = this.armedMissileUnitId();
     return unitId ? this.missileName(unitId) : '';
   });
-  /** Which attacker column (its own Attack value — Missile A under 2, Missile B under 4) the armed missile sits in while awaiting its roll. */
-  private readonly armedMissileColumnValue = computed(() => {
-    const unitId = this.armedMissileUnitId();
-    return unitId ? (this.gameCoreStore.units()[unitId]?.attack ?? null) : null;
-  });
-
   /** The active player's Reserve missiles available to select, for the missile-choice buttons. */
   protected readonly reserveMissiles = computed<readonly { unitId: string; name: string; quantity: number }[]>(() => {
     const player = this.gameCoreStore.activePlayer();
@@ -186,9 +270,14 @@ export class CombatBoardComponent {
     return (this.gameCoreStore.unitsByRegion()[id] ?? []).filter((unit) => this.gameCoreStore.isCombatParticipant(unit));
   });
 
-  private readonly defenderOwnerId = computed(() => {
-    const attackerId = this.attackerId();
-    return this.regionUnits().find((unit) => unit.ownerId !== attackerId)?.ownerId ?? null;
+  /** Remembered after the last defender falls, so the beaten side keeps its name and color. */
+  protected readonly defenderOwnerId = linkedSignal<{ regionId: string | null; ownerId: string | null }, string | null>({
+    source: () => ({
+      regionId: this.combatStore.combatRegionId(),
+      ownerId: this.regionUnits().find((unit) => unit.ownerId !== this.attackerId())?.ownerId ?? null,
+    }),
+    computation: ({ regionId, ownerId }, previous) =>
+      ownerId ?? (previous?.source.regionId === regionId ? previous.value : null),
   });
 
   protected readonly attackerUnits = computed<readonly CombatUnit[]>(() => {
@@ -205,29 +294,6 @@ export class CombatBoardComponent {
       .map((unit) => this.toCombatUnit(unit));
   });
 
-  protected readonly attackerNonCombatants = computed(() =>
-    this.attackerUnits().filter((unit) => this.attackValue(unit.unitId) <= 0),
-  );
-  protected readonly defenderNonCombatants = computed(() =>
-    this.defenderUnits().filter((unit) => this.defenseValue(unit.unitId) <= 0),
-  );
-
-  protected attackerColumn(value: number): readonly CombatUnit[] {
-    return this.attackerUnits().filter((unit) => this.attackValue(unit.unitId) === value);
-  }
-
-  /** The armed missile's unitId, only while it sits in this specific column awaiting its roll (see armedMissileColumnValue). */
-  protected armedMissileFor(value: number): string | null {
-    if (!this.pendingMissileRoll() || this.armedMissileColumnValue() !== value) {
-      return null;
-    }
-    return this.armedMissileUnitId();
-  }
-
-  protected defenderColumn(value: number): readonly CombatUnit[] {
-    return this.defenderUnits().filter((unit) => this.defenseValue(unit.unitId) === value);
-  }
-
   /** Casualties stay visible in their column's casualty slot for the rest of the battle instead of just vanishing. */
   protected readonly attackerCasualties = computed<readonly CombatUnit[]>(() => {
     const attackerId = this.attackerId();
@@ -243,28 +309,22 @@ export class CombatBoardComponent {
     );
   });
 
-  protected attackerCasualtyColumn(value: number): readonly CombatUnit[] {
-    return this.attackerCasualties().filter((unit) => this.attackValue(unit.unitId) === value);
-  }
-
-  protected defenderCasualtyColumn(value: number): readonly CombatUnit[] {
-    return this.defenderCasualties().filter((unit) => this.defenseValue(unit.unitId) === value);
-  }
-
-  /** The die a specific unit rolled this round, so its result can be shown right on its own icon instead of an unlabeled list. */
-  protected attackerRollFor(instanceId: string): CombatDieRoll | null {
-    return this.lastAttackerRolls().find((entry) => entry.instanceId === instanceId) ?? null;
-  }
-
-  protected defenderRollFor(instanceId: string): CombatDieRoll | null {
-    return this.lastDefenderRolls().find((entry) => entry.instanceId === instanceId) ?? null;
-  }
-
   protected roll(): void {
     const playerId = this.attackerId();
     const regionId = this.combatStore.combatRegionId();
-    if (playerId && regionId) {
-      this.combatStore.rollCombat(playerId, regionId);
+    if (!playerId || !regionId || this.busy()) {
+      return;
+    }
+    const isDefenderRoll = this.step() === 'defenderRoll';
+    const rollsOf = isDefenderRoll ? this.lastDefenderRolls : this.lastAttackerRolls;
+    const before = rollsOf();
+    this.recentMissileResult.set(null);
+    this.combatStore.rollCombat(playerId, regionId);
+    const rolls = rollsOf();
+    if (rolls !== before && !prefersReducedMotion()) {
+      const targets = isDefenderRoll ? this.attackerUnits() : this.defenderUnits();
+      this.hold(isDefenderRoll ? 'The defender returns fire' : 'The attacker opens fire', TUMBLE_DURATION_MS + VOLLEY_DURATION_MS);
+      this.later(TUMBLE_DURATION_MS, () => this.fireVolley(rolls, targets));
     }
   }
 
@@ -276,6 +336,7 @@ export class CombatBoardComponent {
     const playerId = this.attackerId();
     const regionId = this.combatStore.combatRegionId();
     if (playerId && regionId) {
+      this.recentMissileResult.set(null);
       this.combatStore.selectMissile(playerId, regionId, missileUnitId);
     }
   }
@@ -283,16 +344,46 @@ export class CombatBoardComponent {
   protected rollMissile(): void {
     const playerId = this.attackerId();
     const regionId = this.combatStore.combatRegionId();
-    if (playerId && regionId) {
-      this.combatStore.fireMissile(playerId, regionId);
+    if (!playerId || !regionId || this.busy()) {
+      return;
     }
+    // The missile leaves its slot the moment it is fired, so its position has to be read first.
+    const from = this.slotPoint(ARMED_MISSILE_SLOT_ID);
+    this.combatStore.fireMissile(playerId, regionId);
+    const result = this.combat()?.missileResult ?? this.combatStore.standaloneMissileResult();
+    if (!result) {
+      return;
+    }
+    this.hold('Missile away', MISSILE_FLIGHT_MS);
+    this.launchMissile(from, result);
+    this.recentMissileResult.set(result);
+    this.later(MISSILE_FLIGHT_MS + MISSILE_RESULT_MS, () => {
+      if (this.recentMissileResult() === result) {
+        this.recentMissileResult.set(null);
+      }
+    });
   }
 
   protected removeCasualty(unit: CombatUnit): void {
     const playerId = this.attackerId();
     const regionId = this.combatStore.combatRegionId();
-    if (playerId && regionId) {
-      this.combatStore.removeCasualty(playerId, regionId, unit.instanceId);
+    if (!playerId || !regionId || this.busy()) {
+      return;
+    }
+    const at = this.slotPoint(unit.instanceId);
+    const side = this.step() === 'attackerCasualty' ? 'attackerCasualties' : 'defenderCasualties';
+    this.recentMissileResult.set(null);
+    this.combatStore.removeCasualty(playerId, regionId, unit.instanceId);
+    if (this.combatStore.combatRejectionReason() !== null) {
+      return;
+    }
+    if (at && !prefersReducedMotion()) {
+      this.battlefield()?.destroyAt(at);
+    }
+    if (this.resolved()) {
+      // The engine drops a finished battle, so the last loss has to be added to the remembered one.
+      this.combat.update((combat) => combat && { ...combat, [side]: [...combat[side], { instanceId: unit.instanceId, unitId: unit.unitId }] });
+      this.hold('The guns fall silent', FINAL_BLOW_MS);
     }
   }
 
@@ -300,12 +391,104 @@ export class CombatBoardComponent {
     this.combatStore.closeCombat();
   }
 
-  private attackValue(unitId: string): number {
-    return this.gameCoreStore.units()[unitId]?.attack ?? 0;
+  /** The ground jolts under a heavy impact; small-arms fire is too light for that. */
+  protected shakeField(radius: number): void {
+    const strength = Math.min(7, radius / 8);
+    if (strength < 2) {
+      return;
+    }
+    this.field()?.nativeElement.animate(
+      [
+        { transform: 'none' },
+        { transform: `translate(${strength}px, ${-strength / 2}px)` },
+        { transform: `translate(${-strength}px, ${strength / 2}px)` },
+        { transform: `translate(${strength / 2}px, ${strength / 3}px)` },
+        { transform: 'none' },
+      ],
+      { duration: 260, easing: 'ease-out' },
+    );
   }
 
-  private defenseValue(unitId: string): number {
-    return this.gameCoreStore.units()[unitId]?.defense ?? 0;
+  /** Every unit that rolled shoots: hits land on an enemy unit, misses plow up the ground in front of the enemy line. */
+  private fireVolley(rolls: readonly CombatDieRoll[], targets: readonly CombatUnit[]): void {
+    const targetPoints = targets.flatMap((unit) => this.slotPoint(unit.instanceId) ?? []);
+    const shots = rolls.flatMap((roll, index): BattleShot[] => {
+      const from = this.slotPoint(roll.instanceId);
+      const target = targetPoints[Math.floor(Math.random() * targetPoints.length)];
+      if (!from || !target) {
+        return [];
+      }
+      return [
+        {
+          weapon: UNIT_WEAPONS[roll.unitId] ?? DEFAULT_WEAPON,
+          from,
+          to: roll.hit ? target : this.missPoint(from, target),
+          hit: roll.hit,
+          delayMs: (index / rolls.length) * VOLLEY_SPREAD_MS,
+        },
+      ];
+    });
+    this.battlefield()?.fire(shots);
+  }
+
+  private launchMissile(from: BattlePoint | null, result: MissileResult): void {
+    const defenders = this.defenderUnits();
+    const target = this.slotPoint(defenders[Math.floor(Math.random() * defenders.length)]?.instanceId ?? '');
+    if (!from || !target || prefersReducedMotion()) {
+      return;
+    }
+    const interceptor = defenders.find((unit) => this.gameCoreStore.units()[unit.unitId]?.category === 'support');
+    const interceptedFrom = this.slotPoint(interceptor?.instanceId ?? '') ?? { x: target.x + 160, y: target.y + 60 };
+    this.battlefield()?.fire([
+      {
+        weapon: 'missile',
+        from,
+        to: result.outcome === 'miss' ? this.missPoint(from, target) : target,
+        hit: result.outcome !== 'miss',
+        delayMs: 0,
+        ...(result.outcome === 'intercepted' ? { interceptedFrom } : {}),
+      },
+    ]);
+  }
+
+  /** A spot in no man's land, short of the target and off to one side. */
+  private missPoint(from: BattlePoint, target: BattlePoint): BattlePoint {
+    const reach = 0.5 + Math.random() * 0.2;
+    return {
+      x: from.x + (target.x - from.x) * reach + (Math.random() - 0.5) * 150,
+      y: from.y + (target.y - from.y) * reach,
+    };
+  }
+
+  private slotPoint(slotId: string): BattlePoint | null {
+    const slot = this.field()?.nativeElement.querySelector(`[data-slot="${CSS.escape(slotId)}"] > *`);
+    return (slot && this.battlefield()?.pointOf(slot)) ?? null;
+  }
+
+  /** Shows `action` instead of the next step for as long as its animation runs. */
+  private hold(action: string, durationMs: number): void {
+    if (prefersReducedMotion()) {
+      return;
+    }
+    this.busy.set(action);
+    // On a slow machine the shots may still be in the air by then.
+    const release = (triesLeft: number): void => {
+      if (triesLeft > 0 && this.battlefield()?.isQuiet === false) {
+        this.later(HOLD_RECHECK_MS, () => release(triesLeft - 1));
+      } else {
+        this.busy.set(null);
+      }
+    };
+    this.later(durationMs, () => release(HOLD_MAX_RECHECKS));
+  }
+
+  private later(delayMs: number, action: () => void): void {
+    this.timers.push(setTimeout(action, delayMs));
+  }
+
+  private clearTimers(): void {
+    this.timers.forEach((timer) => clearTimeout(timer));
+    this.timers = [];
   }
 
   private toCombatUnit(unit: UnitInstance): CombatUnit {

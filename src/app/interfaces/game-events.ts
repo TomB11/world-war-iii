@@ -2,7 +2,7 @@ import { GamePhase } from '../models/game-state.model';
 import { AttackRecordKind } from '../models/attack-record.model';
 import { ThreatThreshold } from '../models/ai-threat-track.model';
 import { AiSabotageEffect } from '../models/ai-sabotage.model';
-import { MissileOutcome } from '../models/region-combat.model';
+import { MissileOutcome, MissileResult } from '../models/region-combat.model';
 
 /**
  * Events emitted by the Game Engine. The UI subscribes to these but never
@@ -211,6 +211,8 @@ export interface RegionCombatResolvedEvent {
   readonly attackerWon: boolean;
   /** Only for a missile strike that stood alone: how it ended (PROJECT_RULES.md section 15). */
   readonly standaloneStrikeOutcome?: MissileOutcome;
+  /** Dice of the last missile of such a strike — its RegionCombat is already gone, so the battle report has no other source. */
+  readonly missileResult?: MissileResult;
 }
 
 export interface MissileStrikeResolvedEvent {

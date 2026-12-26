@@ -13,7 +13,7 @@ export function endStandaloneStrike(
   playerId: string,
   outcome: MissileOutcome,
 ): { readonly state: GameState; readonly event: RegionCombatResolvedEvent } {
-  const { [regionId]: _combat, ...combats } = state.combats;
+  const { [regionId]: combat, ...combats } = state.combats;
   const { [regionId]: _declaration, ...missileDeclarations } = state.missileDeclarations;
   return {
     state: {
@@ -29,6 +29,7 @@ export function endStandaloneStrike(
       captured: false,
       attackerWon: outcome === 'hit',
       standaloneStrikeOutcome: outcome,
+      missileResult: combat?.missileResult ?? undefined,
     },
   };
 }

@@ -33,6 +33,21 @@ interface CapitalLostNotice {
   readonly color: string;
 }
 
+/**
+ * Where things sit on the map is static data that a save merely carries along,
+ * so a loaded game takes it from the current JSON: otherwise a corrected
+ * position would never reach games already in progress.
+ */
+function withCurrentMapLayout(saved: GameState, current: GameState): GameState {
+  const regions = Object.fromEntries(
+    Object.entries(saved.regions).map(([id, region]) => {
+      const layout = current.regions[id];
+      return [id, layout ? { ...region, position: layout.position, iconAnchor: layout.iconAnchor } : region];
+    }),
+  );
+  return { ...saved, regions };
+}
+
 /** Shared by initialize() and loadGame() — both need a factionId -> Faction lookup built from freshly-loaded static data. */
 function buildFactionMap(factions: readonly Faction[]): Record<string, Faction> {
   const factionMap: Record<string, Faction> = {};
@@ -323,7 +338,7 @@ export const GameCoreStore = signalStore(
           const data = await dataLoader.loadInitialGameData();
 
           patchState(store, {
-            state: savedState,
+            state: withCurrentMapLayout(savedState, data.gameState),
             factions: buildFactionMap(data.factions),
             units: data.units,
             economyConfig: data.economyConfig,

@@ -20,6 +20,7 @@ import { SeaZone } from '../../../models/sea-zone.model';
 import { MOVEMENT_PHASES } from '../../../core/constants/game.constants';
 import { MapGeometry } from '../interaction/map-geometry';
 import { MapRenderer } from '../rendering/map-renderer';
+import { unitDetailAt } from '../rendering/unit-display.util';
 import { UnitIconImageCache } from '../rendering/unit-icon-images';
 import { ActiveMapEffect, createMapEffect, mapEffectDurationMs } from '../rendering/effects-renderer';
 import { ActiveProjectile, PROJECTILE_DURATION_MS } from '../rendering/projectile-renderer';
@@ -130,6 +131,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       this.mapUiStore.contestedRegionIds();
       this.mapUiStore.missileStrikePreviews();
       this.mapUiStore.attackTrajectories();
+      this.mapUiStore.battleAftermath();
       this.mapUiStore.externalDrag();
       this.mapUiStore.pendingAction();
       this.redrawCurrentState();
@@ -331,7 +333,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
 
     const point = this.toWorldPoint(event.clientX, event.clientY);
-    const region = this.geometry.hitTestRegion(Object.values(this.gameCoreStore.regions()), point);
+    const locationId = this.locationAt(point);
 
     // During the Attack Phase, only regions/sea zones with a pending battle
     // respond to clicks — clicking one opens the combat board; everything
@@ -343,28 +345,14 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
         this.combatStore.openCombat(markedBattleId);
         return;
       }
-      if (region && this.mapUiStore.contestedRegionIds().has(region.id)) {
-        this.combatStore.openCombat(region.id);
-        return;
-      }
-      const contestedSeaZone = this.geometry.hitTestSeaZone(
-        Object.values(this.gameCoreStore.seaZones()),
-        point,
-        this.view.scale,
-      );
-      if (contestedSeaZone && this.mapUiStore.contestedRegionIds().has(contestedSeaZone.id)) {
-        this.combatStore.openCombat(contestedSeaZone.id);
+      if (locationId !== null && this.mapUiStore.contestedRegionIds().has(locationId)) {
+        this.combatStore.openCombat(locationId);
       }
       return;
     }
 
-    if (region) {
-      this.mapUiStore.selectRegion(region.id);
-      return;
-    }
-    const seaZone = this.geometry.hitTestSeaZone(Object.values(this.gameCoreStore.seaZones()), point, this.view.scale);
-    if (seaZone) {
-      this.mapUiStore.selectRegion(seaZone.id);
+    if (locationId !== null) {
+      this.mapUiStore.selectRegion(locationId);
       return;
     }
     this.mapUiStore.clearSelection();
@@ -395,6 +383,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   protected onPointerDown(event: PointerEvent): void {
     this.viewFlight = null;
     const point = this.toWorldPoint(event.clientX, event.clientY);
+    this.pointerDownX = event.clientX;
+    this.pointerDownY = event.clientY;
     const pickup = this.tryPickUpUnit(point);
     if (pickup) {
       this.draggingUnit = pickup;
@@ -412,8 +402,6 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     this.isDragging = false;
     this.lastPointerX = event.clientX;
     this.lastPointerY = event.clientY;
-    this.pointerDownX = event.clientX;
-    this.pointerDownY = event.clientY;
     this.setPointerCaptureSafely(event.pointerId);
   }
 
@@ -427,13 +415,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
 
     if (!this.isPointerDown) {
       const point = this.toWorldPoint(event.clientX, event.clientY);
-      const region = this.geometry.hitTestRegion(Object.values(this.gameCoreStore.regions()), point);
-      if (region) {
-        this.mapUiStore.setHovered(region.id);
-      } else {
-        const seaZone = this.geometry.hitTestSeaZone(Object.values(this.gameCoreStore.seaZones()), point, this.view.scale);
-        this.mapUiStore.setHovered(seaZone ? seaZone.id : null);
-      }
+      this.mapUiStore.setHovered(this.locationAt(point));
       return;
     }
 
@@ -464,12 +446,13 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   protected onPointerUp(event: PointerEvent): void {
     if (this.draggingUnit) {
       const point = this.toWorldPoint(event.clientX, event.clientY);
-      const regionHit = this.geometry.hitTestRegion(Object.values(this.gameCoreStore.regions()), point);
-      const seaZoneHit = regionHit
-        ? null
-        : this.geometry.hitTestSeaZone(Object.values(this.gameCoreStore.seaZones()), point, this.view.scale);
-      const dropTarget = regionHit?.id ?? seaZoneHit?.id ?? null;
-      this.movementStore.resolveUnitDrop(this.draggingUnit, dropTarget);
+      const moved = Math.hypot(event.clientX - this.pointerDownX, event.clientY - this.pointerDownY);
+      if (moved > CLICK_DRAG_THRESHOLD_PX) {
+        this.movementStore.resolveUnitDrop(this.draggingUnit, this.locationAt(point));
+      } else {
+        // A plain click on a unit is a click on its location, not a drag.
+        this.mapUiStore.selectRegion(this.draggingUnit.originId);
+      }
       this.draggingUnit = null;
       this.dragPointerPoint = null;
       this.suppressNextClick = true;
@@ -513,9 +496,18 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     if (!state || !MOVEMENT_PHASES.includes(state.phase)) {
       return null;
     }
+    // Zoomed out, only the unfolded location has icons to grab.
+    const expandedId = this.expandedLocationId();
+    const unitsByRegion = this.gameCoreStore.unitsByRegion();
+    const shownUnits =
+      unitDetailAt(this.view.scale) === 'full'
+        ? unitsByRegion
+        : expandedId === null
+          ? {}
+          : { [expandedId]: unitsByRegion[expandedId] ?? [] };
     const hit = this.geometry.hitTestUnitIcon(
       point,
-      this.gameCoreStore.unitsByRegion(),
+      shownUnits,
       this.gameCoreStore.regions(),
       this.gameCoreStore.seaZones(),
       this.view.scale,
@@ -570,13 +562,43 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
 
   /** Resolves a client-space point to whichever region or sea zone (if any) is under it. */
   private hitTestAt(clientX: number, clientY: number): string | null {
-    const point = this.toWorldPoint(clientX, clientY);
-    const region = this.geometry.hitTestRegion(Object.values(this.gameCoreStore.regions()), point);
-    if (region) {
-      return region.id;
+    return this.locationAt(this.toWorldPoint(clientX, clientY));
+  }
+
+  /** The region or sea zone drawn under this point: an unfolded unit plate first, then flags or cards, then sea circles. */
+  private locationAt(point: RegionPoint): string | null {
+    const regionsById = this.gameCoreStore.regions();
+    const seaZonesById = this.gameCoreStore.seaZones();
+    const scale = this.view.scale;
+    const expandedId = this.expandedLocationId();
+    if (expandedId !== null) {
+      const units = this.gameCoreStore.unitsByRegion()[expandedId] ?? [];
+      if (this.geometry.isOnUnitPlate(point, expandedId, units, regionsById, seaZonesById, scale)) {
+        return expandedId;
+      }
     }
-    const seaZone = this.geometry.hitTestSeaZone(Object.values(this.gameCoreStore.seaZones()), point, this.view.scale);
-    return seaZone?.id ?? null;
+    const regions = Object.values(regionsById);
+    const hasCards = unitDetailAt(scale) === 'token' && this.mapUiStore.unitPanelsVisible();
+    const region = hasCards ? this.geometry.hitTestCard(regions, point) : this.geometry.hitTestRegion(regions, point);
+    return region?.id ?? this.geometry.hitTestSeaZone(Object.values(seaZonesById), point, scale)?.id ?? null;
+  }
+
+  /**
+   * The location shown with all its unit types although the map is zoomed
+   * out: the one under the pointer, else the selected one. None while a
+   * target is being picked, when its plate would cover the neighbors.
+   */
+  private expandedLocationId(): string | null {
+    if (
+      !this.mapUiStore.unitPanelsVisible() ||
+      unitDetailAt(this.view.scale) === 'full' ||
+      this.draggingUnit !== null ||
+      this.mapUiStore.externalDrag() !== null ||
+      this.mapUiStore.pendingAction() !== null
+    ) {
+      return null;
+    }
+    return this.mapUiStore.hoveredRegionId() ?? this.mapUiStore.selectedRegionId();
   }
 
   private attachExternalDragListeners(): void {
@@ -717,6 +739,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
     const regionsById = this.gameCoreStore.regions();
     const seaZonesById = this.gameCoreStore.seaZones();
+    const unitCatalog = this.gameCoreStore.units();
     const draggingUnit = this.draggingUnit ?? this.mapUiStore.externalDrag();
     const dragPointerPoint = this.draggingUnit ? this.dragPointerPoint : this.externalDragPointerPoint;
     this.renderer.draw({
@@ -734,6 +757,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       seaZonesById,
       unitsByRegion: this.gameCoreStore.unitsByRegion(),
       unitPanelsVisible: this.mapUiStore.unitPanelsVisible(),
+      expandedLocationId: this.expandedLocationId(),
+      unitCategoryOf: (unitId) => unitCatalog[unitId]?.category,
       factions: this.gameCoreStore.factions(),
       draggingUnit,
       dragPointerPoint,
@@ -748,7 +773,9 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       activeProjectiles: this.activeProjectiles,
       activeUnitMoves: this.activeUnitMoves,
       activeFlagTransitions: this.activeFlagTransitions,
+      battleAftermath: this.mapUiStore.battleAftermath(),
       ambientAnimationEnabled: this.ambientAnimationEnabled,
+      coveredByBattle: this.combatStore.combatRegionId() !== null,
       now: performance.now(),
       getFlagImage: (path) => this.getFlagImage(path),
       getMapBuildingImage: (path) => this.getMapBuildingImage(path),

@@ -17,6 +17,14 @@ export interface MapPoint {
   readonly y: number;
 }
 
+/** A rectangle in map-unit pixel space, from its top left corner. */
+export interface MapRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
  * Tracks an in-progress unit drag (pick up -> drop on a legal destination).
  * Usually the two destination sets are disjoint. A Submarine is the
@@ -71,4 +79,10 @@ export interface FlagTransitionQueueEntry {
   readonly id: number;
   readonly regionId: string;
   readonly previousOwnerId: string | null;
+}
+
+/** What a recent battle left behind at a region or sea zone: fires at first, then only smoke. */
+export interface BattleAftermath {
+  readonly locationId: string;
+  readonly stage: 'burning' | 'smoldering';
 }
