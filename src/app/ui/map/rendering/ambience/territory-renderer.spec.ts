@@ -1,6 +1,7 @@
 import { region } from '../../../../engine/test-fixtures';
 import { Region } from '../../../../models/region.model';
 import { CONQUEST_DURATION_MS } from './ambience.constants';
+import { RegionShapes } from './region-shapes';
 import { TerritoryRenderer } from './territory-renderer';
 
 const WIDTH = 1200;
@@ -26,7 +27,7 @@ describe('TerritoryRenderer', () => {
   }
 
   beforeEach(async () => {
-    renderer = new TerritoryRenderer(WIDTH, HEIGHT);
+    renderer = new TerritoryRenderer(WIDTH, HEIGHT, new RegionShapes());
     const canvas = document.createElement('canvas');
     canvas.width = WIDTH;
     canvas.height = HEIGHT;

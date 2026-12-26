@@ -1,3 +1,5 @@
+import { UnitInstance } from '../models/unit-instance.model';
+
 /** Current pan/zoom of the map canvas. */
 export interface ViewTransform {
   readonly scale: number;
@@ -65,6 +67,14 @@ export interface UnitMoveQueueEntry {
   readonly unitInstanceId: string;
   readonly fromRegionId: string;
   readonly toRegionId: string;
+}
+
+/** Everyone who attacked from one place to another this turn. */
+export interface AttackTrajectory {
+  readonly fromRegionId: string;
+  readonly toRegionId: string;
+  readonly captured: boolean;
+  readonly units: readonly UnitInstance[];
 }
 
 /** A missile just fired (FireMissileCommand) — queued for the map to animate a projectile from launcherRegionId to regionId (ui/map/rendering/projectile-renderer.ts). */

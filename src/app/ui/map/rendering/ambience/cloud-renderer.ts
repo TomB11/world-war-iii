@@ -1,6 +1,8 @@
 import { randomUnit } from '../../../../core/utils/random-unit.util';
 import { clamp } from '../../../../core/utils/math.util';
 import { CLOUD_FADE, CLOUD_LAYERS, CLOUD_PATHS } from './ambience.constants';
+import { NIGHT_CLOUD_DIMMING } from './day-night.constants';
+import { darknessAt, geoPointAt } from './day-night.util';
 import { isImageReady, loadImage, silhouetteOf } from './ambience-images';
 
 interface Cloud {
@@ -12,6 +14,8 @@ interface Cloud {
   readonly alpha: number;
   readonly shadowOffset: number;
   readonly shadowAlpha: number;
+  /** 1 by day, less when night dims the cloud. */
+  readonly daylight: number;
 }
 
 /** How visible the clouds are at this zoom. */
@@ -28,7 +32,7 @@ export class CloudRenderer {
   drawShadows(context: CanvasRenderingContext2D, width: number, height: number, scale: number, now: number): void {
     context.save();
     for (const cloud of this.cloudsAt(width, height, now)) {
-      context.globalAlpha = cloud.shadowAlpha * cloudOpacity(scale);
+      context.globalAlpha = cloud.shadowAlpha * cloud.daylight * cloudOpacity(scale);
       context.drawImage(
         this.shadowOf(cloud.image),
         cloud.x + cloud.shadowOffset * 0.6,
@@ -43,7 +47,7 @@ export class CloudRenderer {
   drawClouds(context: CanvasRenderingContext2D, width: number, height: number, scale: number, now: number): void {
     context.save();
     for (const cloud of this.cloudsAt(width, height, now)) {
-      context.globalAlpha = cloud.alpha * cloudOpacity(scale);
+      context.globalAlpha = cloud.alpha * cloud.daylight * cloudOpacity(scale);
       context.drawImage(cloud.image, cloud.x, cloud.y, cloud.width, cloud.height);
     }
     context.restore();
@@ -63,15 +67,18 @@ export class CloudRenderer {
         const travel = width + cloudWidth * 2;
         const start = (index + randomUnit(seed + 20) * 0.7) / layer.count;
         const speed = layer.speed * (0.8 + randomUnit(seed + 40) * 0.4);
+        const x = ((start * travel + (now / 1000) * speed) % travel) - cloudWidth;
+        const middle = { x: x + cloudWidth / 2, y: height * (0.02 + randomUnit(seed + 50) * 0.92) };
         return {
           image,
-          x: ((start * travel + (now / 1000) * speed) % travel) - cloudWidth,
-          y: height * (0.02 + randomUnit(seed + 50) * 0.92) - cloudHeight / 2,
+          x,
+          y: middle.y - cloudHeight / 2,
           width: cloudWidth,
           height: cloudHeight,
           alpha: layer.alpha,
           shadowOffset: layer.shadowOffset,
           shadowAlpha: layer.shadowAlpha,
+          daylight: 1 - NIGHT_CLOUD_DIMMING * darknessAt(geoPointAt(middle), now),
         };
       }).filter((cloud) => cloud !== null),
     );

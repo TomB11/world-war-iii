@@ -1,5 +1,5 @@
-/** Inland routes in map units, kept away from borders, coasts and flags; checked against the region shapes. */
-export const CONVOY_ROADS: readonly (readonly (readonly [number, number])[])[] = [
+/** Roads with small towns along them, in map units, kept away from borders, coasts and flags; checked against the region shapes. */
+export const TOWN_ROADS: readonly (readonly (readonly [number, number])[])[] = [
   [[189, 74], [183, 50], [181, 25], [156, 0]],
   [[0, 105], [6, 126], [27, 147], [48, 168], [69, 178]],
   [[1132, 34], [1145, 53], [1150, 72], [1169, 92], [1189, 111], [1200, 130], [1200, 150], [1200, 170]],
@@ -52,32 +52,37 @@ export const CONVOY_ROADS: readonly (readonly (readonly [number, number])[])[] =
   [[894, 468], [920, 471], [946, 483]],
   [[843, 460], [828, 473], [813, 480]],
 ];
-/** Map units per second. */
-export const CONVOY_SPEED = 2.6;
-export const CONVOY_VEHICLES = 4;
-/** From the front of one vehicle to the front of the next, in map units. */
-export const CONVOY_GAP = 4.8;
-export const CONVOY_VEHICLE = { length: 2.3, width: 1.25 } as const;
-/** Convoys appear and disappear over this distance at the ends of a road. */
-export const CONVOY_FADE_DISTANCE = 9;
-/** On longer roads several convoys drive, this far apart. */
-export const CONVOY_SPACING = 120;
 
-export const CONVOY_COLORS = {
-  body: '#6f7556',
-  roof: '#b3b792',
-  outline: '#0c0e08',
-  headlight: '#ffe9a8',
-  dust: '#cdbfa0',
-} as const;
-
-export const CITY_LIGHTS_PER_LANDMARK = 26;
+/** Flickering lights on top of the painted ones. */
+export const CITY_LIGHTS_PER_LANDMARK = 14;
+/** Painted windows of one city. */
+export const CITY_WINDOWS = 230;
+/** How finely a street is cut where it meets the water or the city's edge. */
+export const STREET_STEPS = 60;
 /** How far around a landmark its city reaches, in map units. */
 export const CITY_RADIUS = { x: 17, y: 10 } as const;
 /** The landmark's feet, below its center. */
 export const CITY_OFFSET_Y = 11;
-export const CITY_GLOW_ALPHA = 0.32;
-export const CITY_COLORS = { glow: '#ffb35c', lights: ['#ffd58a', '#fff0c8', '#ffbe66'] } as const;
+export const CITY_GLOW_ALPHA = 0.42;
+/** How much of a city's light can be seen in full daylight. */
+export const CITY_DAY_LEVEL = 0.1;
+/** The painted streets of one city: its size in map units, with room for the glow around the outline. */
+export const CITY_SPRITE = { width: 40, height: 25, pixelsPerUnit: 10 } as const;
+/** How many of the roads' waypoints have a small town. */
+export const TOWN_SHARE = 0.6;
+export const CITY_COLORS = { glow: '#ffb35c', street: '#ffdf9e', lights: ['#ffd58a', '#fff0c8', '#ffbe66'] } as const;
+
+/** Landmarks at night; sizes in map units. */
+export const BUILDING_NIGHT = {
+  haloReach: 5,
+  haloColor: '#ffc873',
+  haloAlpha: 0.85,
+  shadeColor: '#040716',
+  shadeAlpha: 0.6,
+  floodlightColor: '#ffce85',
+  floodlightAlpha: 0.6,
+  pixelsPerUnit: 6,
+} as const;
 
 export type WeatherKind = 'sand' | 'snow' | 'mist';
 

@@ -1,6 +1,6 @@
 import { MapPoint } from '../../../../interfaces/map-types';
 
-/** The route of a ship or a convoy as closely spaced points, with how far along the lane each of them is. */
+/** The route of a ship as closely spaced points, with how far along the lane each of them is. */
 export interface Lane {
   readonly points: readonly MapPoint[];
   readonly distances: readonly number[];

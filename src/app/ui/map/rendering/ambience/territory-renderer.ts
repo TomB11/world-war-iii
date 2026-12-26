@@ -36,13 +36,13 @@ const EDGE_POINTS = 40;
  * flooded with its new color from the flag outwards.
  */
 export class TerritoryRenderer {
-  private readonly shapes = new RegionShapes();
   private readonly territories = new Map<string, Territory>();
   private readonly flow = document.createElement('canvas').getContext('2d');
 
   constructor(
     private readonly mapWidth: number,
     private readonly mapHeight: number,
+    private readonly shapes: RegionShapes,
   ) {}
 
   /** While the map is `covered` by the battle window, regions keep their old color, so the player sees the conquest afterwards. */

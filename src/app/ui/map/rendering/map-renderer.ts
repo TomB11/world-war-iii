@@ -9,7 +9,7 @@ import { MissileStrikePreview } from '../../../interfaces/missile-strike-preview
 import { UnitCategory } from '../../../models/unit.model';
 import { UnitDetail } from '../../../interfaces/unit-display';
 import { clamp } from '../../../core/utils/math.util';
-import { BattleAftermath, MapPoint, MapRect, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
+import { AttackTrajectory, BattleAftermath, MapPoint, MapRect, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
 import { DRAG_GHOST_ICON_SIZE_PX } from './unit-icon-config';
 import { UnitIconLookup, drawUnitCluster, drawUnitIcon } from './unit-icon-renderer';
 import { drawUnitSummary, drawUnitToken, seaTokenRect, unitSummaryRect } from './unit-token-renderer';
@@ -23,16 +23,24 @@ import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from './flag-transi
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 import { AftermathRenderer } from './ambience/aftermath-renderer';
 import { CityLightsRenderer } from './ambience/city-lights-renderer';
-import { ConvoyRenderer } from './ambience/convoy-renderer';
+import { darknessAt, geoPointAt } from './ambience/day-night.util';
+import { NightRenderer } from './ambience/night-renderer';
+import { PrintedInfoRenderer } from './ambience/printed-info-renderer';
 import { WaterLookup } from './ambience/water-lookup';
 import { WeatherRenderer } from './ambience/weather-renderer';
 import { CloudRenderer } from './ambience/cloud-renderer';
 import { SeaRenderer } from './ambience/sea-renderer';
 import { ShipRenderer } from './ambience/ship-renderer';
+import { RegionShapes } from './ambience/region-shapes';
 import { TerritoryRenderer } from './ambience/territory-renderer';
 import { drawWavingFlag } from './ambient-map-animation';
+import { AttackColumnRenderer } from './figures/attack-column-renderer';
+import { FigurePainter } from './figures/figure-painter';
+import { RegionLifeRenderer } from './figures/region-life-renderer';
 import { drawBattleMarkers, drawBattleSpotlight } from './battle-marker-renderer';
-import { drawMapBuildings, MapBuildingImageLookup } from './map-building-renderer';
+import { BuildingNightLook, createBuildingNightLook } from './building-night-look';
+import { MAP_BUILDING_ICON_SIZE_PX } from './map-building-catalog';
+import { BuildingNight, drawMapBuildings, MapBuildingImageLookup } from './map-building-renderer';
 
 export interface MapDrawParams {
   readonly context: CanvasRenderingContext2D;
@@ -67,11 +75,7 @@ export interface MapDrawParams {
   /** Declared-but-unfired missile strikes (PROJECT_RULES.md section 15), launcher region/sea zone -> target region, drawn as arcs (missile-trajectory-renderer.ts). */
   readonly missileStrikePreviews: readonly MissileStrikePreview[];
   /** This turn's Attack Moves attacks as from -> to routes, drawn as animated arrows (see MapUiStore.attackTrajectories). */
-  readonly attackTrajectories: readonly {
-    readonly fromRegionId: string;
-    readonly toRegionId: string;
-    readonly captured: boolean;
-  }[];
+  readonly attackTrajectories: readonly AttackTrajectory[];
   /** Currently-animating attack/casualty/cyber/deploy bursts (WorldMapComponent's local effect queue, spawned from GameStore.mapEffectEvents). */
   readonly activeEffects: readonly ActiveMapEffect[];
   /** Missiles currently in flight (FireMissileCommand), timed to land with a matching entry in activeEffects. */
@@ -102,10 +106,14 @@ export interface MapDrawParams {
 export class MapRenderer {
   private readonly sea = new SeaRenderer();
   private readonly ships = new ShipRenderer();
-  private readonly convoys = new ConvoyRenderer();
+  private readonly regionLife: RegionLifeRenderer;
+  private readonly attackColumns: AttackColumnRenderer;
   private readonly cityLights: CityLightsRenderer;
   private readonly weather = new WeatherRenderer();
   private readonly clouds = new CloudRenderer();
+  private readonly night: NightRenderer;
+  private readonly printedInfo: PrintedInfoRenderer;
+  private readonly buildingNightLooks = new Map<HTMLImageElement, BuildingNightLook>();
   private readonly territories: TerritoryRenderer;
   private readonly aftermath: AftermathRenderer;
 
@@ -113,8 +121,14 @@ export class MapRenderer {
     private readonly config: GameConfig,
     private readonly geometry: MapGeometry,
   ) {
-    this.territories = new TerritoryRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight);
+    const shapes = new RegionShapes();
+    this.territories = new TerritoryRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, shapes);
+    this.night = new NightRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight);
+    this.printedInfo = new PrintedInfoRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight);
     const water = new WaterLookup(config.mapViewBoxWidth, config.mapViewBoxHeight);
+    const figures = new FigurePainter();
+    this.regionLife = new RegionLifeRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, shapes, water, figures);
+    this.attackColumns = new AttackColumnRenderer(figures);
     this.aftermath = new AftermathRenderer(water);
     this.cityLights = new CityLightsRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, water);
   }
@@ -147,10 +161,17 @@ export class MapRenderer {
     if (params.ambientAnimationEnabled) {
       this.sea.draw(context, w, h, params.now);
       this.ships.draw(context, params.now);
-      this.convoys.draw(context, params.now);
-      this.cityLights.draw(context, params.regionsById, params.now);
       this.clouds.drawShadows(context, w, h, view.scale, params.now);
+      this.weather.draw(context, params.now);
+      this.night.draw(context, params.now);
+      // Above the night: everything that shines in it.
+      this.cityLights.draw(context, params.regionsById, params.now);
+      if (params.mapImageLoaded && params.mapImage) {
+        this.printedInfo.draw(context, params.mapImage, params.regions);
+      }
     }
+
+    this.drawRegionLife(params, false);
 
     drawMapBuildings(
       context,
@@ -158,6 +179,7 @@ export class MapRenderer {
       w,
       h,
       params.getMapBuildingImage,
+      params.ambientAnimationEnabled ? this.buildingNight(params.now) : null,
     );
 
     for (const aftermath of params.battleAftermath) {
@@ -172,9 +194,9 @@ export class MapRenderer {
 
     // Below the flags and units, which must stay readable.
     if (params.ambientAnimationEnabled) {
-      this.weather.draw(context, params.now);
       this.clouds.drawClouds(context, w, h, view.scale, params.now);
     }
+    this.drawRegionLife(params, true);
 
     // A unit currently sliding between regions (activeUnitMoves) is drawn
     // separately as a traveling ghost below — omit it from its destination's
@@ -265,6 +287,22 @@ export class MapRenderer {
         this.drawAttackTrajectory(context, from, to, view.scale, params.now, route.captured);
       }
     }
+    // After all the arrows, so none of them runs across a column.
+    for (const route of params.ambientAnimationEnabled && params.unitPanelsVisible ? params.attackTrajectories : []) {
+      const from = (params.regionsById[route.fromRegionId] ?? params.seaZonesById[route.fromRegionId])?.position;
+      const to = (params.regionsById[route.toRegionId] ?? params.seaZonesById[route.toRegionId])?.position;
+      if (from && to) {
+        this.attackColumns.draw(
+          context,
+          route.units,
+          { x: from.x * w, y: from.y * h },
+          { x: to.x * w, y: to.y * h },
+          params.factions,
+          view.scale,
+          params.now,
+        );
+      }
+    }
 
     // After the attack arrows: a strike may support an attack on the same target, and must stay visible above it.
     for (const preview of params.missileStrikePreviews) {
@@ -336,6 +374,35 @@ export class MapRenderer {
     }
 
     context.restore();
+  }
+
+  /** The units moving about in their regions; those on an attack arrow are drawn there instead. */
+  private drawRegionLife(params: MapDrawParams, airborne: boolean): void {
+    if (!params.ambientAnimationEnabled || !params.unitPanelsVisible) {
+      return;
+    }
+    if (!airborne) {
+      this.regionLife.prepareNext(params.regions, params.seaZones);
+    }
+    const elsewhere = new Set([
+      ...params.attackTrajectories.flatMap(({ units }) => units.map(({ id }) => id)),
+      ...params.activeUnitMoves.map(({ unitInstanceId }) => unitInstanceId),
+    ]);
+    for (const { id } of [...params.regions, ...params.seaZones]) {
+      const units = (params.unitsByRegion[id] ?? []).filter((unit) => unit.transportedBy === null && !elsewhere.has(unit.id));
+      this.regionLife.draw(params.context, id, units, airborne, params.factions, params.view.scale, params.now);
+    }
+  }
+
+  private buildingNight(now: number): BuildingNight {
+    return {
+      darknessAt: (point) => darknessAt(geoPointAt(point), now),
+      lookOf: (image) => {
+        const look = this.buildingNightLooks.get(image) ?? createBuildingNightLook(image, MAP_BUILDING_ICON_SIZE_PX);
+        this.buildingNightLooks.set(image, look);
+        return look;
+      },
+    };
   }
 
   /** One location's units under its flag or circle, in as much detail as the zoom has room for. */
