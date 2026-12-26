@@ -1,0 +1,150 @@
+:host {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: battle-line-deploy 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  --deploy-from: 60px;
+  --recoil: 7px;
+}
+
+/* Mirrored: the banner ends up on the outside, living units next to no man's land. */
+:host(.battle-line--attacker) {
+  flex-direction: column-reverse;
+
+  --deploy-from: -60px;
+  --recoil: -7px;
+
+  .battle-line__column {
+    flex-direction: column-reverse;
+  }
+}
+
+/* The two armies roll in from their own side of the field. */
+@keyframes battle-line-deploy {
+  from {
+    opacity: 0;
+    transform: translateY(var(--deploy-from));
+  }
+}
+
+.battle-line__banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--side-color) 42%, var(--wwiii-bg)), rgba(11, 14, 20, 0.72) 70%);
+  border-left: 4px solid var(--side-color);
+}
+
+.battle-line__flag {
+  width: 38px;
+  height: 25px;
+  object-fit: cover;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.battle-line__name {
+  margin: 0;
+  padding: 0;
+  color: var(--wwiii-text);
+  font-size: 19px;
+  letter-spacing: 0.06em;
+  border: 0;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.battle-line__role {
+  color: var(--wwiii-text);
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.battle-line__count {
+  margin-left: auto;
+  color: var(--wwiii-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.battle-line__lost {
+  margin-left: 10px;
+  color: var(--wwiii-warning);
+}
+
+.battle-line__columns {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.battle-line__column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 4px 6px;
+  background: color-mix(in srgb, var(--side-color) 12%, rgba(5, 7, 10, 0.5));
+  border: 1px solid color-mix(in srgb, var(--side-color) 32%, transparent);
+  transition: opacity 0.4s ease;
+}
+
+.battle-line__column--empty {
+  opacity: 0.38;
+}
+
+.battle-line__units {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 9px;
+  min-height: 60px;
+}
+
+.battle-line__badge {
+  padding: 2px 9px;
+  color: var(--wwiii-text);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--side-color) 55%, var(--wwiii-bg));
+  border-radius: 3px;
+}
+
+.battle-line__casualties {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+}
+
+@media (max-width: 700px) {
+  .battle-line__banner {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 6px 10px;
+  }
+
+  .battle-line__name {
+    font-size: 15px;
+  }
+
+  .battle-line__columns {
+    gap: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    animation: none;
+  }
+}

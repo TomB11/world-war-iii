@@ -5,6 +5,7 @@ import { SelectRegionCommand } from '../../engine/commands/select-region.command
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { MissileStrikePreview } from '../../interfaces/missile-strike-preview';
 import {
+  BattleAftermath,
   FlagTransitionQueueEntry,
   MapEffectEvent,
   MapFocusRequest,
@@ -42,6 +43,10 @@ interface MapUiSlice {
   readonly unitMoveEvents: readonly UnitMoveQueueEntry[];
   readonly missileFiredEvents: readonly MissileFiredQueueEntry[];
   readonly flagTransitionEvents: readonly FlagTransitionQueueEntry[];
+  /** Turns ended since this game was started or loaded; only used to age battleSites. */
+  readonly turnsPassed: number;
+  /** Where a battle was fought, and the turnsPassed at that time. Decoration only, so it is not saved with the game. */
+  readonly battleSites: Readonly<Record<string, number>>;
 }
 
 const initialState: MapUiSlice = {
@@ -55,6 +60,8 @@ const initialState: MapUiSlice = {
   unitMoveEvents: [],
   missileFiredEvents: [],
   flagTransitionEvents: [],
+  turnsPassed: 0,
+  battleSites: {},
 };
 
 const rules = new RulesEngine();
@@ -208,6 +215,19 @@ export const MapUiStore = signalStore(
       }),
     };
   }),
+  withComputed((store) => {
+    const gameCoreStore = inject(GameCoreStore);
+    return {
+      /** A battle burns for one full round after it was fought, smolders for another, and then leaves no trace. */
+      battleAftermath: computed<readonly BattleAftermath[]>(() => {
+        const turnsPerRound = gameCoreStore.state()?.players.length ?? 1;
+        return Object.entries(store.battleSites()).flatMap(([locationId, foughtAt]): BattleAftermath[] => {
+          const rounds = Math.floor((store.turnsPassed() - foughtAt) / turnsPerRound);
+          return rounds > 1 ? [] : [{ locationId, stage: rounds === 0 ? 'burning' : 'smoldering' }];
+        });
+      }),
+    };
+  }),
   withComputed((store) => ({
     neighborIds: computed<readonly string[]>(() => store.selectedRegion()?.neighbors ?? []),
   })),
@@ -245,6 +265,9 @@ export const MapUiStore = signalStore(
       patchState(store, {
         flagTransitionEvents: [...store.flagTransitionEvents(), { id, regionId, previousOwnerId }].slice(-40),
       });
+    }
+    function markBattleSite(locationId: string): void {
+      patchState(store, { battleSites: { ...store.battleSites(), [locationId]: store.turnsPassed() } });
     }
     /** A player's capital region id, for cyber-attack effects that target a player rather than a region directly (e.g. Hack). */
     function resolveCapitalRegionId(playerId: string): string | undefined {
@@ -340,8 +363,17 @@ export const MapUiStore = signalStore(
           case 'AiSabotageResolved':
             pushMapEffect(event.targetRegionId, 'glitch');
             break;
+          case 'RegionCombatResolved':
+            // A lone missile that never arrived leaves nothing to burn.
+            if ((event.standaloneStrikeOutcome ?? 'hit') === 'hit') {
+              markBattleSite(event.regionId);
+            }
+            break;
           case 'FreeMissileStrikeResolved':
             pushMapEffect(event.targetRegionId, 'explosion');
+            if (event.outcome === 'hit') {
+              markBattleSite(event.targetRegionId);
+            }
             break;
           case 'RegionCaptured':
             pushMapEffect(event.regionId, 'explosion');
@@ -364,7 +396,7 @@ export const MapUiStore = signalStore(
             break;
           case 'TurnEnded':
             // EndTurnCommand always begins the next player's Buy Units phase.
-            patchState(store, { pendingAction: null, selectedRegionId: null });
+            patchState(store, { pendingAction: null, selectedRegionId: null, turnsPassed: store.turnsPassed() + 1 });
             focusCapital(event.nextPlayerId);
             break;
         }
@@ -387,9 +419,9 @@ export const MapUiStore = signalStore(
       endExternalDrag(): void {
         patchState(store, { externalDrag: null });
       },
-      /** Centers a freshly started or loaded game on the active player's capital, dropping any request left over from a previous game. */
+      /** Centers a freshly started or loaded game on the active player's capital, dropping any request or battle site left over from a previous game. */
       focusActiveCapital(): void {
-        patchState(store, { focusRequest: null });
+        patchState(store, { focusRequest: null, turnsPassed: 0, battleSites: {} });
         const playerId = gameCoreStore.state()?.activePlayerId;
         if (playerId) {
           focusCapital(playerId);

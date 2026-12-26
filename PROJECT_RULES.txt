@@ -646,7 +646,9 @@ carrier (units.json "canAttackShips": true; Helicopters too, Airborne Infantry
 not). After winning it flies back at no movement cost to where it attacked
 from: its region, or its ship. If that is no longer possible it boards a
 friendly ship with room in the same sea zone, otherwise it flies to the nearest
-own region; with none left it is lost. IMPLEMENTED.
+own region; with none left it is lost. A home ship that has an unresolved
+battle of its own is used only when there is nowhere else to land.
+IMPLEMENTED.
 
 Must always end its move on a friendly region.
 

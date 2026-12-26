@@ -85,6 +85,21 @@ describe('GameCoreStore', () => {
     expect(store.state()?.players.find((p) => p.id === 'p2')?.treasury).toBe(5);
   });
 
+  it('loadGame() keeps the saved gameplay but takes map positions from the current data', async () => {
+    const store = setup();
+    const current = must(fakeInitialGameData().gameState.regions['home'], 'home');
+    const saved = testState({
+      regions: { home: { ...current, ownerId: 'p2', position: { x: 0.9, y: 0.9 }, iconAnchor: { x: 0.8, y: 0.8 } } },
+    });
+
+    await store.loadGame(saved);
+
+    const home = must(store.state()?.regions['home'], 'home');
+    expect(home.ownerId).toBe('p2');
+    expect(home.position).toEqual(current.position);
+    expect(home.iconAnchor).toBeUndefined();
+  });
+
   it('initialize() sets loadError and returns null when the data loader rejects', async () => {
     TestBed.configureTestingModule({
       providers: [

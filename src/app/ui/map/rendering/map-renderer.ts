@@ -6,16 +6,31 @@ import { SeaZone } from '../../../models/sea-zone.model';
 import { UnitInstance } from '../../../models/unit-instance.model';
 import { MapGeometry } from '../interaction/map-geometry';
 import { MissileStrikePreview } from '../../../interfaces/missile-strike-preview';
-import { MapPoint, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
+import { UnitCategory } from '../../../models/unit.model';
+import { UnitDetail } from '../../../interfaces/unit-display';
+import { clamp } from '../../../core/utils/math.util';
+import { BattleAftermath, MapPoint, MapRect, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
 import { DRAG_GHOST_ICON_SIZE_PX } from './unit-icon-config';
 import { UnitIconLookup, drawUnitCluster, drawUnitIcon } from './unit-icon-renderer';
+import { drawUnitSummary, drawUnitToken, seaTokenRect, unitSummaryRect } from './unit-token-renderer';
+import { UNIT_DISPLAY_COLORS } from './unit-display.constants';
+import { unitDetailAt } from './unit-display.util';
 import { drawInfluenceTokens } from './influence-token-renderer';
 import { ActiveMapEffect, drawMapEffects } from './effects-renderer';
 import { ActiveProjectile, drawProjectiles } from './projectile-renderer';
 import { ActiveUnitMove, unitMovePosition } from './unit-move-renderer';
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from './flag-transition';
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
-import { drawAmbientClouds, drawWavingFlag } from './ambient-map-animation';
+import { AftermathRenderer } from './ambience/aftermath-renderer';
+import { CityLightsRenderer } from './ambience/city-lights-renderer';
+import { ConvoyRenderer } from './ambience/convoy-renderer';
+import { WaterLookup } from './ambience/water-lookup';
+import { WeatherRenderer } from './ambience/weather-renderer';
+import { CloudRenderer } from './ambience/cloud-renderer';
+import { SeaRenderer } from './ambience/sea-renderer';
+import { ShipRenderer } from './ambience/ship-renderer';
+import { TerritoryRenderer } from './ambience/territory-renderer';
+import { drawWavingFlag } from './ambient-map-animation';
 import { drawBattleMarkers, drawBattleSpotlight } from './battle-marker-renderer';
 import { drawMapBuildings, MapBuildingImageLookup } from './map-building-renderer';
 
@@ -34,6 +49,9 @@ export interface MapDrawParams {
   readonly seaZonesById: Readonly<Record<string, SeaZone>>;
   readonly unitsByRegion: Readonly<Record<string, readonly UnitInstance[]>>;
   readonly unitPanelsVisible: boolean;
+  /** The location whose units are all shown although the map is zoomed out (hovered or selected). */
+  readonly expandedLocationId: string | null;
+  readonly unitCategoryOf: (unitId: string) => UnitCategory | undefined;
   readonly factions: Readonly<Record<string, Faction>>;
   readonly draggingUnit: UnitDragState | null;
   readonly dragPointerPoint: MapPoint | null;
@@ -62,7 +80,11 @@ export interface MapDrawParams {
   readonly activeUnitMoves: readonly ActiveUnitMove[];
   /** Regions currently crossfading from their previous owner's flag to the current one. */
   readonly activeFlagTransitions: Readonly<Record<string, ActiveFlagTransition>>;
+  /** Regions and sea zones still marked by a recent battle. */
+  readonly battleAftermath: readonly BattleAftermath[];
   readonly ambientAnimationEnabled: boolean;
+  /** True while the battle window hides the map. */
+  readonly coveredByBattle: boolean;
   /** performance.now() at the moment this frame is being painted — every animation above computes its own elapsed time from it. */
   readonly now: number;
   readonly getFlagImage: (path: string) => HTMLImageElement;
@@ -78,10 +100,24 @@ export interface MapDrawParams {
  * draw() with a fresh snapshot whenever something changes.
  */
 export class MapRenderer {
+  private readonly sea = new SeaRenderer();
+  private readonly ships = new ShipRenderer();
+  private readonly convoys = new ConvoyRenderer();
+  private readonly cityLights: CityLightsRenderer;
+  private readonly weather = new WeatherRenderer();
+  private readonly clouds = new CloudRenderer();
+  private readonly territories: TerritoryRenderer;
+  private readonly aftermath: AftermathRenderer;
+
   constructor(
     private readonly config: GameConfig,
     private readonly geometry: MapGeometry,
-  ) {}
+  ) {
+    this.territories = new TerritoryRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight);
+    const water = new WaterLookup(config.mapViewBoxWidth, config.mapViewBoxHeight);
+    this.aftermath = new AftermathRenderer(water);
+    this.cityLights = new CityLightsRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, water);
+  }
 
   draw(params: MapDrawParams): void {
     const { context, view } = params;
@@ -95,13 +131,25 @@ export class MapRenderer {
 
     if (params.mapImageLoaded && params.mapImage) {
       context.drawImage(params.mapImage, 0, 0, w, h);
+      this.territories.draw(
+        context,
+        params.mapImage,
+        params.regions,
+        params.ambientAnimationEnabled,
+        params.coveredByBattle,
+        params.now,
+      );
     } else {
       context.fillStyle = '#0b0e14';
       context.fillRect(0, 0, w, h);
     }
 
     if (params.ambientAnimationEnabled) {
-      drawAmbientClouds(context, w, h, params.now);
+      this.sea.draw(context, w, h, params.now);
+      this.ships.draw(context, params.now);
+      this.convoys.draw(context, params.now);
+      this.cityLights.draw(context, params.regionsById, params.now);
+      this.clouds.drawShadows(context, w, h, view.scale, params.now);
     }
 
     drawMapBuildings(
@@ -112,6 +160,22 @@ export class MapRenderer {
       params.getMapBuildingImage,
     );
 
+    for (const aftermath of params.battleAftermath) {
+      const region = params.regionsById[aftermath.locationId];
+      const position = (region ?? params.seaZonesById[aftermath.locationId])?.position;
+      if (position) {
+        // Without ambient motion the smoke just hangs there.
+        const now = params.ambientAnimationEnabled ? params.now : 0;
+        this.aftermath.draw(context, aftermath, { x: position.x * w, y: position.y * h }, region === undefined, now);
+      }
+    }
+
+    // Below the flags and units, which must stay readable.
+    if (params.ambientAnimationEnabled) {
+      this.weather.draw(context, params.now);
+      this.clouds.drawClouds(context, w, h, view.scale, params.now);
+    }
+
     // A unit currently sliding between regions (activeUnitMoves) is drawn
     // separately as a traveling ghost below — omit it from its destination's
     // cluster here so it doesn't pop in there before the slide finishes.
@@ -119,7 +183,11 @@ export class MapRenderer {
 
     const moveTargets = params.draggingUnit?.moveDestinations ?? [];
     const attackTargets = params.draggingUnit?.attackTargets ?? [];
+    const detail = unitDetailAt(view.scale);
+    const standingUnits = (locationId: string): readonly UnitInstance[] =>
+      (params.unitsByRegion[locationId] ?? []).filter((unit) => !movingUnitIds.has(unit.id));
     for (const region of params.regions) {
+      const asCard = detail === 'token' && params.unitPanelsVisible && region.id !== params.expandedLocationId;
       const isSelected = region.id === params.selectedId;
       const isNeighbor = params.neighborIds.includes(region.id);
       const isHovered = region.id === params.hoveredId;
@@ -131,6 +199,8 @@ export class MapRenderer {
       this.drawHotspot(
         context,
         region,
+        this.geometry.flagRect(region, asCard),
+        asCard,
         flagPath,
         params.getFlagImage,
         params.factions,
@@ -148,22 +218,12 @@ export class MapRenderer {
         },
       );
 
-      const units = params.unitsByRegion[region.id];
-      if (params.unitPanelsVisible && units && units.length > 0) {
-        const visibleUnits = movingUnitIds.size > 0 ? units.filter((unit) => !movingUnitIds.has(unit.id)) : units;
-        const anchor = this.geometry.iconAnchorFor(region.id, params.regionsById, params.seaZonesById, view.scale);
-        if (anchor && visibleUnits.length > 0) {
-          drawUnitCluster(
-            context,
-            anchor.x,
-            anchor.y,
-            visibleUnits,
-            params.factions,
-            view.scale,
-            params.getUnitIcon,
-            params.movableUnitIds,
-          );
-        }
+      if (asCard) {
+        const units = standingUnits(region.id);
+        const isMovable = units.some((unit) => params.movableUnitIds.has(unit.id));
+        drawUnitToken(context, this.geometry.cardBarRect(region), units, params.factions, view.scale, isMovable);
+      } else {
+        this.drawUnits(params, region.id, standingUnits(region.id), detail);
       }
     }
 
@@ -186,23 +246,12 @@ export class MapRenderer {
         isContested,
       });
 
-      const units = params.unitsByRegion[seaZone.id];
-      if (params.unitPanelsVisible && units && units.length > 0) {
-        const visibleUnits = movingUnitIds.size > 0 ? units.filter((unit) => !movingUnitIds.has(unit.id)) : units;
-        const anchor = this.geometry.iconAnchorFor(seaZone.id, params.regionsById, params.seaZonesById, view.scale);
-        if (anchor && visibleUnits.length > 0) {
-          drawUnitCluster(
-            context,
-            anchor.x,
-            anchor.y,
-            visibleUnits,
-            params.factions,
-            view.scale,
-            params.getUnitIcon,
-            params.movableUnitIds,
-          );
-        }
-      }
+      this.drawUnits(params, seaZone.id, standingUnits(seaZone.id), detail);
+    }
+
+    // Over every other flag and number, since it may reach across them.
+    if (params.expandedLocationId !== null) {
+      this.drawUnits(params, params.expandedLocationId, standingUnits(params.expandedLocationId), 'full');
     }
 
     if (params.contestedLocations.length > 0) {
@@ -287,6 +336,36 @@ export class MapRenderer {
     }
 
     context.restore();
+  }
+
+  /** One location's units under its flag or circle, in as much detail as the zoom has room for. */
+  private drawUnits(params: MapDrawParams, locationId: string, units: readonly UnitInstance[], detail: UnitDetail): void {
+    const { context } = params;
+    const scale = params.view.scale;
+    if (!params.unitPanelsVisible || units.length === 0 || (detail !== 'full' && locationId === params.expandedLocationId)) {
+      return;
+    }
+    const isMovable = units.some((unit) => params.movableUnitIds.has(unit.id));
+    const seaZone = params.seaZonesById[locationId];
+    if (detail === 'token' && seaZone) {
+      const center = {
+        x: seaZone.position.x * this.config.mapViewBoxWidth,
+        y: seaZone.position.y * this.config.mapViewBoxHeight,
+      };
+      const radius = (this.config.seaZone.radiusFraction * this.config.mapViewBoxHeight) / scale;
+      drawUnitToken(context, seaTokenRect(center, radius, units, scale), units, params.factions, scale, isMovable);
+      return;
+    }
+    const anchor = this.geometry.iconAnchorFor(locationId, params.regionsById, params.seaZonesById, scale);
+    if (!anchor) {
+      return;
+    }
+    if (detail === 'full') {
+      drawUnitCluster(context, anchor.x, anchor.y, units, params.factions, scale, params.getUnitIcon, params.movableUnitIds);
+      return;
+    }
+    const plate = unitSummaryRect(anchor, units, params.unitCategoryOf, scale);
+    drawUnitSummary(context, plate, units, params.unitCategoryOf, params.factions, scale, isMovable, params.getUnitIcon);
   }
 
   /**
@@ -525,6 +604,8 @@ export class MapRenderer {
   private drawHotspot(
     context: CanvasRenderingContext2D,
     region: Region,
+    box: MapRect,
+    asCard: boolean,
     flagPath: string,
     getFlagImage: (path: string) => HTMLImageElement,
     factions: Readonly<Record<string, Faction>>,
@@ -541,14 +622,9 @@ export class MapRenderer {
       isContested: boolean;
     },
   ): void {
-    const w = this.config.mapViewBoxWidth;
-    const h = this.config.mapViewBoxHeight;
-    const cx = region.position.x * w;
-    const cy = region.position.y * h;
-    const boxWidth = this.config.hotspot.widthFraction * w;
-    const boxHeight = this.config.hotspot.heightFraction * h;
-    const left = cx - boxWidth / 2;
-    const top = cy - boxHeight / 2;
+    const { x: left, y: top, width: boxWidth, height: boxHeight } = box;
+    const cx = left + boxWidth / 2;
+    const cy = top + boxHeight / 2;
 
     // A legal drop target while dragging: green for a plain move, red for a
     // declared attack (so drag-to-attack reads clearly as hostile).
@@ -594,6 +670,9 @@ export class MapRenderer {
           ambientAnimationEnabled,
         );
       }
+    } else if (asCard && region.ownerId === null) {
+      context.fillStyle = UNIT_DISPLAY_COLORS.neutralFlag;
+      context.fillRect(left, top, boxWidth, boxHeight);
     } else {
       const flagImage = getFlagImage(flagPath);
       if (flagImage.complete && flagImage.naturalWidth > 0) {
@@ -661,11 +740,23 @@ export class MapRenderer {
 
     // A contested region's name is on its battle badge, which would cover this one.
     if (!flags.isContested && (flags.isSelected || flags.isHovered || flags.isNeighbor || flags.isLegalDropTarget)) {
-      context.fillStyle = '#e6e9f0';
+      // The printed values are too small to read until the map is zoomed in.
+      const showValues = (flags.isHovered || flags.isSelected) && unitDetailAt(scale) === 'token';
+      const label = showValues ? `${region.name} (income ${region.value}, factory ${region.factory})` : region.name;
       context.font = `${11 / scale}px Segoe UI, Roboto, sans-serif`;
       context.textAlign = 'center';
-      context.textBaseline = 'bottom';
-      context.fillText(region.name, cx, top - 3 / scale);
+      // Regions along the top edge have no room above their flag.
+      const isAtTop = top < 16 / scale;
+      context.textBaseline = isAtTop ? 'top' : 'bottom';
+      const halfWidth = context.measureText(label).width / 2 + 4 / scale;
+      const labelX = clamp(cx, halfWidth, this.config.mapViewBoxWidth - halfWidth);
+      const labelY = isAtTop ? top + boxHeight + 3 / scale : top - 3 / scale;
+      context.lineJoin = 'round';
+      context.lineWidth = 3 / scale;
+      context.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+      context.strokeText(label, labelX, labelY);
+      context.fillStyle = '#e6e9f0';
+      context.fillText(label, labelX, labelY);
     }
 
     drawInfluenceTokens(context, region, left + boxWidth, cy, factions, scale);

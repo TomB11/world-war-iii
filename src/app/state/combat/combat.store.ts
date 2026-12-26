@@ -7,7 +7,7 @@ import { FireMissileCommand } from '../../engine/commands/fire-missile.command';
 import { RemoveCasualtyCommand } from '../../engine/commands/remove-casualty.command';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
-import { MissileOutcome, RegionCombat } from '../../models/region-combat.model';
+import { MissileOutcome, MissileResult, RegionCombat } from '../../models/region-combat.model';
 import { GameCoreStore } from '../core/game-core.store';
 import { MapUiStore } from '../map/map-ui.store';
 import { STANDALONE_STRIKE_MESSAGES } from './standalone-strike-messages.constants';
@@ -20,6 +20,8 @@ interface CombatSlice {
   readonly combatOutcomeWon: boolean | null;
   /** How the finished battle ended when it was only a missile strike, else null. */
   readonly standaloneStrikeOutcome: MissileOutcome | null;
+  /** Dice of that strike's last missile, for the battle report. */
+  readonly standaloneMissileResult: MissileResult | null;
   readonly missileStrikeMessage: string | null;
   readonly missileWarningMessage: string | null;
 }
@@ -30,6 +32,7 @@ const initialState: CombatSlice = {
   combatOutcomeMessage: null,
   combatOutcomeWon: null,
   standaloneStrikeOutcome: null,
+  standaloneMissileResult: null,
   missileStrikeMessage: null,
   missileWarningMessage: null,
 };
@@ -110,9 +113,12 @@ export const CombatStore = signalStore(
             break;
           case 'MissileStrikeResolved': {
             const missileName = gameCoreStore.units()[event.missileId]?.name ?? event.missileId;
+            // An open combat board already shows the missile and its dice, so a toast would only cover it.
+            const isOnBoard = store.combatRegionId() === event.regionId;
             patchState(store, {
-              missileWarningMessage:
-                event.outcome === 'miss'
+              missileWarningMessage: isOnBoard
+                ? null
+                : event.outcome === 'miss'
                   ? `${missileName} missed its target${event.attackRoll === null ? '' : ` (rolled ${event.attackRoll})`}.`
                   : event.outcome === 'intercepted'
                     ? `${missileName} was intercepted before it reached the target.`
@@ -140,6 +146,7 @@ export const CombatStore = signalStore(
               combatOutcomeMessage: message,
               combatOutcomeWon: event.attackerWon,
               standaloneStrikeOutcome: event.standaloneStrikeOutcome ?? null,
+              standaloneMissileResult: event.missileResult ?? null,
             });
             break;
           }
@@ -167,11 +174,18 @@ export const CombatStore = signalStore(
           combatOutcomeMessage: null,
           combatOutcomeWon: null,
           standaloneStrikeOutcome: null,
+          standaloneMissileResult: null,
           combatRejectionReason: null,
         });
       },
       closeCombat(): void {
-        patchState(store, { combatRegionId: null, combatOutcomeMessage: null, combatOutcomeWon: null, standaloneStrikeOutcome: null });
+        patchState(store, {
+          combatRegionId: null,
+          combatOutcomeMessage: null,
+          combatOutcomeWon: null,
+          standaloneStrikeOutcome: null,
+          standaloneMissileResult: null,
+        });
       },
       /** Rolls the next round of dice for whichever side is up in a region's Attack Phase battle. */
       rollCombat(playerId: string, regionId: string): void {

@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { DICE_SIDES } from '../../../../engine/constants/dice.constants';
 import { CombatDieRoll } from '../../../../models/region-combat.model';
+import { prefersReducedMotion } from '../../../../core/utils/reduced-motion.util';
+import { TUMBLE_DURATION_MS } from '../combat-board.constants';
 import { UnitIconComponent } from '../../../shared/unit-icon/unit-icon.component';
 
 /**
@@ -62,7 +64,6 @@ export class CombatUnitSlotComponent {
   /** Purely cosmetic: random faces never touch game state, the real (seeded) result is always what lands. */
   private playRoll(roll: CombatDieRoll): void {
     this.clearTimers();
-    const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const land = (): void => {
       this.clearTimers();
       this.rolling.set(false);
@@ -72,7 +73,7 @@ export class CombatUnitSlotComponent {
       this.timers.push(setTimeout(() => this.rollJustLanded.set(false), 420));
       this.timers.push(setTimeout(() => this.outcomeFx.set(null), 900));
     };
-    if (reduceMotion) {
+    if (prefersReducedMotion()) {
       land();
       return;
     }
@@ -94,5 +95,3 @@ export class CombatUnitSlotComponent {
     }
   }
 }
-
-const TUMBLE_DURATION_MS = 650;

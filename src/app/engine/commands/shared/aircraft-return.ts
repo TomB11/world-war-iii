@@ -10,7 +10,9 @@ import { RulesEngine } from '../../rules-engine';
  * they cannot stay over open water. Each one returns to where it attacked
  * from: the ship it took off from, or its own region. If that is no longer
  * possible it boards a friendly ship with room in the same sea zone, else it
- * flies to the nearest own region, and is lost when there is none.
+ * flies to the nearest own region, and is lost when there is none. A home ship
+ * with an unresolved battle of its own is only the last resort, so the
+ * aircraft is not dragged into a second fight.
  */
 export function returnAircraftFromSea(
   state: GameState,
@@ -67,8 +69,11 @@ function landingFor(
     ship.ownerId === aircraft.ownerId && rules.canLoadUnitOntoTransport(state, aircraft, ship, unitCatalog);
 
   const homeShip = state.units.find((unit) => unit.id === record?.launchedFromTransportId);
-  if (homeShip && canBoard(homeShip)) {
-    return { ...aircraft, regionId: homeShip.regionId, transportedBy: homeShip.id };
+  const onHomeShip: UnitInstance | null =
+    homeShip && canBoard(homeShip) ? { ...aircraft, regionId: homeShip.regionId, transportedBy: homeShip.id } : null;
+  const contestedIds = rules.getContestedRegionIds(state, aircraft.ownerId, factions, unitCatalog);
+  if (onHomeShip && !contestedIds.includes(onHomeShip.regionId)) {
+    return onHomeShip;
   }
   if (record && state.regions[record.fromRegionId]?.ownerId === aircraft.ownerId) {
     return { ...aircraft, regionId: record.fromRegionId };
@@ -82,5 +87,5 @@ function landingFor(
   const nearestOwnRegion = [...inRange]
     .filter(([regionId]) => state.regions[regionId]?.ownerId === aircraft.ownerId)
     .sort(([, a], [, b]) => a - b)[0];
-  return nearestOwnRegion ? { ...aircraft, regionId: nearestOwnRegion[0] } : null;
+  return nearestOwnRegion ? { ...aircraft, regionId: nearestOwnRegion[0] } : onHomeShip;
 }

@@ -1,0 +1,72 @@
+.missile-result {
+  margin-bottom: 12px;
+  animation: missile-result-in 0.3s ease-out both;
+}
+
+@keyframes missile-result-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+.missile-result__text {
+  margin: 0 0 8px;
+  color: var(--wwiii-text);
+  font-size: 16px;
+  font-weight: 700;
+
+  &--hit {
+    color: color-mix(in srgb, var(--wwiii-success) 60%, white);
+  }
+
+  &--intercepted {
+    color: var(--wwiii-accent-hover);
+  }
+}
+
+.missile-result__dice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.missile-result__die {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  color: var(--wwiii-text);
+  font-size: 18px;
+  font-weight: 800;
+  background: var(--wwiii-bg);
+  border: 2px solid var(--wwiii-text-dim);
+  border-radius: 7px;
+
+  &--success {
+    background: var(--wwiii-success);
+    border-color: var(--wwiii-success);
+  }
+
+  &--intercept {
+    color: var(--wwiii-bg);
+    background: var(--wwiii-accent);
+    border-color: var(--wwiii-accent);
+  }
+}
+
+.missile-result__label {
+  margin-right: 10px;
+  color: var(--wwiii-text);
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .missile-result {
+    animation: none;
+  }
+}

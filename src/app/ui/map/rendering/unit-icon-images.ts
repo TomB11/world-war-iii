@@ -1,4 +1,5 @@
 import { getFactionIconPath } from '../../shared/unit-faction-icons';
+import { UNIT_ICON_CACHE_WIDTH_PX, UNIT_ICON_CROP, UNIT_ICON_MAP_FILTER } from './unit-icon-config';
 
 const UNIT_ICON_IMAGE_PATHS: Readonly<Record<string, string>> = {
   infantry: 'assets/units/infantry.png',
@@ -24,7 +25,7 @@ const UNIT_ICON_IMAGE_PATHS: Readonly<Record<string, string>> = {
  *   ('source-in'), so whatever RGB is baked into the source is discarded —
  *   only its shape matters.
  * - Dedicated per-faction art (see ui/shared/unit-faction-icons.ts): already
- *   fully colored, used as-is (just copied onto a cache canvas so callers
+ *   fully colored, only lightened for the small size (copied onto a cache canvas so callers
  *   get a uniform HTMLCanvasElement regardless of which path was taken).
  */
 export class UnitIconImageCache {
@@ -53,7 +54,7 @@ export class UnitIconImageCache {
     return this.getRendered(path, `${unitId}:${color}`, color);
   }
 
-  /** Loads (if needed) the image at `path` and returns its cached, render-ready canvas — tinted with `tintColor`, or copied as-is when `tintColor` is null. */
+  /** Loads (if needed) the image at `path` and returns its cached, render-ready canvas — tinted with `tintColor`, or just lightened when `tintColor` is null. */
   private getRendered(path: string, cacheKey: string, tintColor: string | null): HTMLCanvasElement | null {
     const cached = this.rendered.get(cacheKey);
     if (cached) {
@@ -89,13 +90,28 @@ export class UnitIconImageCache {
 
 function copyImage(image: HTMLImageElement): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
+  const shrink = Math.min(1, UNIT_ICON_CACHE_WIDTH_PX / image.naturalWidth);
+  canvas.width = Math.round(image.naturalWidth * shrink);
+  canvas.height = Math.round(image.naturalHeight * shrink);
   const context = canvas.getContext('2d');
   if (context === null) {
     throw new Error('2D canvas context is not available in this environment');
   }
-  context.drawImage(image, 0, 0);
+  context.filter = UNIT_ICON_MAP_FILTER;
+  context.imageSmoothingQuality = 'high';
+  const cropX = image.naturalWidth * UNIT_ICON_CROP;
+  const cropY = image.naturalHeight * UNIT_ICON_CROP;
+  context.drawImage(
+    image,
+    cropX,
+    cropY,
+    image.naturalWidth - cropX * 2,
+    image.naturalHeight - cropY * 2,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
   return canvas;
 }
 

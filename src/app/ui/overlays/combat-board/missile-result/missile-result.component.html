@@ -1,0 +1,27 @@
+<div class="missile-result" role="status">
+  <p class="missile-result__text" [class]="'missile-result__text missile-result__text--' + result().outcome">
+    @switch (result().outcome) {
+      @case ('intercepted') {
+        {{ missileName() }} was on target, but the defender shot it down.
+      }
+      @case ('hit') {
+        {{ missileName() }} hit its target.
+      }
+      @case ('miss') {
+        {{ missileName() }} missed its target.
+      }
+    }
+  </p>
+  <div class="missile-result__dice">
+    @if (result().attackRoll; as roll) {
+      <span class="missile-result__die" [class.missile-result__die--success]="roll <= needed()">{{ roll }}</span>
+      <span class="missile-result__label">Missile die, needs {{ needed() }} or less</span>
+    }
+    @if (result().interceptRoll; as roll) {
+      <span class="missile-result__die" [class.missile-result__die--intercept]="result().outcome === 'intercepted'">{{
+        roll
+      }}</span>
+      <span class="missile-result__label">Interception die</span>
+    }
+  </div>
+</div>

@@ -2,13 +2,15 @@ import { GameConfig } from '../../../config/game.config';
 import { Region, RegionPoint } from '../../../models/region.model';
 import { SeaZone } from '../../../models/sea-zone.model';
 import { UnitInstance } from '../../../models/unit-instance.model';
-import { MapPoint, ViewTransform } from '../../../interfaces/map-types';
-import { IconLayoutEntry, layoutUnitIcons } from '../rendering/unit-icon-renderer';
+import { MapPoint, MapRect, ViewTransform } from '../../../interfaces/map-types';
+import { REGION_CARD } from '../rendering/unit-display.constants';
+import { IconLayoutEntry, layoutUnitIcons, unitClusterRect } from '../rendering/unit-icon-renderer';
 import { UNIT_ICON_SIZE_PX } from '../rendering/unit-icon-config';
 import {
   SEA_ZONE_ICON_CLEARANCE_PX,
   UNIT_ICON_EDGE_CLEARANCE_PX,
   UNIT_ICON_HIT_RADIUS_FACTOR,
+  UNIT_PLATE_HOVER_MARGIN_PX,
 } from './map-geometry.constants';
 
 /**
@@ -30,6 +32,55 @@ export class MapGeometry {
       x: worldX / this.config.mapViewBoxWidth,
       y: worldY / this.config.mapViewBoxHeight,
     };
+  }
+
+  /** The flag drawn over the printed one; as a card it is wide enough to cover the printed values too. */
+  flagRect(region: Region, asCard: boolean): MapRect {
+    const x = region.position.x * this.config.mapViewBoxWidth;
+    const y = region.position.y * this.config.mapViewBoxHeight;
+    if (asCard) {
+      return { x: x + REGION_CARD.left, y: y + REGION_CARD.top, width: REGION_CARD.width, height: REGION_CARD.flagHeight };
+    }
+    const width = this.config.hotspot.widthFraction * this.config.mapViewBoxWidth;
+    const height = this.config.hotspot.heightFraction * this.config.mapViewBoxHeight;
+    return { x: x - width / 2, y: y - height / 2, width, height };
+  }
+
+  /** The bar with the unit count right under the card's flag. */
+  cardBarRect(region: Region): MapRect {
+    const flag = this.flagRect(region, true);
+    return { x: flag.x, y: flag.y + flag.height, width: flag.width, height: REGION_CARD.barHeight };
+  }
+
+  /** The region whose card is under this point; the last one drawn wins where two overlap. */
+  hitTestCard(regions: readonly Region[], point: RegionPoint): Region | null {
+    const spot = this.toMapPoint(point);
+    return (
+      [...regions]
+        .reverse()
+        .find((region) => contains(this.flagRect(region, true), spot) || contains(this.cardBarRect(region), spot)) ?? null
+    );
+  }
+
+  /** Whether the point is on (or right next to) the plate with every unit type at this location. */
+  isOnUnitPlate(
+    point: RegionPoint,
+    locationId: string,
+    units: readonly UnitInstance[],
+    regions: Readonly<Record<string, Region>>,
+    seaZones: Readonly<Record<string, SeaZone>>,
+    scale: number,
+  ): boolean {
+    const anchor = this.iconAnchorFor(locationId, regions, seaZones, scale);
+    if (!anchor || units.length === 0) {
+      return false;
+    }
+    const plate = unitClusterRect(anchor, new Set(units.map((unit) => unit.unitId)).size, scale);
+    return contains(plate, this.toMapPoint(point), UNIT_PLATE_HOVER_MARGIN_PX / scale);
+  }
+
+  private toMapPoint(point: RegionPoint): MapPoint {
+    return { x: point.x * this.config.mapViewBoxWidth, y: point.y * this.config.mapViewBoxHeight };
   }
 
   hitTestRegion(regions: readonly Region[], point: RegionPoint): Region | null {
@@ -148,6 +199,15 @@ export class MapGeometry {
     }
     return null;
   }
+}
+
+function contains(rect: MapRect, point: MapPoint, margin = 0): boolean {
+  return (
+    point.x >= rect.x - margin &&
+    point.x <= rect.x + rect.width + margin &&
+    point.y >= rect.y - margin &&
+    point.y <= rect.y + rect.height + margin
+  );
 }
 
 function clampToMapEdge(value: number, clearance: number, limit: number): number {

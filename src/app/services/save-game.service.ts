@@ -34,13 +34,17 @@ function isGameState(value: unknown): value is GameState {
   );
 }
 
-/** Saves from before several launchers could strike one region hold a single launcher id instead of a list. */
+/**
+ * Saves from before several launchers could strike one region hold a single
+ * launcher id instead of a list, and kept it there after it had fired. A
+ * battle that already has a missile result therefore has nobody left to fire.
+ */
 function missileDeclarationsOf(state: GameState): GameState['missileDeclarations'] {
   const saved: Readonly<Record<string, string | readonly string[]>> = state.missileDeclarations;
   return Object.fromEntries(
     Object.entries(saved).map(([regionId, launchers]) => [
       regionId,
-      typeof launchers === 'string' ? [launchers] : launchers,
+      typeof launchers !== 'string' ? launchers : state.combats[regionId]?.missileResult ? [] : [launchers],
     ]),
   );
 }

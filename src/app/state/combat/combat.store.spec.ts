@@ -115,4 +115,37 @@ describe('CombatStore', () => {
     expect(combatStore.missileWarningMessage()).toContain('missed its target');
     expect(combatStore.combatOutcomeWon()).toBeTrue();
   });
+
+  it('keeps the dice of a finished standalone strike until the board is closed', async () => {
+    const { combatStore, gameCoreStore } = setup();
+    await gameCoreStore.initialize();
+    const missileResult = { missileId: 'missile-a', attackRoll: 1, interceptRoll: 2, outcome: 'intercepted' as const };
+
+    combatStore.openCombat('front');
+    combatStore.reactToEvents([
+      {
+        type: 'RegionCombatResolved',
+        regionId: 'front',
+        attackerId: 'p1',
+        captured: false,
+        attackerWon: false,
+        standaloneStrikeOutcome: 'intercepted',
+        missileResult,
+      },
+    ]);
+    expect(combatStore.standaloneMissileResult()).toEqual(missileResult);
+
+    combatStore.closeCombat();
+    expect(combatStore.standaloneMissileResult()).toBeNull();
+  });
+
+  it('leaves the missile toast out while the combat board shows that battle', async () => {
+    const { combatStore, gameCoreStore } = setup();
+    await gameCoreStore.initialize();
+    combatStore.openCombat('front');
+    combatStore.reactToEvents([
+      { type: 'MissileStrikeResolved', regionId: 'front', missileId: 'missile-a', attackRoll: 6, outcome: 'miss' },
+    ]);
+    expect(combatStore.missileWarningMessage()).toBeNull();
+  });
 });

@@ -157,3 +157,23 @@ input {
   background: var(--wwiii-border);
   border-radius: 4px;
 }
+
+/* The one main action of the combat board and its battle report. */
+button.wwiii-battle-btn {
+  padding: 12px 30px;
+  color: var(--wwiii-bg);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  background: var(--wwiii-warning);
+  border: 0;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--wwiii-bg);
+    background: color-mix(in srgb, var(--wwiii-warning) 70%, white);
+  }
+}
