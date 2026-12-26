@@ -165,6 +165,23 @@ describe('MapUiStore', () => {
     expect([press(), press(), press()]).toEqual(['front', 'home', 'front']);
   });
 
+  it('gathers everyone attacking along the same way, without lost units and missile strikes', async () => {
+    const base = fakeInitialGameData();
+    const attack = (unitInstanceId: string, kind: 'contest' | 'missile') => ({
+      kind, unitInstanceId, fromRegionId: 'home', toRegionId: 'front', movesBefore: 1, hadFoughtBefore: false,
+    });
+    const { mapUiStore, gameCoreStore } = setup({
+      ...base,
+      gameState: {
+        ...base.gameState,
+        units: ['u1', 'u2', 'u3'].map((id) => unitInstance({ id, unitId: 'infantry', ownerId: 'p1', regionId: 'front' })),
+        attackRecords: [attack('u1', 'contest'), attack('u2', 'contest'), attack('u3', 'missile'), attack('lost', 'contest')],
+      },
+    });
+    await gameCoreStore.initialize();
+    expect(mapUiStore.attackTrajectories().map(({ units }) => units.map(({ id }) => id))).toEqual([['u1', 'u2']]);
+  });
+
   it('movableUnitIds is empty outside a movement phase', async () => {
     const { mapUiStore, gameCoreStore } = setup(fakeInitialGameData({ gameState: testState({ phase: 'buyUnits' }) }));
     await gameCoreStore.initialize();

@@ -5,6 +5,7 @@ import { SelectRegionCommand } from '../../engine/commands/select-region.command
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { MissileStrikePreview } from '../../interfaces/missile-strike-preview';
 import {
+  AttackTrajectory,
   BattleAftermath,
   FlagTransitionQueueEntry,
   MapEffectEvent,
@@ -187,20 +188,20 @@ export const MapUiStore = signalStore(
       ),
       /**
        * This turn's Attack Moves attacks (GameState.attackRecords) as unique
-       * from -> to pairs for the map to draw an arrow along; a capture is
+       * from -> to pairs, with the units that took that way, for the map to
+       * draw an arrow and march them along it; a capture is
        * flagged so it can read differently from a pending battle. Rocket
        * System strikes are excluded — missileStrikePreviews already draws those.
        */
-      attackTrajectories: computed<
-        readonly { readonly fromRegionId: string; readonly toRegionId: string; readonly captured: boolean }[]
-      >(() => {
+      attackTrajectories: computed<readonly AttackTrajectory[]>(() => {
         const state = gameCoreStore.state();
         if (!state) {
           return [];
         }
-        const byRoute = new Map<string, { fromRegionId: string; toRegionId: string; captured: boolean }>();
+        const byRoute = new Map<string, AttackTrajectory>();
         for (const record of state.attackRecords) {
-          if (record.kind === 'missile' || !state.units.some((unit) => unit.id === record.unitInstanceId)) {
+          const unit = state.units.find((candidate) => candidate.id === record.unitInstanceId);
+          if (record.kind === 'missile' || !unit) {
             continue;
           }
           const key = `${record.fromRegionId}>${record.toRegionId}`;
@@ -209,6 +210,7 @@ export const MapUiStore = signalStore(
             fromRegionId: record.fromRegionId,
             toRegionId: record.toRegionId,
             captured: (existing?.captured ?? false) || record.kind === 'capture',
+            units: [...(existing?.units ?? []), unit],
           });
         }
         return [...byRoute.values()];
