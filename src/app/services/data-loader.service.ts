@@ -1,3 +1,4 @@
+import { EMPTY_WAR_RECORD } from "../engine/constants/war-record.constants";
 import { HttpClient } from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
 import { firstValueFrom } from "rxjs";
@@ -278,6 +279,7 @@ export class DataLoaderService {
       attackRecords: [],
       tacticalMoveRecords: [],
       teamVictoryOnly: false,
+      warRecord: EMPTY_WAR_RECORD,
     };
 
     const economyConfig: EconomyConfig = {

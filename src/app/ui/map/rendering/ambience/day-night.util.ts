@@ -19,11 +19,12 @@ export interface GeoPoint {
 
 /** Where on Earth a point of the map lies. */
 export function geoPointAt(point: MapPoint): GeoPoint {
-  const inset = MAP_INSETS.find(
-    ({ rect }) =>
-      point.x >= rect.x && point.x < rect.x + rect.width && point.y >= rect.y && point.y < rect.y + rect.height,
-  );
-  return inset ?? { longitude: readScale(LONGITUDE_SCALE, point.x), latitude: readScale(LATITUDE_SCALE, point.y) };
+  return insetAt(point) ?? { longitude: readScale(LONGITUDE_SCALE, point.x), latitude: readScale(LATITUDE_SCALE, point.y) };
+}
+
+/** Whether a point lies on one of the small extra maps in the corner. */
+export function isInInset(point: MapPoint): boolean {
+  return insetAt(point) !== undefined;
 }
 
 /** The longitude where it is noon; it moves west, as the sun does. */
@@ -39,6 +40,10 @@ export function darknessAt(place: GeoPoint, now: number): number {
   const height = Math.sin(latitude) * Math.sin(sun) + Math.cos(latitude) * Math.cos(sun) * Math.cos(hour);
   const progress = clamp((DUSK.begins - height) / (DUSK.begins - DUSK.ends), 0, 1);
   return progress * progress * (3 - 2 * progress);
+}
+
+function insetAt({ x, y }: MapPoint): (typeof MAP_INSETS)[number] | undefined {
+  return MAP_INSETS.find(({ rect }) => x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height);
 }
 
 function readScale(scale: readonly (readonly [number, number])[], position: number): number {

@@ -9,7 +9,7 @@ import { MissileStrikePreview } from '../../../interfaces/missile-strike-preview
 import { UnitCategory } from '../../../models/unit.model';
 import { UnitDetail } from '../../../interfaces/unit-display';
 import { clamp } from '../../../core/utils/math.util';
-import { AttackTrajectory, BattleAftermath, MapPoint, MapRect, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
+import { AttackTrajectory, BattleAftermath, CapitalUnrest, Celebration, MapPoint, MapRect, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
 import { DRAG_GHOST_ICON_SIZE_PX } from './unit-icon-config';
 import { UnitIconLookup, drawUnitCluster, drawUnitIcon } from './unit-icon-renderer';
 import { drawUnitSummary, drawUnitToken, seaTokenRect, unitSummaryRect } from './unit-token-renderer';
@@ -22,9 +22,14 @@ import { ActiveUnitMove, unitMovePosition } from './unit-move-renderer';
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from './flag-transition';
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 import { AftermathRenderer } from './ambience/aftermath-renderer';
-import { CityLightsRenderer } from './ambience/city-lights-renderer';
+import { CityRenderer } from './ambience/city-renderer';
 import { darknessAt, geoPointAt } from './ambience/day-night.util';
+import { FirePainter } from './ambience/fire-painter';
+import { CELEBRATION_VEIL } from './ambience/firework.constants';
+import { FireworkRenderer } from './ambience/firework-renderer';
 import { NightRenderer } from './ambience/night-renderer';
+import { TownRenderer } from './ambience/town-renderer';
+import { UnrestRenderer } from './ambience/unrest-renderer';
 import { PrintedInfoRenderer } from './ambience/printed-info-renderer';
 import { WaterLookup } from './ambience/water-lookup';
 import { WeatherRenderer } from './ambience/weather-renderer';
@@ -34,8 +39,12 @@ import { ShipRenderer } from './ambience/ship-renderer';
 import { RegionShapes } from './ambience/region-shapes';
 import { TerritoryRenderer } from './ambience/territory-renderer';
 import { drawWavingFlag } from './ambient-map-animation';
-import { AttackColumnRenderer } from './figures/attack-column-renderer';
+import { battleFront } from './figures/battle-front.util';
+import { ColumnRenderer } from './figures/column-renderer';
 import { FigurePainter } from './figures/figure-painter';
+import { BATTLE_FRONT } from './figures/firefight.constants';
+import { FirefightRenderer, shownDefenders } from './figures/firefight-renderer';
+import { MARCH_MS, March, VictoryMarches, marchesOf } from './figures/marches.util';
 import { RegionLifeRenderer } from './figures/region-life-renderer';
 import { drawBattleMarkers, drawBattleSpotlight } from './battle-marker-renderer';
 import { BuildingNightLook, createBuildingNightLook } from './building-night-look';
@@ -86,6 +95,9 @@ export interface MapDrawParams {
   readonly activeFlagTransitions: Readonly<Record<string, ActiveFlagTransition>>;
   /** Regions and sea zones still marked by a recent battle. */
   readonly battleAftermath: readonly BattleAftermath[];
+  readonly unrestCapitals: readonly CapitalUnrest[];
+  /** The victor's cities once the war is won, else empty. */
+  readonly celebrations: readonly Celebration[];
   readonly ambientAnimationEnabled: boolean;
   /** True while the battle window hides the map. */
   readonly coveredByBattle: boolean;
@@ -107,8 +119,13 @@ export class MapRenderer {
   private readonly sea = new SeaRenderer();
   private readonly ships = new ShipRenderer();
   private readonly regionLife: RegionLifeRenderer;
-  private readonly attackColumns: AttackColumnRenderer;
-  private readonly cityLights: CityLightsRenderer;
+  private readonly columns: ColumnRenderer;
+  private readonly firefights: FirefightRenderer;
+  private readonly victoryMarches = new VictoryMarches();
+  private readonly towns = new TownRenderer();
+  private readonly cities: CityRenderer;
+  private readonly unrest: UnrestRenderer;
+  private readonly fireworks = new FireworkRenderer();
   private readonly weather = new WeatherRenderer();
   private readonly clouds = new CloudRenderer();
   private readonly night: NightRenderer;
@@ -128,9 +145,12 @@ export class MapRenderer {
     const water = new WaterLookup(config.mapViewBoxWidth, config.mapViewBoxHeight);
     const figures = new FigurePainter();
     this.regionLife = new RegionLifeRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, shapes, water, figures);
-    this.attackColumns = new AttackColumnRenderer(figures);
-    this.aftermath = new AftermathRenderer(water);
-    this.cityLights = new CityLightsRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, water);
+    this.columns = new ColumnRenderer(figures);
+    this.firefights = new FirefightRenderer(figures);
+    const fires = new FirePainter();
+    this.aftermath = new AftermathRenderer(water, fires);
+    this.unrest = new UnrestRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, fires);
+    this.cities = new CityRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, water);
   }
 
   draw(params: MapDrawParams): void {
@@ -138,6 +158,7 @@ export class MapRenderer {
     const w = this.config.mapViewBoxWidth;
     const h = this.config.mapViewBoxHeight;
     context.clearRect(0, 0, w, h);
+    const marches = this.marchesNow(params);
 
     context.save();
     context.translate(view.panX, view.panY);
@@ -158,6 +179,9 @@ export class MapRenderer {
       context.fillRect(0, 0, w, h);
     }
 
+    // Part of the land, so they stay without ambient motion too.
+    this.towns.draw(context, view.scale);
+    this.cities.drawByDay(context, params.regionsById);
     if (params.ambientAnimationEnabled) {
       this.sea.draw(context, w, h, params.now);
       this.ships.draw(context, params.now);
@@ -165,13 +189,14 @@ export class MapRenderer {
       this.weather.draw(context, params.now);
       this.night.draw(context, params.now);
       // Above the night: everything that shines in it.
-      this.cityLights.draw(context, params.regionsById, params.now);
+      this.towns.drawLights(context, view.scale, params.now);
+      this.cities.drawLights(context, params.now);
       if (params.mapImageLoaded && params.mapImage) {
         this.printedInfo.draw(context, params.mapImage, params.regions);
       }
     }
 
-    this.drawRegionLife(params, false);
+    this.drawRegionLife(params, marches, false);
 
     drawMapBuildings(
       context,
@@ -181,6 +206,13 @@ export class MapRenderer {
       params.getMapBuildingImage,
       params.ambientAnimationEnabled ? this.buildingNight(params.now) : null,
     );
+
+    for (const unrest of params.unrestCapitals) {
+      const capital = params.regionsById[unrest.regionId];
+      if (capital) {
+        this.unrest.draw(context, unrest, capital, params.ambientAnimationEnabled ? params.now : 0);
+      }
+    }
 
     for (const aftermath of params.battleAftermath) {
       const region = params.regionsById[aftermath.locationId];
@@ -196,12 +228,12 @@ export class MapRenderer {
     if (params.ambientAnimationEnabled) {
       this.clouds.drawClouds(context, w, h, view.scale, params.now);
     }
-    this.drawRegionLife(params, true);
+    this.drawRegionLife(params, marches, true);
 
-    // A unit currently sliding between regions (activeUnitMoves) is drawn
-    // separately as a traveling ghost below — omit it from its destination's
-    // cluster here so it doesn't pop in there before the slide finishes.
-    const movingUnitIds = new Set(params.activeUnitMoves.map((move) => move.unitInstanceId));
+    // Without ambient motion a moving unit's icon slides to its new place, so
+    // it is left out there until it arrives. Marching figures take longer, and
+    // the counts and icons should not lag behind them.
+    const movingUnitIds = new Set(params.ambientAnimationEnabled ? [] : params.activeUnitMoves.map((move) => move.unitInstanceId));
 
     const moveTargets = params.draggingUnit?.moveDestinations ?? [];
     const attackTargets = params.draggingUnit?.attackTargets ?? [];
@@ -287,21 +319,9 @@ export class MapRenderer {
         this.drawAttackTrajectory(context, from, to, view.scale, params.now, route.captured);
       }
     }
-    // After all the arrows, so none of them runs across a column.
-    for (const route of params.ambientAnimationEnabled && params.unitPanelsVisible ? params.attackTrajectories : []) {
-      const from = (params.regionsById[route.fromRegionId] ?? params.seaZonesById[route.fromRegionId])?.position;
-      const to = (params.regionsById[route.toRegionId] ?? params.seaZonesById[route.toRegionId])?.position;
-      if (from && to) {
-        this.attackColumns.draw(
-          context,
-          route.units,
-          { x: from.x * w, y: from.y * h },
-          { x: to.x * w, y: to.y * h },
-          params.factions,
-          view.scale,
-          params.now,
-        );
-      }
+    if (params.ambientAnimationEnabled && params.unitPanelsVisible) {
+      // After all the arrows, so none of them runs across a column.
+      this.drawTravelers(params, marches);
     }
 
     // After the attack arrows: a strike may support an attack on the same target, and must stay visible above it.
@@ -339,7 +359,7 @@ export class MapRenderer {
     // A moving unit's ghost icon, drawn at its interpolated position — after
     // the normal clusters (so it's never hidden underneath one) but before
     // projectiles/effects (a missile flying past should still read on top).
-    for (const move of params.unitPanelsVisible ? params.activeUnitMoves : []) {
+    for (const move of params.unitPanelsVisible && !params.ambientAnimationEnabled ? params.activeUnitMoves : []) {
       const point = unitMovePosition(move, params.regionsById, params.seaZonesById, w, h, params.now);
       if (!point) {
         continue;
@@ -373,11 +393,87 @@ export class MapRenderer {
       drawMapEffects(context, params.activeEffects, params.regionsById, params.seaZonesById, w, h, view.scale, params.now);
     }
 
+    if (params.celebrations.length > 0 && params.ambientAnimationEnabled) {
+      context.fillStyle = CELEBRATION_VEIL;
+      context.fillRect(0, 0, w, h);
+      this.fireworks.draw(context, params.celebrations, view.scale, params.now);
+    }
+
     context.restore();
   }
 
-  /** The units moving about in their regions; those on an attack arrow are drawn there instead. */
-  private drawRegionLife(params: MapDrawParams, airborne: boolean): void {
+  /** Every column walking somewhere right now: ordinary moves, and attackers entering what they have just won. */
+  private marchesNow(params: MapDrawParams): readonly March[] {
+    const { attackTrajectories, unitsByRegion, activeUnitMoves, coveredByBattle, now } = params;
+    const attacking = new Set(attackTrajectories.flatMap(({ units }) => units.map(({ id }) => id)));
+    const entering = this.victoryMarches.update(attackTrajectories, unitsByRegion, coveredByBattle, now);
+    return [...marchesOf(activeUnitMoves, unitsByRegion, attacking), ...entering];
+  }
+
+  /** Attackers on their arrows, fighting at the end of those that lead to a battle, and units marching elsewhere. */
+  private drawTravelers(params: MapDrawParams, marches: readonly March[]): void {
+    const { context, factions, now } = params;
+    const scale = params.view.scale;
+    params.attackTrajectories.forEach(({ fromRegionId, toRegionId, units, defenders }, index) => {
+      const from = this.locationPoint(params, fromRegionId);
+      const to = this.locationPoint(params, toRegionId);
+      if (!from || !to) {
+        return;
+      }
+      if (defenders.length === 0) {
+        this.columns.drawLoop(context, units, { from, to }, factions, scale, now);
+        return;
+      }
+      const front = battleFront(from, to, this.targetRect(params, toRegionId, to), scale);
+      const attackers = this.columns.drawLoop(context, units, { from, to: front.attackers }, factions, scale, now);
+      this.firefights.draw(context, attackers, this.defendersAt(params, index), front, factions, scale, now, index * 31);
+    });
+    for (const { fromRegionId, toRegionId, units, startedAt } of marches) {
+      const from = this.locationPoint(params, fromRegionId);
+      const to = this.locationPoint(params, toRegionId);
+      if (from && to) {
+        this.columns.drawOnce(context, units, { from, to }, factions, scale, now, (now - startedAt) / MARCH_MS);
+      }
+    }
+  }
+
+  /** The defenders facing one arrow; arrows to the same place share them out. */
+  private defendersAt({ attackTrajectories }: MapDrawParams, index: number): readonly UnitInstance[] {
+    const route = attackTrajectories[index];
+    if (!route) {
+      return [];
+    }
+    const rivals = attackTrajectories.filter(({ toRegionId }) => toRegionId === route.toRegionId);
+    const share = rivals.indexOf(route);
+    return shownDefenders(route.defenders.filter((_, defender) => defender % rivals.length === share));
+  }
+
+  private locationPoint(params: MapDrawParams, locationId: string): MapPoint | null {
+    const position = (params.regionsById[locationId] ?? params.seaZonesById[locationId])?.position;
+    return position ? { x: position.x * this.config.mapViewBoxWidth, y: position.y * this.config.mapViewBoxHeight } : null;
+  }
+
+  /** What a battle must not cover: the target's flag and unit count, or its circle at sea. */
+  private targetRect(params: MapDrawParams, locationId: string, center: MapPoint): MapRect {
+    const region = params.regionsById[locationId];
+    if (!region) {
+      const radius = (this.config.seaZone.radiusFraction * this.config.mapViewBoxHeight) / params.view.scale;
+      return { x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2 };
+    }
+    const asCard = unitDetailAt(params.view.scale) === 'token';
+    const flag = this.geometry.flagRect(region, asCard);
+    if (asCard) {
+      return { ...flag, height: flag.height + this.geometry.cardBarRect(region).height };
+    }
+    const plate = this.geometry.iconAnchorFor(locationId, params.regionsById, params.seaZonesById, params.view.scale);
+    const { down, aside } = BATTLE_FRONT.unitPlate;
+    const bottom = Math.max(flag.y + flag.height, (plate?.y ?? center.y) + down / params.view.scale);
+    const reach = Math.max(flag.width / 2, aside / params.view.scale);
+    return { x: center.x - reach, y: flag.y, width: reach * 2, height: bottom - flag.y };
+  }
+
+  /** The units moving about in their regions; those on their way or in a battle are drawn there instead. */
+  private drawRegionLife(params: MapDrawParams, marches: readonly March[], airborne: boolean): void {
     if (!params.ambientAnimationEnabled || !params.unitPanelsVisible) {
       return;
     }
@@ -386,7 +482,8 @@ export class MapRenderer {
     }
     const elsewhere = new Set([
       ...params.attackTrajectories.flatMap(({ units }) => units.map(({ id }) => id)),
-      ...params.activeUnitMoves.map(({ unitInstanceId }) => unitInstanceId),
+      ...params.attackTrajectories.flatMap((_, index) => this.defendersAt(params, index).map(({ id }) => id)),
+      ...marches.flatMap(({ units }) => units.map(({ id }) => id)),
     ]);
     for (const { id } of [...params.regions, ...params.seaZones]) {
       const units = (params.unitsByRegion[id] ?? []).filter((unit) => unit.transportedBy === null && !elsewhere.has(unit.id));

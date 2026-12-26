@@ -12,6 +12,8 @@ import { CyberAttackPanelComponent } from '../../ui/panels/cyber-attack-panel/cy
 import { PhaseStepperComponent } from '../../ui/panels/phase-stepper/phase-stepper.component';
 import { PhaseGuideComponent } from '../../ui/overlays/phase-guide/phase-guide.component';
 import { PhaseGuideStore } from '../../state/phase-guide/phase-guide.store';
+import { VictoryTourComponent } from '../../ui/overlays/victory-tour/victory-tour.component';
+import { VictoryStore } from '../../state/victory/victory.store';
 import { VictoryBannerComponent } from '../../ui/overlays/victory-banner/victory-banner.component';
 import { CombatBoardComponent } from '../../ui/overlays/combat-board/combat-board.component';
 import { ToastHostComponent } from '../../ui/overlays/toast-host/toast-host.component';
@@ -21,7 +23,7 @@ import { SubmarineEncounterComponent } from '../../ui/overlays/submarine-encount
 import { UnitQuantityPickerComponent } from '../../ui/overlays/unit-quantity-picker/unit-quantity-picker.component';
 import { TreasuryOverviewComponent } from '../../ui/panels/treasury-overview/treasury-overview.component';
 import { SaveLoadPanelComponent } from '../../ui/panels/save-load-panel/save-load-panel.component';
-import { MusicToggleComponent } from '../../ui/shared/music-toggle/music-toggle.component';
+import { SoundToggleComponent } from '../../ui/shared/sound-toggle/sound-toggle.component';
 import { GameCoreStore } from '../../state/core/game-core.store';
 import { AiStore } from '../../state/ai/ai.store';
 import { CombatStore } from '../../state/combat/combat.store';
@@ -46,6 +48,7 @@ import { SaveGameService } from '../../services/save-game.service';
     CyberAttackPanelComponent,
     PhaseStepperComponent,
     PhaseGuideComponent,
+    VictoryTourComponent,
     VictoryBannerComponent,
     CombatBoardComponent,
     ToastHostComponent,
@@ -55,7 +58,7 @@ import { SaveGameService } from '../../services/save-game.service';
     UnitQuantityPickerComponent,
     SaveLoadPanelComponent,
     TreasuryOverviewComponent,
-    MusicToggleComponent,
+    SoundToggleComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './game-screen.component.html',
@@ -65,6 +68,7 @@ export class GameScreenComponent implements OnInit {
   protected readonly gameCoreStore = inject(GameCoreStore);
   protected readonly phaseGuideStore = inject(PhaseGuideStore);
   protected readonly aiStore = inject(AiStore);
+  protected readonly victoryStore = inject(VictoryStore);
   private readonly combatStore = inject(CombatStore);
   private readonly economyStore = inject(EconomyStore);
   protected readonly mapUiStore = inject(MapUiStore);
@@ -76,6 +80,7 @@ export class GameScreenComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     // The feature stores are root-scoped, so UI state from a previous game (an open combat board, a selection, an armed deploy) would otherwise leak into this one.
     this.combatStore.closeCombat();
+    this.victoryStore.reset();
     this.aiStore.beginAiTurnLog();
     this.aiStore.dismissAiTurnSummary();
     this.economyStore.setWindowOpen(true);

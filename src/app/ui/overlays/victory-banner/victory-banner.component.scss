@@ -9,13 +9,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(5, 6, 10, 0.82);
+  background: rgba(5, 6, 10, 0.5);
 }
 
 .victory-banner__card {
   max-width: min(720px, 92vw);
   text-align: center;
-  padding: 40px 64px;
+  max-height: 94vh;
+  padding: clamp(20px, 4vh, 36px) clamp(18px, 5vw, 56px);
+  overflow-y: auto;
   background: var(--wwiii-bg-panel);
   border: 1px solid var(--wwiii-accent);
   border-radius: 10px;
@@ -38,7 +40,7 @@
 }
 
 .victory-banner__detail {
-  margin: 0 0 28px;
+  margin: 0 0 18px;
   color: var(--wwiii-text);
   font-size: 14px;
 }

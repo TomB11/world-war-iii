@@ -4,6 +4,7 @@ import { MapUiStore } from '../../../state/map/map-ui.store';
 import { MovementStore } from '../../../state/movement/movement.store';
 import { UnitInstance } from '../../../models/unit-instance.model';
 import { UnitIconComponent } from '../../shared/unit-icon/unit-icon.component';
+import { UnitSoundService } from '../../../services/unit-sound.service';
 
 /**
  * Utility panel for the two things drag-and-drop on the map can't do:
@@ -27,6 +28,7 @@ import { UnitIconComponent } from '../../shared/unit-icon/unit-icon.component';
 })
 export class MovementPanelComponent {
   protected readonly gameCoreStore = inject(GameCoreStore);
+  private readonly unitSoundService = inject(UnitSoundService);
   protected readonly mapUiStore = inject(MapUiStore);
   protected readonly movementStore = inject(MovementStore);
 
@@ -218,6 +220,7 @@ export class MovementPanelComponent {
   }
 
   protected armDeploy(unitId: string): void {
+    this.unitSoundService.play(unitId);
     this.movementStore.armDeployUnit(unitId);
   }
 

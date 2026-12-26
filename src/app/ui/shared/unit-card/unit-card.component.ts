@@ -4,6 +4,7 @@ import { UnitIconComponent } from '../unit-icon/unit-icon.component';
 import { TooltipPosition } from '../../../interfaces/tooltip-position';
 import { clamp } from '../../../core/utils/math.util';
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
+import { UnitSoundService } from '../../../services/unit-sound.service';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { TOOLTIP_GAP_PX, TOOLTIP_VIEWPORT_MARGIN_PX } from './unit-card.constants';
 
@@ -29,6 +30,7 @@ import { TOOLTIP_GAP_PX, TOOLTIP_VIEWPORT_MARGIN_PX } from './unit-card.constant
 })
 export class UnitCardComponent {
   private readonly gameCoreStore = inject(GameCoreStore);
+  private readonly unitSoundService = inject(UnitSoundService);
 
   readonly unitId = input.required<string>();
   readonly unitName = input.required<string>();
@@ -102,6 +104,12 @@ export class UnitCardComponent {
       arrowLeft: cardCenter - left,
       below,
     });
+  }
+
+  /** The unit is heard as soon as it is grabbed, so for a click and for a drag alike. */
+  protected onPointerDown(event: PointerEvent): void {
+    this.unitSoundService.play(this.unitId());
+    this.dragStart.emit(event);
   }
 
   protected hideTooltip(): void {

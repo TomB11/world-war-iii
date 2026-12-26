@@ -6,6 +6,7 @@ import { PlayerState } from '../models/player.model';
 import { EconomyConfig } from '../models/economy-config.model';
 import { AiConfig } from '../models/ai-config.model';
 import { Faction } from '../models/faction.model';
+import { EMPTY_WAR_RECORD } from './constants/war-record.constants';
 
 /**
  * Minimal fixtures shared by engine specs. Not part of the app build — no
@@ -122,6 +123,7 @@ export function testState(overrides: Partial<GameState> = {}): GameState {
     attackRecords: [],
     tacticalMoveRecords: [],
     teamVictoryOnly: false,
+    warRecord: EMPTY_WAR_RECORD,
     ...overrides,
   };
 }

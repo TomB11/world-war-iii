@@ -75,6 +75,8 @@ export interface AttackTrajectory {
   readonly toRegionId: string;
   readonly captured: boolean;
   readonly units: readonly UnitInstance[];
+  /** The enemies they still have to beat there; empty once there is nothing left to fight. */
+  readonly defenders: readonly UnitInstance[];
 }
 
 /** A missile just fired (FireMissileCommand) — queued for the map to animate a projectile from launcherRegionId to regionId (ui/map/rendering/projectile-renderer.ts). */
@@ -95,4 +97,16 @@ export interface FlagTransitionQueueEntry {
 export interface BattleAftermath {
   readonly locationId: string;
   readonly stage: 'burning' | 'smoldering';
+}
+
+/** An unhappy faction's capital; the level is its rebellion level, at least 1. */
+export interface CapitalUnrest {
+  readonly regionId: string;
+  readonly level: number;
+}
+
+/** One of the victor's cities, in map units, and the color of its owner. */
+export interface Celebration {
+  readonly city: MapPoint;
+  readonly color: string;
 }

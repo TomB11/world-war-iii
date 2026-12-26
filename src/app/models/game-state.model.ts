@@ -7,6 +7,7 @@ import { SeaZone } from './sea-zone.model';
 import { Strait } from './strait.model';
 import { UnitInstance } from './unit-instance.model';
 import { TacticalMoveRecord } from './tactical-move-record.model';
+import { WarRecord } from './war-record.model';
 
 /**
  * Turn order exactly as defined in PROJECT_RULES.md section 3. Collect
@@ -74,4 +75,6 @@ export interface GameState {
   readonly tacticalMoveRecords: readonly TacticalMoveRecord[];
   /** True once the player chose to play on past a solo win — only a team victory ends the game then (ContinueToTeamVictoryCommand). */
   readonly teamVictoryOnly: boolean;
+  /** Running totals for the summary at the end of the war (kept up to date by GameCoreStore.dispatch). */
+  readonly warRecord: WarRecord;
 }

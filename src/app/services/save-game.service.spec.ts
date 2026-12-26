@@ -41,10 +41,11 @@ describe('SaveGameService', () => {
   });
 
   it('fills in fields that older saves lack', async () => {
-    const state = await load({ attackRecords: undefined, tacticalMoveRecords: undefined, teamVictoryOnly: undefined });
+    const state = await load({ attackRecords: undefined, tacticalMoveRecords: undefined, teamVictoryOnly: undefined, warRecord: undefined });
     expect(state.attackRecords).toEqual([]);
     expect(state.tacticalMoveRecords).toEqual([]);
     expect(state.teamVictoryOnly).toBeFalse();
+    expect(state.warRecord).toEqual({ regionsTaken: {}, unitsLost: {}, largestBattle: null });
   });
 
   it('rejects a file that is not a save', async () => {

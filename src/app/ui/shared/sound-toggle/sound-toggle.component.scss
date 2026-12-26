@@ -4,7 +4,7 @@
 }
 
 /* Matches the round show/hide-units button it sits next to in the game header. */
-.music-toggle {
+.sound-toggle {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -34,7 +34,7 @@
 }
 
 /* Matches the main menu's secondary buttons. */
-.music-toggle--labelled {
+.sound-toggle--labelled {
   gap: 10px;
   width: 100%;
   height: auto;

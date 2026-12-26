@@ -182,6 +182,32 @@ describe('MapUiStore', () => {
     expect(mapUiStore.attackTrajectories().map(({ units }) => units.map(({ id }) => id))).toEqual([['u1', 'u2']]);
   });
 
+  it('attackTrajectories tells who still defends the target, leaving out allies of the attacker', async () => {
+    const { mapUiStore, gameCoreStore } = setup(
+      fakeInitialGameData({
+        gameState: testState({
+          phase: 'attackMoves',
+          players: [player({ id: 'p1' }), player({ id: 'p2' }), player({ id: 'p3' })],
+          units: [
+            unitInstance({ id: 'u1', unitId: 'infantry', ownerId: 'p1', regionId: 'front' }),
+            unitInstance({ id: 'd1', unitId: 'infantry', ownerId: 'p2', regionId: 'front' }),
+            unitInstance({ id: 'a1', unitId: 'infantry', ownerId: 'p3', regionId: 'front' }),
+          ],
+          attackRecords: [
+            { kind: 'contest', unitInstanceId: 'u1', fromRegionId: 'home', toRegionId: 'front', movesBefore: 1, hadFoughtBefore: false },
+          ],
+        }),
+        factions: [
+          faction({ id: 'p1', teamId: 'team-east' }),
+          faction({ id: 'p2', teamId: 'team-west' }),
+          faction({ id: 'p3', teamId: 'team-east' }),
+        ],
+      }),
+    );
+    await gameCoreStore.initialize();
+    expect(mapUiStore.attackTrajectories().map(({ defenders }) => defenders.map(({ id }) => id))).toEqual([['d1']]);
+  });
+
   it('movableUnitIds is empty outside a movement phase', async () => {
     const { mapUiStore, gameCoreStore } = setup(fakeInitialGameData({ gameState: testState({ phase: 'buyUnits' }) }));
     await gameCoreStore.initialize();
@@ -217,5 +243,32 @@ describe('MapUiStore', () => {
     expect(mapUiStore.battleAftermath().length).toBe(1);
     mapUiStore.focusActiveCapital();
     expect(mapUiStore.battleAftermath()).toEqual([]);
+  });
+
+  it('marks the capital of an unhappy faction, but not while an enemy holds it', async () => {
+    const unhappy = { citizenSatisfaction: 20, rebellionLevel: 2 };
+    const { mapUiStore, gameCoreStore } = setup(
+      fakeInitialGameData({
+        gameState: testState({
+          players: [
+            player({ id: 'p1', ...unhappy }),
+            player({ id: 'p2', ...unhappy }),
+            player({ id: 'p3', citizenSatisfaction: 21 }),
+          ],
+          regions: {
+            home: region({ id: 'home', ownerId: 'p1' }),
+            front: region({ id: 'front', ownerId: 'p1' }),
+            calm: region({ id: 'calm', ownerId: 'p3' }),
+          },
+        }),
+        factions: [
+          faction({ id: 'p1', teamId: 'a', capitalRegionId: 'home' }),
+          faction({ id: 'p2', teamId: 'b', capitalRegionId: 'front' }),
+          faction({ id: 'p3', teamId: 'b', capitalRegionId: 'calm' }),
+        ],
+      }),
+    );
+    await gameCoreStore.initialize();
+    expect(mapUiStore.unrestCapitals()).toEqual([{ regionId: 'home', level: 2 }]);
   });
 });

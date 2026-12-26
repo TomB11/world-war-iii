@@ -3,18 +3,16 @@ import { Region } from '../../../../models/region.model';
 import { randomUnit } from '../../../../core/utils/random-unit.util';
 import { MAP_BUILDINGS } from '../map-building-catalog';
 import { createPuff } from './ambience-images';
-import { drawCityStreets } from './city-streets';
+import { cityCenter } from '../landmark.util';
+import { drawCityByDay, drawCityStreets } from './city-streets';
 import { GeoPoint, darknessAt, geoPointAt } from './day-night.util';
 import {
   CITY_COLORS,
   CITY_DAY_LEVEL,
   CITY_GLOW_ALPHA,
   CITY_LIGHTS_PER_LANDMARK,
-  CITY_OFFSET_Y,
   CITY_RADIUS,
   CITY_SPRITE,
-  TOWN_ROADS,
-  TOWN_SHARE,
 } from './land-life.constants';
 import { WaterLookup } from './water-lookup';
 
@@ -27,27 +25,14 @@ interface CityLight extends MapPoint {
 interface City {
   readonly center: MapPoint;
   readonly place: GeoPoint;
+  readonly byDay: HTMLCanvasElement;
   readonly streets: HTMLCanvasElement;
   readonly lights: readonly CityLight[];
 }
 
-interface Town extends MapPoint {
-  readonly place: GeoPoint;
-  readonly size: number;
-}
-
-/** Cities around the landmarks and small towns along the roads, shining once night falls on them. */
-export class CityLightsRenderer {
+/** Cities around the landmarks: streets and houses by day, shining once night falls on them. */
+export class CityRenderer {
   private readonly glow = createPuff(CITY_COLORS.glow);
-  private readonly towns: readonly Town[] = TOWN_ROADS.flat()
-    .filter((_, index) => randomUnit(index + 300) < TOWN_SHARE)
-    .map(([x, y], index) => ({
-      // Beside the road rather than on it.
-      x: x + (randomUnit(index + 500) - 0.5) * 9,
-      y: y + (randomUnit(index + 700) - 0.5) * 9,
-      place: geoPointAt({ x, y }),
-      size: 2.6 + 3.4 * randomUnit(index + 900),
-    }));
   private cities: readonly City[] | null = null;
 
   constructor(
@@ -56,29 +41,24 @@ export class CityLightsRenderer {
     private readonly water: WaterLookup,
   ) {}
 
-  draw(context: CanvasRenderingContext2D, regionsById: Readonly<Record<string, Region>>, now: number): void {
+  /** The cities themselves; the night is laid over them, and their lights over that. */
+  drawByDay(context: CanvasRenderingContext2D, regionsById: Readonly<Record<string, Region>>): void {
     this.cities ??= this.build(regionsById);
+    const { width, height } = CITY_SPRITE;
+    // Small houses would flicker as they are shrunk.
+    context.imageSmoothingQuality = 'high';
+    this.cities?.forEach(({ byDay, center }) => context.drawImage(byDay, center.x - width / 2, center.y - height / 2, width, height));
+    context.imageSmoothingQuality = 'low';
+  }
+
+  drawLights(context: CanvasRenderingContext2D, now: number): void {
     context.save();
     context.globalCompositeOperation = 'lighter';
-    for (const town of this.towns) {
-      const darkness = darknessAt(town.place, now);
-      if (darkness > 0) {
-        this.drawTown(context, town, darkness);
-      }
-    }
     this.cities?.forEach((city, index) => {
       const darkness = darknessAt(city.place, now);
       this.drawCity(context, city, CITY_DAY_LEVEL + (1 - CITY_DAY_LEVEL) * darkness, now, index);
     });
     context.restore();
-  }
-
-  private drawTown(context: CanvasRenderingContext2D, town: Town, darkness: number): void {
-    context.globalAlpha = darkness * 0.6;
-    context.drawImage(this.glow, town.x - town.size, town.y - town.size * 0.75, town.size * 2, town.size * 1.5);
-    context.globalAlpha = darkness * 0.9;
-    context.fillStyle = CITY_COLORS.street;
-    context.fillRect(town.x - 0.45, town.y - 0.45, 0.9, 0.9);
   }
 
   private drawCity(context: CanvasRenderingContext2D, city: City, level: number, now: number, index: number): void {
@@ -103,7 +83,7 @@ export class CityLightsRenderer {
     }
   }
 
-  /** Null until it is known where the sea is; no lights are put on water. */
+  /** Null until it is known where the sea is; nothing is put on water. */
   private build(regionsById: Readonly<Record<string, Region>>): readonly City[] | null {
     if (this.water.isWater({ x: 0, y: 0 }) === null) {
       return null;
@@ -114,10 +94,7 @@ export class CityLightsRenderer {
       if (!region) {
         return [];
       }
-      const center = {
-        x: region.position.x * this.mapWidth + building.offsetX,
-        y: region.position.y * this.mapHeight + building.offsetY + CITY_OFFSET_Y,
-      };
+      const center = cityCenter(region, building, this.mapWidth, this.mapHeight);
       const lights = Array.from({ length: CITY_LIGHTS_PER_LANDMARK }, (_, light): CityLight => {
         const seed = index * 101 + light * 3;
         const angle = randomUnit(seed) * Math.PI * 2;
@@ -131,7 +108,15 @@ export class CityLightsRenderer {
           seed: randomUnit(seed + 5),
         };
       }).filter(isLand);
-      return [{ center, place: geoPointAt(center), streets: drawCityStreets(center, index * 53, isLand), lights }];
+      return [
+        {
+          center,
+          place: geoPointAt(center),
+          byDay: drawCityByDay(center, index * 53, isLand),
+          streets: drawCityStreets(center, index * 53, isLand),
+          lights,
+        },
+      ];
     });
   }
 }
