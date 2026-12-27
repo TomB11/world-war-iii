@@ -1,139 +1,48 @@
-<div class="main-menu">
-  <wwiii-background-carousel [images]="backgroundImages" />
-  <div class="main-menu__scrim"></div>
+<div class="menu">
+  <wwiii-background-carousel [images]="backgroundImages" [secondsPerImage]="secondsPerImage" />
+  <div class="menu__shade"></div>
 
-  <div class="main-menu__content">
-    <section class="main-menu__panel" aria-label="Main menu">
-      <div class="main-menu__intro">
-        <p class="main-menu__eyebrow"><span></span> Command Post · Year 2100</p>
-        <h1 class="main-menu__title">
-          <img class="main-menu__logo" src="assets/branding/logo.png" alt="World War III 2100" />
-        </h1>
-        <div class="main-menu__rule"></div>
-        <p class="main-menu__tagline">Six factions. One map.<br />You decide its future.</p>
-        <p class="main-menu__edition">Turn-based grand strategy</p>
-      </div>
+  <main class="menu__column">
+    <h1 class="menu__title">
+      <img class="menu__logo" src="assets/branding/logo-cutout.webp" alt="World War III 2100" />
+    </h1>
 
-      <nav class="main-menu__actions" aria-label="Game options">
-        <div class="main-menu__heading">
-          <h2 class="main-menu__title">WORLD WAR <span class="main-menu__title-accent">III</span></h2>
-          <p class="main-menu__year">2100</p>
-        </div>
-        <div class="main-menu__primary-actions">
-          <button type="button" class="main-menu__btn main-menu__btn--primary" (click)="startGame()">
-            <span>Start Game</span>
-            <span class="main-menu__btn-arrow" aria-hidden="true">→</span>
-          </button>
-          <button
-            type="button"
-            class="main-menu__btn"
-            [disabled]="!hasSavedGame()"
-            (click)="continueGame()"
-          >
-            Continue
-          </button>
-        </div>
-        <div class="main-menu__divider"><span>More options</span></div>
-        <div class="main-menu__secondary-actions">
-          <button type="button" class="main-menu__btn" (click)="triggerImport()">Load from file…</button>
-          <button type="button" class="main-menu__btn" (click)="openManual()">Manual</button>
-          <button type="button" class="main-menu__btn" (click)="openPrologue()">Prologue</button>
-          <button type="button" class="main-menu__btn main-menu__btn--danger" (click)="exit()">Quit</button>
-          <wwiii-sound-toggle class="main-menu__music" [labelled]="true" />
-        </div>
-        <input
-          #saveFileInput
-          type="file"
-          accept="application/json"
-          class="main-menu__file-input"
-          (change)="onSaveFileSelected($event)"
-        />
-      </nav>
-    </section>
-  </div>
+    <nav class="menu__actions" aria-label="Main menu">
+      @if (savedGame(); as saved) {
+        <button type="button" class="menu__main" (click)="continueGame(saved)">
+          <span>Continue</span>
+          <small>{{ savedGameLabel() }}</small>
+        </button>
+        <button type="button" class="menu__item" (click)="startGame()">New game</button>
+      } @else {
+        <button type="button" class="menu__main" (click)="startGame()"><span>New game</span></button>
+      }
+      <button type="button" class="menu__item" (click)="saveFileInput.click()">Load from file</button>
+      <button type="button" class="menu__item" (click)="openViewer.set('manual')">Manual</button>
+      <button type="button" class="menu__item" (click)="openViewer.set('prologue')">Prologue</button>
+      <button type="button" class="menu__item" (click)="exit()">Quit</button>
+    </nav>
 
-  @if (viewerOpen()) {
-    <div class="main-menu__overlay" (click)="closeViewer()">
-      <div class="main-menu__modal main-menu__modal--manual" (click)="$event.stopPropagation()">
-        <button type="button" class="main-menu__modal-close" (click)="closeViewer()">✕</button>
-        <div
-          class="main-menu__manual-page-frame"
-          (mousemove)="moveLens($event)"
-          (mouseleave)="hideLens()"
-        >
-          <img class="main-menu__manual-page" [src]="manualPages()[manualPageIndex()]" alt="Page {{ manualPageIndex() + 1 }}" />
-          @if (lens(); as l) {
-            <div
-              class="main-menu__manual-lens"
-              [style.left.px]="l.left"
-              [style.top.px]="l.top"
-              [style.width.px]="l.size"
-              [style.height.px]="l.size"
-              [style.background-image]="'url(' + manualPages()[manualPageIndex()] + ')'"
-              [style.background-size]="l.bgWidth + 'px ' + l.bgHeight + 'px'"
-              [style.background-position]="l.bgX + 'px ' + l.bgY + 'px'"
-            ></div>
-          }
-          <button
-            type="button"
-            class="main-menu__manual-zoom-btn"
-            title="Enlarge page"
-            (click)="openManualZoom()"
-          >
-            🔍
-          </button>
-        </div>
-        <div class="main-menu__manual-nav">
-          <button
-            type="button"
-            class="main-menu__btn"
-            [disabled]="manualPageIndex() === 0"
-            (click)="prevManualPage()"
-          >
-            ← Previous
-          </button>
-          <span class="main-menu__manual-count">{{ manualPageIndex() + 1 }} / {{ manualPages().length }}</span>
-          <button
-            type="button"
-            class="main-menu__btn"
-            [disabled]="manualPageIndex() === manualPages().length - 1"
-            (click)="nextManualPage()"
-          >
-            Next →
-          </button>
-        </div>
-      </div>
-    </div>
+    <input #saveFileInput type="file" accept="application/json" hidden (change)="onSaveFileSelected($event)" />
+  </main>
+
+  <wwiii-sound-toggle class="menu__music" />
+
+  @switch (openViewer()) {
+    @case ('manual') {
+      <wwiii-page-viewer heading="Manual" [pages]="manualPages" (closed)="openViewer.set(null)" />
+    }
+    @case ('prologue') {
+      <wwiii-page-viewer heading="Prologue" [pages]="prologuePages" (closed)="openViewer.set(null)" />
+    }
   }
 
-  @if (manualZoomed()) {
-    <div class="main-menu__zoom-overlay" (click)="closeManualZoom()">
-      <button type="button" class="main-menu__modal-close" (click)="closeManualZoom()">✕</button>
-      <img
-        class="main-menu__zoom-image"
-        [src]="manualPages()[manualPageIndex()]"
-        alt="Page {{ manualPageIndex() + 1 }} — enlarged"
-        (click)="$event.stopPropagation()"
-      />
-    </div>
-  }
-
-  @if (importError(); as message) {
-    <div class="main-menu__overlay" (click)="dismissImportError()">
-      <div class="main-menu__modal" (click)="$event.stopPropagation()">
-        <button type="button" class="main-menu__modal-close" (click)="dismissImportError()">✕</button>
-        <h2>Loading failed</h2>
-        <p>{{ message }}</p>
-      </div>
-    </div>
-  }
-
-  @if (showExitMessage()) {
-    <div class="main-menu__overlay" (click)="dismissExitMessage()">
-      <div class="main-menu__modal" (click)="$event.stopPropagation()">
-        <button type="button" class="main-menu__modal-close" (click)="dismissExitMessage()">✕</button>
-        <h2>Quit</h2>
-        <p>Your browser didn't allow the tab to close automatically. You can close it yourself.</p>
+  @if (notice(); as message) {
+    <div class="menu__backdrop" (click)="notice.set(null)">
+      <div class="menu__notice wwiii-hud" role="alertdialog" aria-modal="true" [attr.aria-label]="message.title" (click)="$event.stopPropagation()">
+        <h2>{{ message.title }}</h2>
+        <p>{{ message.text }}</p>
+        <button type="button" (click)="notice.set(null)">Close</button>
       </div>
     </div>
   }

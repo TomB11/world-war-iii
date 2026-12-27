@@ -19,10 +19,9 @@
   justify-content: center;
   width: var(--unit-card-size, 96px);
   height: var(--unit-card-size, 96px);
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 10px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid transparent;
+  border-radius: 8px;
   transition: border-color 0.15s ease;
 }
 
@@ -79,11 +78,12 @@
   width: 250px;
   padding: 10px 12px;
   color: var(--wwiii-text);
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: 12px;
+  line-height: 1.4;
   text-align: left;
   background: var(--wwiii-bg-panel);
   border: 1px solid var(--wwiii-accent);
+  border-radius: 8px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
   opacity: 0;
   visibility: hidden;

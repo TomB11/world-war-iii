@@ -26,20 +26,22 @@ export class RegionLifeRenderer {
     private readonly painter: FigurePainter,
   ) {}
 
-  /** Finds the routes of one more location; done one a frame, so that opening the map does not stutter. */
-  prepareNext(regions: readonly Region[], seaZones: readonly SeaZone[]): void {
+  /** Finds the routes of one more location. False when there is none left, or none can be done yet. */
+  prepareNext(regions: readonly Region[], seaZones: readonly SeaZone[]): boolean {
     const region = this.shapes.ready ? regions.find(({ id }) => !this.areas.has(id)) : undefined;
     if (region) {
       const shape = this.shapes.cutOut(region.id);
       const unitsPerPixel = { x: this.mapWidth / this.shapes.width, y: this.mapHeight / this.shapes.height };
       this.areas.set(region.id, shape && regionPatrolArea(shape, unitsPerPixel, this.toMap(region.position)));
-      return;
+      return true;
     }
     const seaZone = seaZones.find(({ id }) => !this.areas.has(id));
     const area = seaZone && seaPatrolArea(this.toMap(seaZone.position), (point) => this.isWater(point));
-    if (seaZone && area) {
-      this.areas.set(seaZone.id, area);
+    if (!seaZone || !area) {
+      return false;
     }
+    this.areas.set(seaZone.id, area);
+    return true;
   }
 
   /** Aircraft fly above everything on the ground, so they are drawn in a second round. */

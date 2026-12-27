@@ -39,8 +39,11 @@ import { ShipRenderer } from './ambience/ship-renderer';
 import { RegionShapes } from './ambience/region-shapes';
 import { TerritoryRenderer } from './ambience/territory-renderer';
 import { drawWavingFlag } from './ambient-map-animation';
+import { BorderRenderer } from './borders/border-renderer';
+import { drawVictoryStarOverview, drawVictoryStars } from './victory-stars/victory-star-renderer';
 import { battleFront } from './figures/battle-front.util';
 import { ColumnRenderer } from './figures/column-renderer';
+import { PREPARATION_FRAME_MS } from './figures/figure.constants';
 import { FigurePainter } from './figures/figure-painter';
 import { BATTLE_FRONT } from './figures/firefight.constants';
 import { FirefightRenderer, shownDefenders } from './figures/firefight-renderer';
@@ -59,6 +62,8 @@ export interface MapDrawParams {
   readonly regions: readonly Region[];
   readonly regionsById: Readonly<Record<string, Region>>;
   readonly flagPaths: Readonly<Record<string, string>>;
+  /** Lights up every victory star on a darkened map. */
+  readonly victoryStarsShown: boolean;
   readonly selectedId: string | null;
   readonly neighborIds: readonly string[];
   readonly hoveredId: string | null;
@@ -116,6 +121,9 @@ export interface MapDrawParams {
  * draw() with a fresh snapshot whenever something changes.
  */
 export class MapRenderer {
+  private readonly figures = new FigurePainter();
+  private isPreparing = true;
+  private isFindingRoutes = false;
   private readonly sea = new SeaRenderer();
   private readonly ships = new ShipRenderer();
   private readonly regionLife: RegionLifeRenderer;
@@ -124,6 +132,7 @@ export class MapRenderer {
   private readonly victoryMarches = new VictoryMarches();
   private readonly towns = new TownRenderer();
   private readonly cities: CityRenderer;
+  private readonly borders: BorderRenderer;
   private readonly unrest: UnrestRenderer;
   private readonly fireworks = new FireworkRenderer();
   private readonly weather = new WeatherRenderer();
@@ -143,14 +152,34 @@ export class MapRenderer {
     this.night = new NightRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight);
     this.printedInfo = new PrintedInfoRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight);
     const water = new WaterLookup(config.mapViewBoxWidth, config.mapViewBoxHeight);
-    const figures = new FigurePainter();
-    this.regionLife = new RegionLifeRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, shapes, water, figures);
-    this.columns = new ColumnRenderer(figures);
-    this.firefights = new FirefightRenderer(figures);
+    this.regionLife = new RegionLifeRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, shapes, water, this.figures);
+    this.columns = new ColumnRenderer(this.figures);
+    this.firefights = new FirefightRenderer(this.figures);
     const fires = new FirePainter();
     this.aftermath = new AftermathRenderer(water, fires);
     this.unrest = new UnrestRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, fires);
+    this.borders = new BorderRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight);
     this.cities = new CityRenderer(config.mapViewBoxWidth, config.mapViewBoxHeight, water);
+  }
+
+  /** Call once the map is shown; until then a frame may take as long as it needs. */
+  finishPreparing(): void {
+    this.isPreparing = false;
+    this.figures.paintGradually();
+    this.territories.paintGradually();
+  }
+
+  /** For one location a frame, so that nothing stutters; for as many as fit in while the map is not shown yet. */
+  private findRoutes({ regions, seaZones }: MapDrawParams): void {
+    const until = this.isPreparing ? performance.now() + PREPARATION_FRAME_MS : 0;
+    do {
+      this.isFindingRoutes = this.regionLife.prepareNext(regions, seaZones);
+    } while (this.isFindingRoutes && performance.now() < until);
+  }
+
+  /** Whether everything drawn since then was shown in full. */
+  isCompleteSince(time: number): boolean {
+    return !this.isFindingRoutes && !this.figures.missedSince(time);
   }
 
   draw(params: MapDrawParams): void {
@@ -182,6 +211,7 @@ export class MapRenderer {
     // Part of the land, so they stay without ambient motion too.
     this.towns.draw(context, view.scale);
     this.cities.drawByDay(context, params.regionsById);
+    this.borders.draw(context, params.regions, params.factions, params.coveredByBattle);
     if (params.ambientAnimationEnabled) {
       this.sea.draw(context, w, h, params.now);
       this.ships.draw(context, params.now);
@@ -191,11 +221,13 @@ export class MapRenderer {
       // Above the night: everything that shines in it.
       this.towns.drawLights(context, view.scale, params.now);
       this.cities.drawLights(context, params.now);
+      this.borders.drawLights(context, params.now);
       if (params.mapImageLoaded && params.mapImage) {
         this.printedInfo.draw(context, params.mapImage, params.regions);
       }
     }
 
+    drawVictoryStars(context, params.regions);
     this.drawRegionLife(params, marches, false);
 
     drawMapBuildings(
@@ -306,6 +338,10 @@ export class MapRenderer {
     // Over every other flag and number, since it may reach across them.
     if (params.expandedLocationId !== null) {
       this.drawUnits(params, params.expandedLocationId, standingUnits(params.expandedLocationId), 'full');
+    }
+
+    if (params.victoryStarsShown) {
+      drawVictoryStarOverview(context, params.regions, w, h, params.ambientAnimationEnabled ? params.now : 0);
     }
 
     if (params.contestedLocations.length > 0) {
@@ -478,7 +514,7 @@ export class MapRenderer {
       return;
     }
     if (!airborne) {
-      this.regionLife.prepareNext(params.regions, params.seaZones);
+      this.findRoutes(params);
     }
     const elsewhere = new Set([
       ...params.attackTrajectories.flatMap(({ units }) => units.map(({ id }) => id)),

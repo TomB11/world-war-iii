@@ -15,3 +15,13 @@
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-carousel__img {
+    animation: none !important;
+
+    &:first-child {
+      opacity: 1;
+    }
+  }
+}

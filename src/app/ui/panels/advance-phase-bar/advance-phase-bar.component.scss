@@ -1,60 +1,64 @@
 :host {
-  display: block;
-  margin-top: auto;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
 }
 
-.advance-btn {
-  width: 100%;
+button.advance-btn {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 12px;
-  min-height: 58px;
-  padding: 14px 16px;
+  height: 44px;
+  padding: 0 18px 0 22px;
   color: #0b0e14;
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  background: linear-gradient(180deg, var(--wwiii-accent-hover), var(--wwiii-accent));
-  border: 1px solid var(--wwiii-accent-hover);
-  border-radius: 4px;
-  box-shadow: 0 0 20px color-mix(in srgb, var(--wwiii-accent) 50%, transparent);
+  font-family: var(--wwiii-font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: var(--wwiii-accent);
+  border: 0;
+  border-radius: 8px;
 
   &:hover:not(:disabled) {
     color: #0b0e14;
     background: var(--wwiii-accent-hover);
-    box-shadow: 0 0 30px color-mix(in srgb, var(--wwiii-accent) 80%, transparent);
+    box-shadow: none;
   }
 }
 
 .advance-btn__arrow {
-  font-size: 22px;
-  line-height: 1;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
 }
 
-.buy-btn {
-  width: 100%;
-  margin-bottom: 10px;
-  padding: 10px 12px;
-  color: var(--wwiii-accent);
-  font-size: 13px;
-  border-color: var(--wwiii-accent);
-  border-radius: 4px;
+button.buy-btn {
+  height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.07);
+  border: 0;
+  border-radius: 8px;
+
+  &:hover:not(:disabled) {
+    color: var(--wwiii-text);
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow: none;
+  }
 }
 
 .battles {
-  margin: 0 0 10px;
-  padding: 9px 12px;
-  color: #ffffff;
+  margin: 0;
+  color: var(--wwiii-warning);
   font-size: 14px;
-  font-weight: 800;
-  text-align: center;
-  background: #c4281f;
-  border: 1px solid #ff6a5f;
-  border-radius: 4px;
-}
-
-.rejection {
-  text-align: center;
+  font-weight: 600;
+  white-space: nowrap;
 }

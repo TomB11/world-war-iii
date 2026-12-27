@@ -4,20 +4,17 @@
 
 .satisfaction-track__label {
   color: var(--wwiii-text-dim);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 13px;
   white-space: nowrap;
 }
 
 .satisfaction-track__bar {
   position: relative;
   display: flex;
-  width: 160px;
-  height: 10px;
-  border-radius: 3px;
+  width: var(--satisfaction-bar-width, 100px);
+  height: 8px;
+  border-radius: 4px;
   overflow: hidden;
-  border: 1px solid var(--wwiii-border);
 }
 
 .satisfaction-track__zone {
@@ -26,8 +23,8 @@
 
 .satisfaction-track__marker {
   position: absolute;
-  top: -2px;
-  width: 2px;
+  top: 0;
+  width: 3px;
   height: 14px;
   background: #ffffff;
   box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
@@ -37,7 +34,7 @@
 
 .satisfaction-track__value {
   color: var(--wwiii-text);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   min-width: 18px;
 }

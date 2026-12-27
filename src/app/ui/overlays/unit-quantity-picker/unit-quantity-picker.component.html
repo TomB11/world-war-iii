@@ -1,11 +1,8 @@
 @if (movementStore.pendingUnitDrop()) {
-  <div class="quantity-picker" role="dialog" aria-modal="true" aria-labelledby="unit-quantity-title">
-    <section class="quantity-picker__card wwiii-panel">
-      <p class="quantity-picker__kicker">Choose force</p>
-      <h1 id="unit-quantity-title" class="quantity-picker__title">
-        {{ actionLabel() }} {{ quantity() }} {{ unitLabel() }}
-      </h1>
-      <p class="quantity-picker__destination">Destination: {{ destinationLabel() }}</p>
+  <div class="wwiii-backdrop quantity-picker" role="dialog" aria-modal="true" aria-labelledby="unit-quantity-title">
+    <section class="wwiii-hud wwiii-dialog">
+      <h1 id="unit-quantity-title">{{ actionLabel() }} {{ quantity() }} × {{ unitLabel() }}</h1>
+      <p>Destination: {{ destinationLabel() }}</p>
 
       <div class="quantity-picker__controls">
         <input
@@ -25,14 +22,12 @@
           (input)="setQuantity(+$any($event.target).value)"
           aria-label="Number of units"
         />
-        <span>/ {{ maxQuantity() }}</span>
+        <span>of {{ maxQuantity() }}</span>
       </div>
 
-      <div class="quantity-picker__actions">
+      <div class="wwiii-dialog__actions">
         <button type="button" (click)="cancel()">Cancel</button>
-        <button type="button" class="quantity-picker__confirm" (click)="confirm()">
-          Confirm {{ quantity() }}
-        </button>
+        <button type="button" class="wwiii-primary" (click)="confirm()">{{ confirmLabel() }}</button>
       </div>
     </section>
   </div>

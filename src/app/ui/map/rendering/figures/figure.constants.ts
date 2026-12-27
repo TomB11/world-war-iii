@@ -41,6 +41,12 @@ export const FIGURE_TRAITS: Readonly<Record<FigureKind, FigureTraits>> = {
   boat: { medium: 'sea', size: 15.3, speed: 3.6, perUnit: 1, spacing: 1.7 },
 };
 
+export const FIGURE_KINDS = Object.keys(FIGURE_TRAITS) as readonly FigureKind[];
+
+export function figureSheetPath(kind: FigureKind): string {
+  return `assets/figures/${kind}.webp`;
+}
+
 /** The order in an attacking column, front to back. */
 export const COLUMN_ORDER: readonly FigureKind[] = [
   'jet', 'helicopter', 'tank', 'soldier', 'launcher', 'boat', 'warship', 'submarine', 'carrier', 'landing-ship',
@@ -132,3 +138,6 @@ export const PATROL_DEPTHS: readonly number[] = [0.55, 0.3, 0.75];
 export const FLIGHT_RADIUS = { min: 11, max: 42 } as const;
 /** How far ships circle around a sea zone's middle, in map units; the widest one that stays on water is used. */
 export const SHIP_CIRCLES: readonly number[] = [26, 22, 18, 14, 10];
+
+/** How long a frame may work on what the figures need while the map is not shown yet; the loading bar keeps moving. */
+export const PREPARATION_FRAME_MS = 100;

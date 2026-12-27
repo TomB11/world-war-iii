@@ -12,6 +12,12 @@
 @import 'bootstrap/scss/utilities';
 @import 'bootstrap/scss/utilities/api';
 
+// Headings and figures of the game screen.
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-ext-600.css';
+@import '@fontsource/barlow-condensed/latin-ext-700.css';
+
 :root {
   --wwiii-bg: #0b0e14;
   --wwiii-bg-panel: #131826;
@@ -24,6 +30,9 @@
   --wwiii-warning: #f0a63b;
   --wwiii-success: #4c9a5b;
   --wwiii-font: 'Segoe UI', Roboto, system-ui, sans-serif;
+  --wwiii-font-display: 'Barlow Condensed', 'Segoe UI', sans-serif;
+  --wwiii-hud-bg: rgba(14, 18, 27, 0.97);
+  --wwiii-hud-line: rgba(230, 233, 240, 0.12);
 }
 
 * {
@@ -57,39 +66,18 @@ wwiii-root {
 
 h2 {
   margin: 0 0 12px;
-  padding-left: 10px;
-  color: var(--wwiii-accent);
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  border-left: 3px solid var(--wwiii-accent);
-  text-shadow: 0 0 14px color-mix(in srgb, var(--wwiii-accent) 45%, transparent);
+  color: var(--wwiii-text);
+  font-family: var(--wwiii-font-display);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.1;
 }
 
 h3 {
   margin: 16px 0 8px;
   color: var(--wwiii-text-dim);
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-}
-
-/* Tactical command-panel look, shared with the combat board: chamfered corners, blueprint grid, accent edge. */
-.wwiii-panel {
-  position: relative;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--wwiii-accent) 7%, transparent), transparent 45%),
-    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px) 0 0 / 28px 28px,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px) 0 0 / 28px 28px,
-    var(--wwiii-bg-panel);
-  border: 1px solid color-mix(in srgb, var(--wwiii-text-dim) 35%, var(--wwiii-border));
-  border-top: 2px solid var(--wwiii-accent);
-  border-radius: 2px;
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
-  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.35);
-  padding: 16px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 button {
@@ -98,17 +86,14 @@ button {
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.05em;
   color: var(--wwiii-text);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--wwiii-accent) 8%, var(--wwiii-bg)), var(--wwiii-bg));
-  border: 1px solid var(--wwiii-border);
-  border-radius: 2px;
-  transition: border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 
   &:hover:not(:disabled) {
-    border-color: var(--wwiii-accent);
-    color: var(--wwiii-accent);
-    box-shadow: 0 0 10px color-mix(in srgb, var(--wwiii-accent) 30%, transparent);
+    background: rgba(255, 255, 255, 0.16);
   }
 
   &:disabled {
@@ -140,7 +125,7 @@ input {
 }
 
 .result {
-  color: var(--wwiii-accent);
+  color: var(--wwiii-text);
   font-size: 12px;
   margin: 8px 0 0;
 }
@@ -158,16 +143,176 @@ input {
   border-radius: 4px;
 }
 
+/* A panel floating over the map on the game screen. */
+.wwiii-hud {
+  color: var(--wwiii-text);
+  background: var(--wwiii-hud-bg);
+  border: 1px solid var(--wwiii-hud-line);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+
+  h2 {
+    margin: 0;
+  }
+
+  h3 {
+    margin: 0 0 8px;
+  }
+}
+
+/* The panel of the current phase, sitting at the bottom edge of the map. */
+.wwiii-tray {
+  max-width: 100%;
+  max-height: 100%;
+  padding: 12px 14px;
+  overflow-y: auto;
+  pointer-events: auto;
+  animation: wwiii-tray-in 0.22s ease-out;
+}
+
+@keyframes wwiii-tray-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wwiii-tray {
+    animation: none;
+  }
+}
+
+/* Quiet square icon button of the game screen's top bar. */
+button.wwiii-icon-btn {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  color: var(--wwiii-text-dim);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+
+  &:hover:not(:disabled),
+  &[aria-expanded='true'] {
+    color: var(--wwiii-text);
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: none;
+  }
+
+  svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+  }
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--wwiii-accent);
+  outline-offset: 2px;
+}
+
+/* The one main action of a screen or window. */
+button.wwiii-primary {
+  padding: 12px 28px;
+  color: var(--wwiii-bg);
+  font-family: var(--wwiii-font-display);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  background: var(--wwiii-accent);
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--wwiii-accent) 75%, white);
+  }
+}
+
+/* A window in the middle of the screen, over whatever is going on. */
+.wwiii-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 8, 13, 0.72);
+}
+
+.wwiii-dialog {
+  width: 100%;
+  max-width: 480px;
+  max-height: 100%;
+  padding: 24px 26px;
+  overflow-y: auto;
+  border-radius: 14px;
+  animation: wwiii-dialog-in 0.2s ease-out;
+
+  h1 {
+    margin: 0;
+    font-family: var(--wwiii-font-display);
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  p {
+    margin: 10px 0 0;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+}
+
+/* The buttons at the bottom of a window, the main one last. */
+.wwiii-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+
+  button {
+    padding: 12px 20px;
+    font-family: var(--wwiii-font-display);
+    font-size: 20px;
+    line-height: 1.15;
+  }
+}
+
+@keyframes wwiii-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wwiii-dialog {
+    animation: none;
+  }
+}
+
 /* The one main action of the combat board and its battle report. */
 button.wwiii-battle-btn {
   padding: 12px 30px;
   color: var(--wwiii-bg);
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 800;
+  font-family: var(--wwiii-font-display);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-shadow: none;
   background: var(--wwiii-warning);
   border: 0;
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   cursor: pointer;
   transition: background 0.15s ease;
 

@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { WorldMapComponent } from '../../ui/map/world-map/world-map.component';
 import { RegionInfoPanelComponent } from '../../ui/panels/region-info-panel/region-info-panel.component';
 import { EconomyPanelComponent } from '../../ui/panels/economy-panel/economy-panel.component';
+import { VictoryProgressComponent } from '../../ui/panels/victory-progress/victory-progress.component';
 import { TurnPanelComponent } from '../../ui/panels/turn-panel/turn-panel.component';
 import { MovementPanelComponent } from '../../ui/panels/movement-panel/movement-panel.component';
 import { AdvancePhaseBarComponent } from '../../ui/panels/advance-phase-bar/advance-phase-bar.component';
@@ -20,6 +21,7 @@ import { ToastHostComponent } from '../../ui/overlays/toast-host/toast-host.comp
 import { AiTurnSummaryComponent } from '../../ui/overlays/ai-turn-summary/ai-turn-summary.component';
 import { RebelCapitalAlertComponent } from '../../ui/overlays/rebel-capital-alert/rebel-capital-alert.component';
 import { SubmarineEncounterComponent } from '../../ui/overlays/submarine-encounter/submarine-encounter.component';
+import { MapLoadingComponent } from '../../ui/overlays/map-loading/map-loading.component';
 import { UnitQuantityPickerComponent } from '../../ui/overlays/unit-quantity-picker/unit-quantity-picker.component';
 import { TreasuryOverviewComponent } from '../../ui/panels/treasury-overview/treasury-overview.component';
 import { SaveLoadPanelComponent } from '../../ui/panels/save-load-panel/save-load-panel.component';
@@ -30,7 +32,10 @@ import { CombatStore } from '../../state/combat/combat.store';
 import { EconomyStore } from '../../state/economy/economy.store';
 import { MapUiStore } from '../../state/map/map-ui.store';
 import { AiTurnService } from '../../services/ai-turn.service';
+import { MapPicturesService } from '../../services/map-pictures.service';
 import { SaveGameService } from '../../services/save-game.service';
+import { RulesEngine } from '../../engine/rules-engine';
+import { FACTION_ACCENTS } from './faction-accents.constants';
 
 @Component({
   selector: 'wwiii-game-screen',
@@ -40,6 +45,7 @@ import { SaveGameService } from '../../services/save-game.service';
     RegionInfoPanelComponent,
     EconomyPanelComponent,
     TurnPanelComponent,
+    VictoryProgressComponent,
     MovementPanelComponent,
     AdvancePhaseBarComponent,
     CitizenSatisfactionTrackComponent,
@@ -56,6 +62,7 @@ import { SaveGameService } from '../../services/save-game.service';
     RebelCapitalAlertComponent,
     SubmarineEncounterComponent,
     UnitQuantityPickerComponent,
+    MapLoadingComponent,
     SaveLoadPanelComponent,
     TreasuryOverviewComponent,
     SoundToggleComponent,
@@ -64,7 +71,7 @@ import { SaveGameService } from '../../services/save-game.service';
   templateUrl: './game-screen.component.html',
   styleUrl: './game-screen.component.scss',
 })
-export class GameScreenComponent implements OnInit {
+export class GameScreenComponent implements OnInit, OnDestroy {
   protected readonly gameCoreStore = inject(GameCoreStore);
   protected readonly phaseGuideStore = inject(PhaseGuideStore);
   protected readonly aiStore = inject(AiStore);
@@ -76,6 +83,28 @@ export class GameScreenComponent implements OnInit {
   /** Unused directly — injecting forces AiTurnService's constructor (and its state-watching effect) to run for the lifetime of a game, exactly like GameCoreStore itself is force-instantiated here. */
   private readonly aiTurnService = inject(AiTurnService);
 
+  protected readonly mapPictures = inject(MapPicturesService);
+
+  /** False until this screen's own game is in the store, which may still hold the previous one. */
+  protected readonly isGameStarted = signal(false);
+  protected readonly isMapPrepared = signal(false);
+  private isDestroyed = false;
+
+  private readonly rules = new RulesEngine();
+
+  /** The interface wears the color of the human who is playing; during AI turns it keeps the human's. */
+  protected readonly accent = computed(() => {
+    const state = this.gameCoreStore.state();
+    const active = this.gameCoreStore.activePlayer();
+    if (!state || !active) {
+      return null;
+    }
+    const factions = this.gameCoreStore.factions();
+    const isHuman = (playerId: string): boolean => !this.rules.isAiControlled(state, playerId, factions);
+    const wearer = isHuman(active.id) ? active : (state.players.find((player) => isHuman(player.id)) ?? active);
+    return FACTION_ACCENTS[wearer.factionId] ?? null;
+  });
+
   /** A save handed off from the main menu (Continue / Import) takes priority over building a fresh GameState. */
   async ngOnInit(): Promise<void> {
     // The feature stores are root-scoped, so UI state from a previous game (an open combat board, a selection, an armed deploy) would otherwise leak into this one.
@@ -85,13 +114,24 @@ export class GameScreenComponent implements OnInit {
     this.aiStore.dismissAiTurnSummary();
     this.economyStore.setWindowOpen(true);
     this.mapUiStore.setSelected(null);
+    this.mapUiStore.setVictoryStarsShown(false);
     this.mapUiStore.clearPendingAction();
     this.mapUiStore.endExternalDrag();
+    // The game starts only once its map can be shown, so nothing happens behind the loading screen.
+    await this.mapPictures.load();
+    if (this.isDestroyed) {
+      return;
+    }
     const pendingLoad = this.saveGameService.consumePendingLoad();
     const data = pendingLoad ? await this.gameCoreStore.loadGame(pendingLoad) : await this.gameCoreStore.initialize();
     if (data) {
       this.aiStore.setStaticAiData(data);
     }
     this.mapUiStore.focusActiveCapital();
+    this.isGameStarted.set(true);
+  }
+
+  ngOnDestroy(): void {
+    this.isDestroyed = true;
   }
 }

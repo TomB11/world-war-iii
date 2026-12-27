@@ -7,6 +7,8 @@ import {
   computed,
   effect,
   inject,
+  output,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -24,6 +26,7 @@ import { MapGeometry } from '../interaction/map-geometry';
 import { MapRenderer } from '../rendering/map-renderer';
 import { unitDetailAt } from '../rendering/unit-display.util';
 import { IconLayoutEntry } from '../rendering/unit-icon-renderer';
+import { isImageReady, loadImage } from '../rendering/ambience/ambience-images';
 import { UnitIconImageCache } from '../rendering/unit-icon-images';
 import { ActiveMapEffect, createMapEffect, mapEffectDurationMs } from '../rendering/effects-renderer';
 import { ActiveProjectile, PROJECTILE_DURATION_MS } from '../rendering/projectile-renderer';
@@ -32,7 +35,7 @@ import { MARCH_MS } from '../rendering/figures/marches.util';
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from '../rendering/flag-transition';
 import { Celebration, MapPoint, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
 import { clamp } from '../../../core/utils/math.util';
-import { CLICK_DRAG_THRESHOLD_PX, FOCUS_DURATION_MS, FOCUS_MAX_SCALE, FOCUS_MIN_SCALE } from './world-map.constants';
+import { CLICK_DRAG_THRESHOLD_PX, FOCUS_DURATION_MS, FOCUS_MAX_SCALE, FOCUS_MIN_SCALE, MAX_PREPARATION_MS } from './world-map.constants';
 import { focusViewOn, interpolateView } from '../interaction/focus-view.util';
 import { hitTestBattleMarker } from '../rendering/battle-marker-renderer';
 import { isInInset } from '../rendering/ambience/day-night.util';
@@ -68,6 +71,11 @@ function latestEventId(events: readonly { readonly id: number }[]): number {
 })
 export class WorldMapComponent implements AfterViewInit, OnDestroy {
   private readonly canvasRef = viewChild.required<ElementRef<HTMLCanvasElement>>('mapCanvas');
+
+  /** Fires once, when the first complete picture of the map is on the canvas. */
+  readonly prepared = output<void>();
+  private readonly isPrepared = signal(false);
+  private readonly createdAt = performance.now();
 
   protected readonly config = GAME_CONFIG;
   private readonly gameCoreStore = inject(GameCoreStore);
@@ -159,6 +167,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       this.gameCoreStore.seaZones();
       this.gameCoreStore.unitsByRegion();
       this.mapUiStore.unitPanelsVisible();
+      this.mapUiStore.victoryStarsShown();
       this.gameCoreStore.factions();
       this.mapUiStore.movableUnitIds();
       this.mapUiStore.contestedRegionIds();
@@ -272,10 +281,11 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       }
     });
 
-    // The start of a human's turn or an unresolved battle asks for the camera.
+    // The start of a human's turn or an unresolved battle asks for the camera;
+    // the first flight waits until the map can be seen.
     effect(() => {
       const request = this.mapUiStore.focusRequest();
-      if (request) {
+      if (request && this.isPrepared()) {
         this.flyTo(request.locationId);
       }
     });
@@ -299,9 +309,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     this.resizeObserver.observe(this.canvasRef().nativeElement);
     this.syncCanvasResolution();
     this.loadMapImage();
-    if (this.ambientAnimationEnabled) {
-      this.ensureAnimationLoopRunning();
-    }
+    this.ensureAnimationLoopRunning();
   }
 
   ngOnDestroy(): void {
@@ -733,7 +741,12 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   }
 
   private loadMapImage(): void {
-    const image = new Image();
+    const image = loadImage(this.config.mapImagePath);
+    this.mapImage = image;
+    if (isImageReady(image)) {
+      this.mapImageLoaded = true;
+      return;
+    }
     image.onload = (): void => {
       this.mapImageLoaded = true;
       this.redrawCurrentState();
@@ -742,8 +755,6 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       // eslint-disable-next-line no-console
       console.error(`[WorldMap] Failed to load map image at ${this.config.mapImagePath}`);
     };
-    image.src = this.config.mapImagePath;
-    this.mapImage = image;
   }
 
   /**
@@ -767,7 +778,9 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
         Object.entries(this.activeFlagTransitions).filter(([, t]) => now - t.startedAt <= FLAG_TRANSITION_DURATION_MS),
       );
       this.redrawCurrentState();
+      this.reportWhenPrepared(now);
       const stillAnimating =
+        !this.isPrepared() ||
         this.activeEffects.length > 0 ||
         this.activeUnitMoves.length > 0 ||
         this.activeProjectiles.length > 0 ||
@@ -778,6 +791,18 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       this.animationRafHandle = stillAnimating ? requestAnimationFrame(tick) : null;
     };
     this.animationRafHandle = requestAnimationFrame(tick);
+  }
+
+  private reportWhenPrepared(frameStartedAt: number): void {
+    if (this.isPrepared()) {
+      return;
+    }
+    const isComplete = this.mapImageLoaded && this.renderer.isCompleteSince(frameStartedAt);
+    if (isComplete || frameStartedAt - this.createdAt > MAX_PREPARATION_MS) {
+      this.renderer.finishPreparing();
+      this.isPrepared.set(true);
+      this.prepared.emit();
+    }
   }
 
   /** Drag/placement targets, attack arrows and missile arcs are animated (see MapRenderer's target highlights, drawAttackTrajectory and drawMissileTrajectory), which needs the repaint loop. */
@@ -823,6 +848,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       regions: Object.values(regionsById),
       regionsById,
       flagPaths: this.gameCoreStore.regionFlagPaths(),
+      victoryStarsShown: this.mapUiStore.victoryStarsShown(),
       selectedId: this.mapUiStore.selectedRegionId(),
       neighborIds: this.mapUiStore.neighborIds(),
       hoveredId: this.mapUiStore.hoveredRegionId(),
@@ -884,9 +910,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     if (cached) {
       return cached;
     }
-    const image = new Image();
+    const image = loadImage(path);
     image.onload = (): void => this.redrawCurrentState();
-    image.src = path;
     this.flagImages.set(path, image);
     return image;
   }
@@ -896,13 +921,12 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     if (cached) {
       return cached;
     }
-    const image = new Image();
+    const image = loadImage(path);
     image.onload = (): void => this.redrawCurrentState();
     image.onerror = (): void => {
       // eslint-disable-next-line no-console
       console.error(`[WorldMap] Failed to load map building at ${path}`);
     };
-    image.src = path;
     this.mapBuildingImages.set(path, image);
     return image;
   }

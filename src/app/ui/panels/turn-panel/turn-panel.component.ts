@@ -1,9 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { BitcoinIconComponent } from '../../shared/bitcoin-icon/bitcoin-icon.component';
 import { GameCoreStore } from '../../../state/core/game-core.store';
-import { PHASE_LABELS } from '../../../core/constants/phase-labels.constants';
-import { CAPITAL_IMAGE_IDS } from './turn-panel.constants';
+import { AiStore } from '../../../state/ai/ai.store';
+import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
+import { CAPITAL_IMAGE_IDS, TURN_START_CARD_MS } from './turn-panel.constants';
 
+/**
+ * Who is playing, with their money and victory stars, at the start of the top
+ * bar. The flag opens the headquarters card, which also shows by itself for a
+ * moment at the start of every human turn.
+ */
 @Component({
   selector: 'wwiii-turn-panel',
   standalone: true,
@@ -15,10 +21,36 @@ import { CAPITAL_IMAGE_IDS } from './turn-panel.constants';
 export class TurnPanelComponent {
   protected readonly gameCoreStore = inject(GameCoreStore);
 
-  protected readonly phaseLabel = computed(() => {
-    const phase = this.gameCoreStore.state()?.phase;
-    return phase ? `${PHASE_LABELS[phase]} Phase` : '';
+  private readonly aiStore = inject(AiStore);
+
+  protected readonly cardOpen = signal(false);
+  protected readonly turnNumber = computed(() => this.gameCoreStore.state()?.turnNumber ?? 0);
+  protected readonly flagPath = computed(() => getOwnerFlagPath(this.gameCoreStore.activePlayer()?.factionId ?? null));
+
+  /** Changes once per human turn; null while an AI plays. */
+  private readonly humanTurnKey = computed(() => {
+    const player = this.gameCoreStore.activePlayer();
+    return player && !this.aiStore.isActivePlayerAiControlled() ? `${this.turnNumber()}:${player.id}` : null;
   });
+
+  constructor() {
+    effect((onCleanup) => {
+      if (this.humanTurnKey() === null) {
+        this.cardOpen.set(false);
+        return;
+      }
+      this.cardOpen.set(true);
+      this.closeTimer = setTimeout(() => this.cardOpen.set(false), TURN_START_CARD_MS);
+      onCleanup(() => clearTimeout(this.closeTimer));
+    });
+  }
+
+  private closeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  protected toggleCard(): void {
+    clearTimeout(this.closeTimer);
+    this.cardOpen.update((open) => !open);
+  }
 
   protected readonly capitalImagePath = computed(() => {
     const factionId = this.gameCoreStore.activePlayer()?.factionId;
@@ -36,8 +68,6 @@ export class TurnPanelComponent {
     }
     return player.reserve.reduce((total, entry) => total + entry.quantity, 0);
   });
-
-  protected readonly treasury = computed(() => this.gameCoreStore.activePlayer()?.treasury ?? 0);
 
   protected readonly ownedRegionCount = computed(() => {
     const player = this.gameCoreStore.activePlayer();

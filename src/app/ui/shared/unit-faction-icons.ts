@@ -105,6 +105,12 @@ const UNIT_DEFAULT_ICON_PATHS: Readonly<Record<string, string>> = {
   'missile-b': 'assets/units/missile-b-art.png',
 };
 
+/** Every dedicated artwork there is. */
+export const FACTION_ICON_PATHS: readonly string[] = [
+  ...Object.values(UNIT_FACTION_ICON_PATHS).flatMap((paths) => Object.values(paths)),
+  ...Object.values(UNIT_DEFAULT_ICON_PATHS),
+];
+
 /** The dedicated artwork path for this unit (+ faction, if it has faction-specific art), or undefined if none exists (caller should fall back to silhouette+tint). */
 export function getFactionIconPath(unitId: string, ownerId: string | null): string | undefined {
   const perFaction = ownerId !== null ? UNIT_FACTION_ICON_PATHS[unitId]?.[ownerId] : undefined;

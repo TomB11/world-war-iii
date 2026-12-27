@@ -123,7 +123,7 @@ ui/map/
 
 `ui/shared/` holds small presentational components reused across multiple
 panels/screens (currently just `unit-icon.component.ts`) — as opposed to
-`ui/panels/`, which is one component per sidebar section.
+`ui/panels/`, which is one component per part of the game screen: top bar, bottom bar, and the panels floating over the map.
 
 Each file answers exactly one question. When in doubt about where new
 canvas code belongs, ask "is this geometry/hit-testing, or is this pixels

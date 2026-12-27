@@ -5,17 +5,17 @@
 /** The missile a player selected but hasn't rolled yet — sits in its hit-threshold column looking distinct from ordinary units until it's fired. */
 .combat-board__unit--armed-missile {
   border-color: var(--wwiii-accent);
-  box-shadow: 0 0 8px rgba(79, 184, 224, 0.5);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--wwiii-accent) calc(0.5 * 100%), transparent);
   animation: combat-board-armed-missile-pulse 1.4s ease-in-out infinite;
 }
 
 @keyframes combat-board-armed-missile-pulse {
   0%,
   100% {
-    box-shadow: 0 0 6px rgba(79, 184, 224, 0.4);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--wwiii-accent) calc(0.4 * 100%), transparent);
   }
   50% {
-    box-shadow: 0 0 12px rgba(79, 184, 224, 0.8);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--wwiii-accent) calc(0.8 * 100%), transparent);
   }
 }
 

@@ -89,10 +89,6 @@ export class SaveGameService {
     return state;
   }
 
-  hasLocalStorageSave(): boolean {
-    return localStorage.getItem(SAVE_GAME_LOCAL_STORAGE_KEY) !== null;
-  }
-
   saveToLocalStorage(state: GameState): void {
     localStorage.setItem(SAVE_GAME_LOCAL_STORAGE_KEY, JSON.stringify(state));
   }

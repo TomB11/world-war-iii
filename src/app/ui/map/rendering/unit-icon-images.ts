@@ -1,7 +1,8 @@
 import { getFactionIconPath } from '../../shared/unit-faction-icons';
+import { loadImage } from './ambience/ambience-images';
 import { UNIT_ICON_CACHE_WIDTH_PX, UNIT_ICON_CROP, UNIT_ICON_MAP_FILTER } from './unit-icon-config';
 
-const UNIT_ICON_IMAGE_PATHS: Readonly<Record<string, string>> = {
+export const UNIT_ICON_IMAGE_PATHS: Readonly<Record<string, string>> = {
   infantry: 'assets/units/infantry.png',
   tank: 'assets/units/tank.png',
   helicopter: 'assets/units/helicopter.png',
@@ -76,13 +77,12 @@ export class UnitIconImageCache {
     if (cached) {
       return cached;
     }
-    const image = new Image();
+    const image = loadImage(path);
     image.onload = (): void => this.onImageLoaded();
     image.onerror = (): void => {
       // eslint-disable-next-line no-console
       console.error(`[UnitIconImageCache] Failed to load unit icon at ${path}`);
     };
-    image.src = path;
     this.baseImages.set(path, image);
     return image;
   }

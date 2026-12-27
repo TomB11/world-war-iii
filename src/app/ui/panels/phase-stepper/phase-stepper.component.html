@@ -1,12 +1,13 @@
 @if (gameCoreStore.state()) {
-  <ol class="phase-stepper d-flex align-items-center gap-1">
+  <ol class="phase-stepper">
     @for (step of steps(); track step.phase) {
       <li
         class="phase-stepper__step"
         [class.is-current]="step.isCurrent"
         [class.is-past]="step.isPast"
+        [attr.aria-current]="step.isCurrent ? 'step' : null"
       >
-        {{ step.label }}
+        <span class="phase-stepper__label">{{ step.label }}</span>
       </li>
     }
   </ol>

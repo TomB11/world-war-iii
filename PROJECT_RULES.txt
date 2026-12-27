@@ -35,14 +35,9 @@ conditions are met at once, the alliance victory applies.
 Which regions carry a white star is data-driven (see data/countries.json,
 Region.isVictoryStar) — never hardcoded.
 
-CURRENT IMPLEMENTATION STATUS: 19 of the ~24 white stars visible on the map
-artwork are marked (identified via pixel analysis of assets/maps/world-map.png,
-cross-referenced against each region's known position). A handful in the
-dense North Arabia/Center Arabia/Himalayas cluster couldn't be pinned to a
-specific region with confidence and were left unmarked rather than guessed
-— flag any region that visibly has a star on the map but isn't triggering
-victory-star behavior, and it can be added with a one-line countries.json
-edit (`"isVictoryStar": true`).
+All 24 white stars printed on the map are marked. The "How to win" panel above
+the map shows everyone's progress and lights up all stars, ringed in the color
+of whoever holds them.
 
 Team alliances (PROJECT_RULES.md section 2's "TEAM"): team-west = EUTO,
 USA, SEATO; team-east = Russia, China, Arabia League (Faction.teamId,

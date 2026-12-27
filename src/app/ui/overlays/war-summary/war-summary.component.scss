@@ -1,6 +1,6 @@
 :host {
   display: block;
-  margin-bottom: 24px;
+  margin: 20px 0;
 }
 
 .war-summary__table {
@@ -21,7 +21,7 @@
   td {
     padding: 7px 10px;
     text-align: right;
-    border-bottom: 1px solid var(--wwiii-border);
+    border-bottom: 1px solid var(--wwiii-hud-line);
   }
 
   th:first-child {

@@ -1,21 +1,15 @@
 @if (gameCoreStore.capitalLostNotice(); as notice) {
-  <div class="rebel-capital-alert" role="alertdialog" aria-modal="true" aria-labelledby="rebel-capital-alert-title">
-    <section class="rebel-capital-alert__card wwiii-panel" [style.--faction-color]="notice.color">
-      <div class="rebel-capital-alert__emblem" aria-hidden="true">!</div>
-      <p class="rebel-capital-alert__kicker">Capital Overrun</p>
-      <h1 id="rebel-capital-alert-title" class="rebel-capital-alert__title">Rebels Captured {{ notice.regionName }}</h1>
-      <p class="rebel-capital-alert__faction">{{ notice.playerName }}</p>
-
-      <div class="rebel-capital-alert__warning">
-        <p>The rebel flag now flies over this capital region. Rebel units are hostile to every faction and must be defeated.</p>
-        <ul>
-          <li>{{ notice.playerName }} cannot purchase new units while the capital is rebel-controlled.</li>
-          <li>Recapture {{ notice.regionName }} to restore production and normal unit purchases.</li>
-          <li>AI factions make recovering their own capital their highest attack priority.</li>
-        </ul>
+  <div class="wwiii-backdrop rebel-alert" role="alertdialog" aria-modal="true" aria-labelledby="rebel-capital-alert-title">
+    <section class="wwiii-hud wwiii-dialog">
+      <header class="rebel-alert__header">
+        <img src="assets/flags/rebels.svg" alt="" />
+        <h1 id="rebel-capital-alert-title">Rebels captured {{ notice.regionName }}</h1>
+      </header>
+      <p><strong>{{ notice.playerName }}</strong> lost its capital and cannot buy new units until it takes {{ notice.regionName }} back.</p>
+      <p>Rebels are hostile to every faction. AI factions put recovering their own capital first.</p>
+      <div class="wwiii-dialog__actions">
+        <button type="button" class="wwiii-primary" (click)="acknowledge()">Understood</button>
       </div>
-
-      <button type="button" class="rebel-capital-alert__acknowledge" (click)="acknowledge()">Understood</button>
     </section>
   </div>
 }

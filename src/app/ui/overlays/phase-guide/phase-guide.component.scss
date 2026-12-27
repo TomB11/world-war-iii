@@ -2,71 +2,30 @@
   display: contents;
 }
 
-.phase-guide {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(5, 6, 10, 0.78);
-}
-
 .phase-guide__card {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: 100%;
   max-width: calc(var(--phase-guide-columns) * 270px + 60px);
-  max-height: calc(100vh - 48px);
-  background: var(--wwiii-bg-panel);
-  border: 1px solid var(--wwiii-accent);
-  border-radius: 8px;
-  box-shadow: 0 0 60px rgba(79, 184, 224, 0.2);
+  padding: 0;
+  overflow: hidden;
 }
 
 .phase-guide__close {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 26px;
-  height: 26px;
-  color: var(--wwiii-text-dim);
-  background: var(--wwiii-bg);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 50%;
-  font-size: 12px;
-  cursor: pointer;
-
-  &:hover {
-    color: var(--wwiii-text);
-    border-color: var(--wwiii-accent);
-  }
+  top: 14px;
+  right: 14px;
 }
 
 .phase-guide__header {
   padding: 22px 52px 14px 24px;
 }
 
-.phase-guide__kicker {
-  margin: 0 0 6px;
-  color: var(--wwiii-accent);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.phase-guide__title {
-  margin: 0 0 6px;
-  font-size: 24px;
-}
-
-.phase-guide__summary {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
+.phase-guide__header small {
+  margin-left: 6px;
+  color: var(--wwiii-text-dim);
+  font-size: 19px;
+  font-weight: 600;
 }
 
 .phase-guide__body {
@@ -87,16 +46,14 @@
 
 .phase-guide__step {
   overflow: hidden;
-  background: var(--wwiii-bg);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
 }
 
 .phase-guide__image {
   display: block;
   width: 100%;
   height: auto;
-  border-bottom: 1px solid var(--wwiii-border);
 }
 
 .phase-guide__caption {
@@ -119,27 +76,25 @@
 }
 
 .phase-guide__step-title {
-  margin: 2px 0 4px;
-  font-size: 14px;
-  line-height: 1.35;
+  margin: 1px 0 4px;
+  font-size: 19px;
 }
 
-.phase-guide__step-text {
+.phase-guide__step p.phase-guide__step-text {
   margin: 0;
   color: var(--wwiii-text-dim);
   font-size: 13px;
   line-height: 1.4;
 }
 
-.phase-guide__tip {
+p.phase-guide__tip {
   margin: 0 0 14px;
   padding: 9px 12px;
   color: var(--wwiii-text);
   font-size: 13px;
   line-height: 1.5;
-  background: rgba(79, 184, 224, 0.08);
-  border-left: 3px solid var(--wwiii-accent);
-  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
 }
 
 .phase-guide__footer {
@@ -148,7 +103,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 24px;
-  border-top: 1px solid var(--wwiii-border);
+  border-top: 1px solid var(--wwiii-hud-line);
 }
 
 .phase-guide__auto-toggle {
@@ -160,40 +115,13 @@
   cursor: pointer;
 }
 
-.phase-guide__reopen-hint {
+p.phase-guide__reopen-hint {
   margin: 0;
   color: var(--wwiii-text-dim);
   font-size: 12px;
 }
 
-.phase-guide__got-it {
-  flex: 0 0 auto;
-  min-width: 180px;
-  padding: 12px;
-  color: var(--wwiii-bg);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  background: var(--wwiii-accent);
-  border: 1px solid var(--wwiii-accent);
-  border-radius: 4px;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--wwiii-accent-hover);
-  }
-}
-
 @media (max-width: 900px) {
-  .phase-guide {
-    padding: 12px;
-  }
-
-  .phase-guide__card {
-    max-height: calc(100vh - 24px);
-  }
-
   .phase-guide__steps {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

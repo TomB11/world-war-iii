@@ -1,28 +1,28 @@
 @if (victoryStore.isSummaryVisible() && gameCoreStore.victoryStatus(); as status) {
-  <div class="victory-banner">
-    <div class="victory-banner__card">
-      <p class="victory-banner__kicker">{{ status.type === 'solo' ? 'Solo Victory' : 'Team Victory' }}</p>
-      <h1 class="victory-banner__winner">{{ victoryStore.winnerLabel() }}</h1>
-      <p class="victory-banner__detail">
-        Captured {{ status.starCount }} white-star region{{ status.starCount === 1 ? '' : 's' }}
+  <div class="wwiii-backdrop victory">
+    <div class="wwiii-hud wwiii-dialog victory__card" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+      <h1 id="victory-title">{{ victoryStore.winnerLabel() }}</h1>
+      <p>
+        {{ status.type === 'solo' ? 'Solo victory' : 'Team victory' }} with {{ status.starCount }} white-star
+        region{{ status.starCount === 1 ? '' : 's' }}.
       </p>
       <wwiii-war-summary />
       @if (status.type === 'solo') {
-        <p class="victory-banner__detail">
+        <p>
           Their alliance holds {{ gameCoreStore.teamStarCount(status.winnerId) }} of the
-          {{ gameCoreStore.economyConfig()?.teamVictoryStarCount }} stars needed for an alliance victory.
-          End the game here, or play on until an alliance wins?
+          {{ gameCoreStore.economyConfig()?.teamVictoryStarCount }} stars needed for an alliance victory. End the game
+          here, or play on until an alliance wins?
         </p>
-        <div class="victory-banner__actions">
-          <button type="button" class="victory-banner__btn" (click)="gameCoreStore.continueToTeamVictory()">
-            Continue to Alliance Victory
-          </button>
-          <button type="button" class="victory-banner__btn victory-banner__btn--secondary" (click)="returnToMenu()">
-            End Game
+        <div class="wwiii-dialog__actions">
+          <button type="button" (click)="returnToMenu()">End game</button>
+          <button type="button" class="wwiii-primary" (click)="gameCoreStore.continueToTeamVictory()">
+            Play on to an alliance victory
           </button>
         </div>
       } @else {
-        <button type="button" class="victory-banner__btn" (click)="returnToMenu()">Return to Menu</button>
+        <div class="wwiii-dialog__actions">
+          <button type="button" class="wwiii-primary" (click)="returnToMenu()">Return to menu</button>
+        </div>
       }
     </div>
   </div>

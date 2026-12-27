@@ -1,5 +1,5 @@
 @if (region(); as r) {
-  <div class="panel">
+  <div class="panel wwiii-hud">
     <button type="button" class="panel__close" (click)="close()" aria-label="Close">×</button>
     <div class="panel__body">
       <div class="panel__meta">
@@ -9,7 +9,7 @@
           <span class="meta-value">{{ ownerName() }}</span>
         </div>
         <div class="meta-row">
-          <span class="meta-label">Region Value</span>
+          <span class="meta-label">Value</span>
           <span class="meta-value">{{ r.value }}</span>
         </div>
         <div class="meta-row">
@@ -18,7 +18,7 @@
         </div>
         @if (influenceTokens().length > 0) {
           <div class="meta-row">
-            <span class="meta-label">Influence Tokens</span>
+            <span class="meta-label">Influence</span>
             <ul class="token-list">
               @for (entry of influenceTokens(); track entry.factionId) {
                 <li>
@@ -30,8 +30,6 @@
           </div>
         }
       </div>
-
-      <div class="panel__divider"></div>
 
       <div class="panel__units">
         @if (contestedView().contested) {
@@ -93,14 +91,12 @@
     </div>
   </div>
 } @else if (seaZone(); as z) {
-  <div class="panel">
+  <div class="panel wwiii-hud">
     <button type="button" class="panel__close" (click)="close()" aria-label="Close">×</button>
     <div class="panel__body">
       <div class="panel__meta">
         <h2>Sea Zone {{ z.label }}</h2>
       </div>
-
-      <div class="panel__divider"></div>
 
       <div class="panel__units">
         <h3 class="panel__units-title">Units</h3>

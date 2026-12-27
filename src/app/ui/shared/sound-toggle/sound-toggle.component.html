@@ -1,7 +1,6 @@
 <button
   type="button"
-  class="sound-toggle"
-  [class.sound-toggle--labelled]="labelled()"
+  class="wwiii-icon-btn"
   [attr.title]="actionLabel()"
   [attr.aria-label]="actionLabel()"
   (click)="toggle()"
@@ -19,7 +18,4 @@
       <path d="m3 3 18 18" />
     }
   </svg>
-  @if (labelled()) {
-    <span>Music: {{ muted() ? 'Off' : 'On' }}</span>
-  }
 </button>

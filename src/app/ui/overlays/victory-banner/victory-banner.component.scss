@@ -2,86 +2,16 @@
   display: contents;
 }
 
-.victory-banner {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(5, 6, 10, 0.5);
+/* The fireworks stay visible around the summary. */
+.victory {
+  background: rgba(5, 8, 13, 0.45);
 }
 
-.victory-banner__card {
-  max-width: min(720px, 92vw);
-  text-align: center;
-  max-height: 94vh;
-  padding: clamp(20px, 4vh, 36px) clamp(18px, 5vw, 56px);
-  overflow-y: auto;
-  background: var(--wwiii-bg-panel);
-  border: 1px solid var(--wwiii-accent);
-  border-radius: 10px;
-  box-shadow: 0 0 60px rgba(79, 184, 224, 0.25);
-}
+.victory__card {
+  max-width: 720px;
 
-.victory-banner__kicker {
-  margin: 0 0 8px;
-  color: var(--wwiii-text-dim);
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-}
-
-.victory-banner__winner {
-  margin: 0 0 12px;
-  color: var(--wwiii-accent);
-  font-size: 36px;
-  letter-spacing: 0.04em;
-}
-
-.victory-banner__detail {
-  margin: 0 0 18px;
-  color: var(--wwiii-text);
-  font-size: 14px;
-}
-
-.victory-banner__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-}
-
-.victory-banner__btn {
-  padding: 14px 32px;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #0b0e14;
-  background: var(--wwiii-accent);
-  border: 1px solid var(--wwiii-accent);
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
-
-  &:hover {
-    background: var(--wwiii-accent-hover);
-    border-color: var(--wwiii-accent-hover);
-  }
-
-  &:active {
-    transform: scale(0.98);
-  }
-}
-
-.victory-banner__btn--secondary {
-  color: var(--wwiii-text);
-  background: transparent;
-  border-color: var(--wwiii-border);
-
-  &:hover {
+  h1 {
     color: var(--wwiii-accent);
-    background: transparent;
+    font-size: clamp(34px, 5vw, 48px);
   }
 }
