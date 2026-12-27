@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
 import { GameCoreStore } from '../../../state/core/game-core.store';
+import { AiStore } from '../../../state/ai/ai.store';
+import { AiPlaybackStore } from '../../../state/ai-playback/ai-playback.store';
 import { CombatStore } from '../../../state/combat/combat.store';
 import { PhaseGuideStore } from '../../../state/phase-guide/phase-guide.store';
 import { GamePhase } from '../../../models/game-state.model';
@@ -22,6 +24,8 @@ import { PHASE_GUIDES } from './phase-guide.constants';
 export class PhaseGuideComponent {
   private readonly gameCoreStore = inject(GameCoreStore);
   private readonly combatStore = inject(CombatStore);
+  private readonly aiPlaybackStore = inject(AiPlaybackStore);
+  private readonly aiStore = inject(AiStore);
   protected readonly phaseGuideStore = inject(PhaseGuideStore);
   protected readonly totalPhases = TURN_PHASE_ORDER.length;
 
@@ -37,11 +41,21 @@ export class PhaseGuideComponent {
     return phase ? TURN_PHASE_ORDER.indexOf(phase) + 1 : 0;
   });
 
+  /** An AI faction needs no guide, and its turn on the map would cover the guide's buttons. */
+  protected readonly isAiTurn = computed(() => this.aiPlaybackStore.isPlaying() || this.aiStore.isActivePlayerAiControlled());
+
   constructor() {
     let lastSeenPhase: GamePhase | null = null;
     effect(() => {
       const phase = this.currentPhase();
-      const covered = this.combatStore.combatRegionId() !== null || this.gameCoreStore.victoryStatus() !== null;
+      if (this.isAiTurn()) {
+        this.phaseGuideStore.close();
+        return;
+      }
+      const covered =
+        this.aiStore.aiTurnSummary() !== null ||
+        this.combatStore.combatRegionId() !== null ||
+        this.gameCoreStore.victoryStatus() !== null;
       if (phase && phase !== lastSeenPhase && !covered) {
         lastSeenPhase = phase;
         if (this.phaseGuideStore.autoShowEnabled()) {

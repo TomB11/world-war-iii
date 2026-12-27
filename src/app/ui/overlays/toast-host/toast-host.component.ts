@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, Signal, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Signal, effect, inject, signal, untracked } from '@angular/core';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { CyberAttackStore } from '../../../state/cyber/cyber-attack.store';
+import { AiPlaybackStore } from '../../../state/ai-playback/ai-playback.store';
 import { CombatStore } from '../../../state/combat/combat.store';
 import { TOAST_DURATION_MS } from './toast-host.constants';
 import { getRejectionHint } from '../../../state/shared/rejection-hints';
@@ -36,6 +37,7 @@ export class ToastHostComponent {
   private readonly gameCoreStore = inject(GameCoreStore);
   private readonly cyberAttackStore = inject(CyberAttackStore);
   private readonly combatStore = inject(CombatStore);
+  private readonly aiPlaybackStore = inject(AiPlaybackStore);
   private nextId = 0;
   protected readonly toasts = signal<readonly ToastEntry[]>([]);
 
@@ -78,6 +80,10 @@ export class ToastHostComponent {
   }
 
   private push(text: string, tone: ToastTone): void {
+    // The playback's own caption already tells what the AI is doing.
+    if (untracked(() => this.aiPlaybackStore.isPlaying())) {
+      return;
+    }
     const id = this.nextId++;
     const hint = tone === 'error' ? getRejectionHint(text) : null;
     const duration =

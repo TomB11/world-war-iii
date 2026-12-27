@@ -1,6 +1,7 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { prefersReducedMotion } from '../../core/utils/reduced-motion.util';
+import { AiPlaybackStore } from '../ai-playback/ai-playback.store';
 import { CombatStore } from '../combat/combat.store';
 import { GameCoreStore } from '../core/game-core.store';
 
@@ -14,7 +15,7 @@ const initialState: VictorySlice = { touredVictory: null };
 /**
  * What the player sees once the war is won (GameCoreStore.victoryStatus):
  * first a camera tour over the victor's cities, then the summary. Both wait
- * until the battle that decided the war is closed.
+ * until the battle or the AI turn that decided the war is over on screen.
  */
 export const VictoryStore = signalStore(
   { providedIn: 'root' },
@@ -22,11 +23,12 @@ export const VictoryStore = signalStore(
   withComputed((store) => {
     const gameCoreStore = inject(GameCoreStore);
     const combatStore = inject(CombatStore);
+    const aiPlaybackStore = inject(AiPlaybackStore);
     return {
       /** Null while the war goes on; an alliance's win after a solo one is a new victory. */
       victoryKey: computed<string | null>(() => {
         const status = gameCoreStore.victoryStatus();
-        return status && combatStore.combatRegionId() === null ? `${status.type}:${status.winnerId}` : null;
+        return status && combatStore.combatRegionId() === null && !aiPlaybackStore.isPlaying() ? `${status.type}:${status.winnerId}` : null;
       }),
       winnerIds: computed<readonly string[]>(() => {
         const status = gameCoreStore.victoryStatus();

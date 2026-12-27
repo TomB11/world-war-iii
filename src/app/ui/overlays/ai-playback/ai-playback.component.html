@@ -1,0 +1,20 @@
+@if (playback.isPlaying()) {
+  <div class="ai-playback">
+    @if (faction(); as current) {
+      <section class="ai-playback__bar wwiii-hud" aria-label="AI turn" [style.--faction]="current.accent">
+        <img class="ai-playback__flag" [src]="current.flag" alt="" />
+        <div class="ai-playback__text">
+          <h2>{{ current.name }}</h2>
+          <p aria-live="polite">{{ playback.caption() }}</p>
+        </div>
+        <div class="ai-playback__controls">
+          <button type="button" title="Playback speed" [attr.aria-label]="'Playback speed ' + playback.speed() + ' times'" (click)="playback.nextSpeed()">
+            {{ playback.speed() }}×
+          </button>
+          <button type="button" (click)="aiTurnService.skipPlayer()">Next faction</button>
+          <button type="button" class="ai-playback__skip" title="Skip all AI turns (Esc)" (click)="aiTurnService.skipAll()">Skip all</button>
+        </div>
+      </section>
+    }
+  </div>
+}

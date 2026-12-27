@@ -3,10 +3,10 @@ import { Router } from '@angular/router';
 import { MenuNotice } from '../../interfaces/menu-notice';
 import { GameState } from '../../models/game-state.model';
 import { SaveGameService } from '../../services/save-game.service';
-import { PageViewerComponent } from '../../ui/overlays/page-viewer/page-viewer.component';
+import { PrologueComponent } from '../../ui/overlays/prologue/prologue.component';
 import { BackgroundCarouselComponent } from '../../ui/shared/background-carousel/background-carousel.component';
 import { SoundToggleComponent } from '../../ui/shared/sound-toggle/sound-toggle.component';
-import { BACKGROUND_IMAGES, MANUAL_PAGES, PROLOGUE_PAGES, SECONDS_PER_BACKGROUND } from './main-menu.constants';
+import { BACKGROUND_IMAGES, SECONDS_PER_BACKGROUND } from './main-menu.constants';
 
 /**
  * The app's first screen (app.routes.ts path ''): the logo and the menu
@@ -18,7 +18,7 @@ import { BACKGROUND_IMAGES, MANUAL_PAGES, PROLOGUE_PAGES, SECONDS_PER_BACKGROUND
 @Component({
   selector: 'wwiii-main-menu',
   standalone: true,
-  imports: [BackgroundCarouselComponent, PageViewerComponent, SoundToggleComponent],
+  imports: [BackgroundCarouselComponent, PrologueComponent, SoundToggleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './main-menu.component.html',
   styleUrl: './main-menu.component.scss',
@@ -30,10 +30,8 @@ export class MainMenuComponent {
 
   protected readonly backgroundImages = BACKGROUND_IMAGES;
   protected readonly secondsPerImage = SECONDS_PER_BACKGROUND;
-  protected readonly manualPages = MANUAL_PAGES;
-  protected readonly prologuePages = PROLOGUE_PAGES;
 
-  protected readonly openViewer = signal<'manual' | 'prologue' | null>(null);
+  protected readonly isPrologueOpen = signal(false);
   protected readonly notice = signal<MenuNotice | null>(null);
 
   /** Read once: this component is created anew every time the player returns to the menu. */
@@ -71,22 +69,5 @@ export class MainMenuComponent {
         text: error instanceof Error ? error.message : 'Failed to load save file.',
       });
     }
-  }
-
-  /**
-   * window.close() is a no-op in most browsers unless the tab was opened by
-   * script, and there is no callback for it. Still being here after a beat
-   * means it silently failed, so we say so instead.
-   */
-  protected exit(): void {
-    window.close();
-    setTimeout(
-      () =>
-        this.notice.set({
-          title: 'Quit',
-          text: "Your browser didn't allow the tab to close automatically. You can close it yourself.",
-        }),
-      200,
-    );
   }
 }

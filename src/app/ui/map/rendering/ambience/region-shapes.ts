@@ -68,6 +68,16 @@ export class RegionShapes {
     return { x: left, y: top, width: mask.width, height: mask.height, mask };
   }
 
+  /** The region at this pixel of the shapes picture; null at sea, on a border, under something printed, or while loading. */
+  regionIdAt(x: number, y: number): string | null {
+    this.levels ??= this.read();
+    if (!this.levels || x < 0 || y < 0 || x >= this.levels.width || y >= this.levels.height) {
+      return null;
+    }
+    const level = this.levels.data[(Math.floor(y) * this.levels.width + Math.floor(x)) * 4] ?? 0;
+    return REGION_SHAPE_IDS[level / REGION_SHAPE_STEP - 1] ?? null;
+  }
+
   private read(): ImageData | null {
     if (!this.ready) {
       return null;

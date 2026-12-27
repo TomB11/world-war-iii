@@ -17,25 +17,21 @@ export const REGION_CARD = { left: -9.8, top: -9, width: 32, flagHeight: 18, bar
 export const SEA_TOKEN = { height: 14, minWidth: 22, paddingX: 6, overlap: 5 } as const;
 
 /** One silhouette with its number in the middle zoom, in screen pixels. */
-export const SUMMARY_CHIP = { iconWidth: 17, iconHeight: 13, numberWidth: 14, gap: 5, paddingX: 6, height: 20 } as const;
+export const SUMMARY_CHIP = { iconWidth: 17, iconHeight: 15, numberWidth: 14, gap: 5, paddingX: 6, height: 20 } as const;
 
-export const UNIT_GROUP_ORDER: readonly UnitGroupKind[] = ['land', 'air', 'naval'];
+export const UNIT_GROUP_ORDER: readonly UnitGroupKind[] = ['infantry', 'vehicle', 'air', 'naval'];
 
 export const UNIT_GROUP_BY_CATEGORY: Readonly<Record<UnitCategory, UnitGroupKind>> = {
-  land: 'land',
-  support: 'land',
+  land: 'vehicle',
+  support: 'vehicle',
   air: 'air',
   naval: 'naval',
   transport: 'naval',
-  missile: 'land',
+  missile: 'vehicle',
 };
 
-/** The unit whose silhouette stands for the whole group. */
-export const UNIT_GROUP_ICON: Readonly<Record<UnitGroupKind, string>> = {
-  land: 'tank',
-  air: 'helicopter',
-  naval: 'destroyer',
-};
+/** Soldiers on foot, whatever their category: they never count as vehicles or aircraft. */
+export const FOOT_UNIT_IDS: readonly string[] = ['infantry', 'infantry-airborne'];
 
 export const UNIT_DISPLAY_COLORS = {
   plate: 'rgba(11, 14, 20, 0.82)',

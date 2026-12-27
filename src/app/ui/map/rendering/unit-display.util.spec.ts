@@ -3,9 +3,12 @@ import { unitInstance } from '../../../engine/test-fixtures';
 import { countUnitGroups, countUnitOwners, unitDetailAt } from './unit-display.util';
 
 const CATEGORIES: Readonly<Record<string, UnitCategory>> = {
+  infantry: 'land',
+  'infantry-airborne': 'air',
   tank: 'land',
   'rocket-system': 'support',
   fighter: 'air',
+  helicopter: 'air',
   destroyer: 'naval',
 };
 
@@ -21,8 +24,18 @@ describe('unit display', () => {
       unitInstance({ id: `u${index}`, unitId, ownerId: 'usa', regionId: 'home' }),
     );
     expect(countUnitGroups(units, (unitId) => CATEGORIES[unitId])).toEqual([
-      { kind: 'land', count: 2 },
-      { kind: 'naval', count: 1 },
+      { kind: 'vehicle', unitId: 'tank', count: 2 },
+      { kind: 'naval', unitId: 'destroyer', count: 1 },
+    ]);
+  });
+
+  it('never shows a silhouette of a unit that is not there', () => {
+    const units = ['infantry', 'infantry', 'infantry-airborne', 'helicopter', 'fighter', 'fighter'].map((unitId, index) =>
+      unitInstance({ id: `u${index}`, unitId, ownerId: 'usa', regionId: 'home' }),
+    );
+    expect(countUnitGroups(units, (unitId) => CATEGORIES[unitId])).toEqual([
+      { kind: 'infantry', unitId: 'infantry', count: 3 },
+      { kind: 'air', unitId: 'fighter', count: 3 },
     ]);
   });
 

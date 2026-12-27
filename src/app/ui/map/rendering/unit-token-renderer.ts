@@ -4,7 +4,7 @@ import { UnitInstance } from '../../../models/unit-instance.model';
 import { MapPoint, MapRect } from '../../../interfaces/map-types';
 import { pathRoundedRect } from './canvas-shapes';
 import { UnitIconLookup } from './unit-icon-renderer';
-import { SEA_TOKEN, SUMMARY_CHIP, UNIT_DISPLAY_COLORS, UNIT_GROUP_ICON } from './unit-display.constants';
+import { SEA_TOKEN, SUMMARY_CHIP, UNIT_DISPLAY_COLORS } from './unit-display.constants';
 import { countUnitGroups, countUnitOwners } from './unit-display.util';
 
 const FONT_FAMILY = 'Segoe UI, Roboto, sans-serif';
@@ -80,7 +80,7 @@ export function unitSummaryRect(
   return { x: anchor.x - width / 2, y: anchor.y - height / 2 / scale, width, height: height / scale };
 }
 
-/** A silhouette and a number for land, air and naval units, on a plate edged in the owner's color. */
+/** A silhouette and a number for foot soldiers, vehicles, aircraft and ships, on a plate edged in the owner's color. */
 export function drawUnitSummary(
   context: CanvasRenderingContext2D,
   rect: MapRect,
@@ -110,7 +110,7 @@ export function drawUnitSummary(
 
   countUnitGroups(units, categoryOf).forEach((group, index) => {
     const left = rect.x + (paddingX + index * (iconWidth + numberWidth + gap)) / scale;
-    const icon = getUnitIcon(UNIT_GROUP_ICON[group.kind], null, UNIT_DISPLAY_COLORS.silhouette);
+    const icon = getUnitIcon(group.unitId, null, UNIT_DISPLAY_COLORS.silhouette);
     if (icon && icon.width > 0) {
       const fit = Math.min(iconWidth / icon.width, iconHeight / icon.height) / scale;
       const width = icon.width * fit;

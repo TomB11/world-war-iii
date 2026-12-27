@@ -136,6 +136,8 @@ export const PATROL_CELL = 1.5;
 export const PATROL_DEPTHS: readonly number[] = [0.55, 0.3, 0.75];
 /** The flight circles over a region or sea zone, in map units. */
 export const FLIGHT_RADIUS = { min: 11, max: 42 } as const;
+/** How much a flight circle may shrink, step by step, to stay clear of the neighbors. */
+export const FLIGHT_SHRINK_STEPS: readonly number[] = [1, 0.85, 0.7, 0.55, 0.4];
 /** How far ships circle around a sea zone's middle, in map units; the widest one that stays on water is used. */
 export const SHIP_CIRCLES: readonly number[] = [26, 22, 18, 14, 10];
 

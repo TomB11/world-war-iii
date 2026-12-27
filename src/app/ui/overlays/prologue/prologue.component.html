@@ -1,0 +1,99 @@
+<div #dialog class="prologue" role="dialog" aria-modal="true" aria-label="Prologue" tabindex="-1">
+  @for (current of [chapter()]; track current.title) {
+    <img class="prologue__glow" [src]="current.image" alt="" />
+
+    <article class="prologue__chapter" [class.prologue__chapter--wide]="current.extra === 'comparison'" aria-live="polite">
+      @if (current.extra !== 'comparison') {
+        <div class="prologue__art"><img [src]="current.image" alt="" /></div>
+      }
+
+      <div class="prologue__text">
+        <h2>{{ current.title }}</h2>
+        @if (current.lead) {
+          <p class="prologue__lead">{{ current.lead }}</p>
+        }
+        @for (paragraph of current.paragraphs; track paragraph) {
+          <p>{{ paragraph }}</p>
+        }
+
+        @switch (current.extra) {
+          @case ('factions') {
+            <div class="prologue__sides">
+              @for (alliance of alliances; track alliance.side) {
+                <section [class]="'prologue__side prologue__side--' + alliance.side">
+                  <h3>{{ alliance.name }}</h3>
+                  @for (faction of alliance.factions; track faction.id) {
+                    <div class="prologue__faction">
+                      <img [src]="flagPathOf(faction.id)" alt="" />
+                      <span>{{ faction.name }}</span>
+                    </div>
+                  }
+                </section>
+              }
+            </div>
+          }
+          @case ('orders') {
+            <ul class="prologue__orders">
+              @for (order of orders; track order) {
+                <li>{{ order }}</li>
+              }
+            </ul>
+          }
+          @case ('comparison') {
+            <div class="prologue__versus">
+              @for (alliance of alliances; track alliance.side) {
+                <section [class]="'prologue__side prologue__side--' + alliance.side">
+                  <h3>{{ alliance.name }}</h3>
+                  <p class="prologue__motto">{{ alliance.motto }}</p>
+                  <dl>
+                    @for (strength of alliance.strengths; track strength.name) {
+                      <dt>{{ strength.name }}</dt>
+                      <dd>{{ strength.text }}</dd>
+                    }
+                  </dl>
+                  <div class="prologue__bases">
+                    @for (faction of alliance.factions; track faction.id) {
+                      <div class="prologue__faction">
+                        <img [src]="flagPathOf(faction.id)" alt="" />
+                        <span>{{ faction.name }}<small>{{ faction.headquarters }}</small></span>
+                      </div>
+                    }
+                  </div>
+                </section>
+              }
+            </div>
+          }
+        }
+      </div>
+    </article>
+  }
+
+  @if (nextImage(); as image) {
+    <img class="prologue__preload" [src]="image" alt="" />
+  }
+
+  <button type="button" class="wwiii-icon-btn prologue__close" title="Close" aria-label="Close" (click)="closed.emit()">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+  </button>
+
+  <footer class="prologue__nav">
+    <button type="button" [disabled]="isFirst()" (click)="goTo(index() - 1)">Previous</button>
+    <div class="prologue__steps">
+      @for (step of chapters; track step.title) {
+        <button
+          type="button"
+          [class.is-read]="$index <= index()"
+          [title]="step.title"
+          [attr.aria-label]="'Chapter ' + ($index + 1) + ': ' + step.title"
+          [attr.aria-current]="$index === index() ? 'step' : null"
+          (click)="goTo($index)"
+        ></button>
+      }
+    </div>
+    @if (isLast()) {
+      <button type="button" class="prologue__go" (click)="warStarted.emit()">The war begins</button>
+    } @else {
+      <button type="button" class="prologue__go" (click)="goTo(index() + 1)">Next</button>
+    }
+  </footer>
+</div>

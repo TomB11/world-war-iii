@@ -1,0 +1,364 @@
+.prologue {
+  --west: #6ea8ff;
+  --east: #ff6a52;
+
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #05080d;
+  outline: none;
+}
+
+// The chapter's own picture, blurred, lights the whole screen.
+.prologue__glow {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  object-fit: cover;
+  filter: blur(38px) brightness(0.34);
+  animation: prologue-appear 0.7s ease-out;
+}
+
+.prologue__chapter {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 3vw, 56px);
+  min-height: 0;
+  padding: 24px clamp(24px, 5vw, 96px) 0 0;
+  overflow-y: auto;
+}
+
+.prologue__chapter--wide {
+  grid-template-columns: minmax(0, 1180px);
+  justify-content: center;
+  padding: 24px clamp(20px, 4vw, 64px) 0;
+}
+
+.prologue__art {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, #000 74%, transparent), linear-gradient(transparent, #000 14%, #000 86%, transparent);
+  mask-composite: intersect;
+  animation: prologue-appear 0.7s ease-out;
+
+  img {
+    display: block;
+    width: 100%;
+    height: min(78vh, 46vw);
+    object-fit: cover;
+    animation: prologue-drift 24s ease-out both;
+  }
+}
+
+.prologue__text {
+  animation: prologue-appear 0.7s ease-out;
+
+  h2 {
+    margin: 0 0 22px;
+    font-size: clamp(38px, 4.6vw, 68px);
+    line-height: 1;
+    text-wrap: balance;
+  }
+
+  > p {
+    max-width: 34em;
+    margin: 0 0 16px;
+    font-size: clamp(18px, 1.6vw, 28px);
+    line-height: 1.55;
+  }
+
+  > .prologue__lead {
+    color: var(--wwiii-warning);
+    font-family: var(--wwiii-font-display);
+    font-size: clamp(24px, 2vw, 32px);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+}
+
+.prologue__sides,
+.prologue__versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.prologue__side {
+  h3 {
+    margin: 0 0 12px;
+    color: var(--side);
+    font-family: var(--wwiii-font-display);
+    font-size: 26px;
+    font-weight: 700;
+  }
+}
+
+.prologue__side--west {
+  --side: var(--west);
+}
+
+.prologue__side--east {
+  --side: var(--east);
+}
+
+.prologue__faction {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 18px;
+
+  img {
+    flex: 0 0 auto;
+    width: 42px;
+    height: 28px;
+    object-fit: cover;
+    border-radius: 3px;
+  }
+
+  small {
+    display: block;
+    color: #b4bccd;
+    font-size: 14px;
+  }
+}
+
+.prologue__orders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 24px;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 18px;
+  list-style: none;
+
+  li {
+    padding-left: 14px;
+    border-left: 3px solid var(--wwiii-warning);
+  }
+}
+
+.prologue__chapter--wide .prologue__text h2 {
+  font-size: clamp(34px, 3.6vw, 52px);
+  text-align: center;
+}
+
+.prologue__versus .prologue__side {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 26px;
+  background: rgba(5, 8, 13, 0.72);
+  border-top: 3px solid var(--side);
+  border-radius: 0 0 10px 10px;
+
+  h3 {
+    margin: 0;
+    font-size: 32px;
+  }
+
+  dl {
+    flex: 1;
+    margin: 0;
+  }
+
+  dt {
+    color: var(--side);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0 0 10px;
+    font-size: 17px;
+    line-height: 1.4;
+  }
+}
+
+.prologue__motto {
+  margin: 2px 0 14px;
+  color: #b4bccd;
+  font-size: 16px;
+}
+
+.prologue__bases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--wwiii-hud-line);
+
+  .prologue__faction {
+    margin-bottom: 0;
+    font-size: 16px;
+  }
+}
+
+.prologue__preload {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+button.wwiii-icon-btn.prologue__close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 42px;
+  height: 42px;
+  color: var(--wwiii-text);
+  background: rgba(5, 8, 13, 0.6);
+}
+
+.prologue__nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 28px);
+  padding: 18px clamp(20px, 5vw, 96px) 26px;
+
+  > button {
+    flex: 0 0 auto;
+    min-width: 128px;
+    padding: 12px 20px;
+    font-size: 16px;
+  }
+
+  > .prologue__go {
+    color: #10141d;
+    background: var(--wwiii-text);
+
+    &:hover {
+      background: #fff;
+    }
+  }
+}
+
+.prologue__steps {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+
+  // Tall enough to hit, drawn as a thin bar.
+  button {
+    flex: 1;
+    height: 28px;
+    padding: 12px 0;
+    background: rgba(255, 255, 255, 0.22);
+    background-clip: content-box;
+    border: 0;
+    border-radius: 0;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.55);
+      background-clip: content-box;
+    }
+
+    &.is-read {
+      background: var(--wwiii-warning);
+      background-clip: content-box;
+    }
+  }
+}
+
+@keyframes prologue-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes prologue-drift {
+  from {
+    transform: scale(1.09);
+  }
+}
+
+@media (max-width: 860px) {
+  .prologue__chapter {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 18px;
+    padding: 0 20px;
+  }
+
+  .prologue__chapter--wide {
+    padding-top: 64px;
+  }
+
+  .prologue__art {
+    margin: 0 -20px;
+    mask-image: linear-gradient(#000 76%, transparent);
+
+    img {
+      height: 38vh;
+    }
+  }
+
+  .prologue__versus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prologue__nav {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 10px 20px 18px;
+  }
+
+  .prologue__steps {
+    flex: 0 0 100%;
+    order: -1;
+  }
+}
+
+// Low laptop screens: the comparison still fits without scrolling.
+@media (min-width: 861px) and (max-height: 760px) {
+  .prologue__chapter--wide {
+    padding-top: 12px;
+
+    .prologue__text h2 {
+      margin-bottom: 10px;
+      font-size: 32px;
+    }
+  }
+
+  .prologue__versus .prologue__side {
+    padding: 10px 22px;
+
+    h3 {
+      font-size: 26px;
+    }
+
+    dd {
+      margin-bottom: 4px;
+      font-size: 16px;
+      line-height: 1.3;
+    }
+  }
+
+  .prologue__motto {
+    margin-bottom: 6px;
+  }
+
+  .prologue__bases {
+    padding-top: 8px;
+  }
+
+  .prologue__nav {
+    padding-block: 10px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prologue__glow,
+  .prologue__art,
+  .prologue__art img,
+  .prologue__text {
+    animation: none;
+  }
+}
