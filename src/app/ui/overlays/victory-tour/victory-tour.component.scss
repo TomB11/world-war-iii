@@ -38,7 +38,9 @@
 
 .victory-tour__title {
   color: var(--wwiii-accent);
-  font-size: clamp(20px, 3vw, 34px);
+  font-family: var(--wwiii-font-display);
+  font-size: clamp(28px, 4vw, 46px);
+  line-height: 1.1;
   font-weight: 700;
 }
 
@@ -52,18 +54,8 @@
   top: 50%;
   right: 24px;
   padding: 10px 20px;
-  color: var(--wwiii-text);
-  background: transparent;
-  border: 1px solid var(--wwiii-border);
-  border-radius: 4px;
-  cursor: pointer;
+  font-size: 15px;
   transform: translateY(-50%);
-
-  &:hover,
-  &:focus-visible {
-    color: var(--wwiii-accent);
-    border-color: var(--wwiii-accent);
-  }
 }
 
 @keyframes bar-in {

@@ -2,43 +2,8 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { Router } from '@angular/router';
 import { AiDifficulty, AiDoctrine } from '../../models/ai-config.model';
 import { SoloSetupStore } from '../../state/solo-setup/solo-setup.store';
-
-interface DoctrineOption {
-  readonly id: AiDoctrine;
-  readonly name: string;
-  readonly description: string;
-}
-
-interface DifficultyOption {
-  readonly id: AiDifficulty;
-  readonly name: string;
-  readonly description: string;
-}
-
-const DOCTRINE_OPTIONS: readonly DoctrineOption[] = [
-  {
-    id: 'aggressor',
-    name: 'Aggressor',
-    description: 'Attacks more often and accepts a little more risk, but not losing battles.',
-  },
-  {
-    id: 'fortress',
-    name: 'Fortress',
-    description: 'Keeps stronger garrisons and attacks only when it is fairly sure to win.',
-  },
-  {
-    id: 'cyberState',
-    name: 'Cyber State',
-    description: 'Puts more into cyber operations and neutral influence without neglecting the front.',
-  },
-];
-
-const DIFFICULTY_OPTIONS: readonly DifficultyOption[] = [
-  { id: 'easy', name: 'Easy', description: 'AI starts with -5 money and often misjudges its chances.' },
-  { id: 'normal', name: 'Normal', description: 'Standard rules.' },
-  { id: 'hard', name: 'Hard', description: 'AI gains +3 money each turn and rarely misjudges its chances.' },
-  { id: 'nightmare', name: 'Nightmare', description: 'AI gains +5 money each turn and a free cyber attack every second turn, can sabotage factories, grows stronger through the Threat Track, and never misjudges its chances.' },
-];
+import { SetupScreenComponent } from '../../ui/shared/setup-screen/setup-screen.component';
+import { DIFFICULTY_OPTIONS, DOCTRINE_OPTIONS } from './solo-setup.constants';
 
 /**
  * Second half of Solo Command Mode's pre-game setup (app.routes.ts path
@@ -49,6 +14,7 @@ const DIFFICULTY_OPTIONS: readonly DifficultyOption[] = [
 @Component({
   selector: 'wwiii-solo-setup',
   standalone: true,
+  imports: [SetupScreenComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './solo-setup.component.html',
   styleUrl: './solo-setup.component.scss',
@@ -62,14 +28,6 @@ export class SoloSetupComponent {
 
   protected readonly selectedDoctrine = signal<AiDoctrine | null>(null);
   protected readonly selectedDifficulty = signal<AiDifficulty | null>(null);
-
-  protected selectDoctrine(id: AiDoctrine): void {
-    this.selectedDoctrine.set(id);
-  }
-
-  protected selectDifficulty(id: AiDifficulty): void {
-    this.selectedDifficulty.set(id);
-  }
 
   protected canContinue(): boolean {
     return this.selectedDoctrine() !== null && this.selectedDifficulty() !== null;

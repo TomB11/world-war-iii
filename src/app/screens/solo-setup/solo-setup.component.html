@@ -1,99 +1,42 @@
-<main class="solo-setup">
-  <div class="solo-setup__frame">
-    <header class="solo-setup__header">
-      <div class="solo-setup__step">
-        <span class="solo-setup__step-mark" aria-hidden="true"></span>
-        Strategic campaign
-        <span class="solo-setup__step-count">03 / 03</span>
-      </div>
-      <h1 class="solo-setup__title">Solo Command Mode</h1>
-      <p class="solo-setup__subtitle">
-        Set the doctrine and difficulty for every AI-controlled faction.
-      </p>
-      <div class="solo-setup__progress" aria-label="Step 3 of 3">
-        <span></span>
-        <span></span>
-        <span class="solo-setup__progress--active"></span>
-      </div>
-    </header>
-
-    <section class="solo-setup__section" aria-labelledby="doctrine-heading">
-      <div class="solo-setup__section-heading">
-        <span class="solo-setup__section-number">01</span>
-        <div>
-          <h2 id="doctrine-heading" class="solo-setup__section-title">AI Doctrine</h2>
-          <p class="solo-setup__section-hint">How will your opponent wage war?</p>
-        </div>
-      </div>
-      <div class="solo-setup__cards solo-setup__cards--doctrine">
-        @for (option of doctrines; track option.id) {
-          <button
-            type="button"
-            class="solo-setup__card solo-setup__card--doctrine"
-            [attr.data-option]="option.id"
-            [attr.aria-pressed]="selectedDoctrine() === option.id"
-            [class.solo-setup__card--selected]="selectedDoctrine() === option.id"
-            (click)="selectDoctrine(option.id)"
-          >
-            <span class="solo-setup__card-topline">
-              <span class="solo-setup__card-type">Strategic profile</span>
-              <span class="solo-setup__card-check" aria-hidden="true"></span>
-            </span>
-            <span class="solo-setup__card-name">{{ option.name }}</span>
-            <span class="solo-setup__card-description">{{ option.description }}</span>
-          </button>
-        }
-      </div>
-    </section>
-
-    <section class="solo-setup__section" aria-labelledby="difficulty-heading">
-      <div class="solo-setup__section-heading">
-        <span class="solo-setup__section-number">02</span>
-        <div>
-          <h2 id="difficulty-heading" class="solo-setup__section-title">Difficulty</h2>
-          <p class="solo-setup__section-hint">Choose the challenge you want.</p>
-        </div>
-      </div>
-      <div class="solo-setup__cards solo-setup__cards--difficulty">
-        @for (option of difficulties; track option.id) {
-          <button
-            type="button"
-            class="solo-setup__card solo-setup__card--difficulty"
-            [attr.data-option]="option.id"
-            [attr.aria-pressed]="selectedDifficulty() === option.id"
-            [class.solo-setup__card--selected]="selectedDifficulty() === option.id"
-            (click)="selectDifficulty(option.id)"
-          >
-            <span class="solo-setup__card-topline">
-              <span class="solo-setup__card-type">AI difficulty</span>
-              <span class="solo-setup__card-check" aria-hidden="true"></span>
-            </span>
-            <span class="solo-setup__card-name">{{ option.name }}</span>
-            <span class="solo-setup__card-description">{{ option.description }}</span>
-          </button>
-        }
-      </div>
-    </section>
-
-    <footer class="solo-setup__actions">
-      <button type="button" class="solo-setup__back" (click)="back()">
-        <span aria-hidden="true">←</span>
-        Back
-      </button>
-      <div class="solo-setup__action-end">
-        <span class="solo-setup__selection-hint">
-          {{ canContinue() ? 'Configuration ready' : 'Choose a doctrine and difficulty' }}
-        </span>
+<wwiii-setup-screen heading="Your opponent" background="assets/menu/bck2.jpg" (back)="back()">
+  <section class="group" aria-labelledby="doctrine-heading">
+    <h2 id="doctrine-heading">How does the AI wage war?</h2>
+    <div class="group__options">
+      @for (option of doctrines; track option.id) {
         <button
           type="button"
-          class="solo-setup__continue"
-          [disabled]="!canContinue()"
-          (click)="continue()"
+          class="option wwiii-hud"
+          [attr.aria-pressed]="selectedDoctrine() === option.id"
+          (click)="selectedDoctrine.set(option.id)"
         >
-          <span>Continue</span>
-          <span class="solo-setup__continue-arrow" aria-hidden="true">→</span>
+          <span class="option__name">{{ option.name }}</span>
+          <span class="option__description">{{ option.description }}</span>
         </button>
-      </div>
-    </footer>
+      }
+    </div>
+  </section>
+
+  <section class="group" aria-labelledby="difficulty-heading">
+    <h2 id="difficulty-heading">How hard should it be?</h2>
+    <div class="group__options group__options--four">
+      @for (option of difficulties; track option.id) {
+        <button
+          type="button"
+          class="option wwiii-hud"
+          [attr.aria-pressed]="selectedDifficulty() === option.id"
+          (click)="selectedDifficulty.set(option.id)"
+        >
+          <span class="option__name">{{ option.name }}</span>
+          <span class="option__description">{{ option.description }}</span>
+        </button>
+      }
+    </div>
+  </section>
+
+  <div setupAction class="setup-action">
+    @if (!canContinue()) {
+      <p>Choose a doctrine and a difficulty.</p>
+    }
+    <button type="button" class="wwiii-primary" [disabled]="!canContinue()" (click)="continue()">Start the war</button>
   </div>
-</main>
+</wwiii-setup-screen>

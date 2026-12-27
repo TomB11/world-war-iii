@@ -3,20 +3,18 @@ import { FormsModule } from '@angular/forms';
 import { BitcoinIconComponent } from '../../shared/bitcoin-icon/bitcoin-icon.component';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { EconomyStore } from '../../../state/economy/economy.store';
-import { WindowDragHandleDirective } from '../../../directives/window-drag-handle.directive';
 import { UnitIconComponent } from '../../shared/unit-icon/unit-icon.component';
 import { UnitSoundService } from '../../../services/unit-sound.service';
 
 /**
- * Buy Units phase: a floating window over the map, so the player can check the
- * front while deciding what to buy. It can be dragged by its title bar, and
- * closed and reopened at any time with the button in AdvancePhaseBarComponent
- * (EconomyStore.windowOpen).
+ * Buy Units phase: a low tray at the bottom of the map with every unit on
+ * sale, the Reserve and public spending. It can be closed and reopened with
+ * the button in AdvancePhaseBarComponent (EconomyStore.windowOpen).
  */
 @Component({
   selector: 'wwiii-economy-panel',
   standalone: true,
-  imports: [BitcoinIconComponent, FormsModule, UnitIconComponent, WindowDragHandleDirective],
+  imports: [BitcoinIconComponent, FormsModule, UnitIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './economy-panel.component.html',
   styleUrl: './economy-panel.component.scss',
@@ -59,6 +57,10 @@ export class EconomyPanelComponent {
 
   protected setQuantity(value: number): void {
     this.quantity.set(Math.max(1, Math.floor(value) || 1));
+  }
+
+  protected setSpendAmount(value: number): void {
+    this.spendAmount.set(Math.max(1, Math.floor(value) || 1));
   }
 
   protected incrementQuantity(): void {

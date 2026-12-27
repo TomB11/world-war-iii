@@ -1,0 +1,75 @@
+/* Above every window and message of the game. */
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--wwiii-bg);
+}
+
+:host(.is-done) {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.5s ease,
+    visibility 0s 0.5s;
+}
+
+.map-loading__scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.38) saturate(0.85);
+}
+
+.map-loading__content {
+  position: relative;
+  width: min(420px, 80vw);
+}
+
+.map-loading__logo {
+  display: block;
+  width: min(300px, 70%);
+  margin: 0 auto 28px;
+}
+
+.map-loading__label {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 10px;
+  font-family: var(--wwiii-font-display);
+  font-size: 22px;
+  font-weight: 600;
+
+  span {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.map-loading__bar {
+  height: 6px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--wwiii-accent);
+    transform-origin: left;
+    transition: transform 0.3s ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host(.is-done),
+  .map-loading__bar span {
+    transition: none;
+  }
+}

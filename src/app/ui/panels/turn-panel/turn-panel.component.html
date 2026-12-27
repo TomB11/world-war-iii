@@ -1,27 +1,43 @@
-@if (gameCoreStore.state(); as state) {
-  <div class="wwiii-panel turn-panel">
-    @if (capitalImagePath(); as capitalImage) {
-      <div class="turn-panel__capital">
-        <img class="turn-panel__capital-img" [src]="capitalImage" alt="{{ gameCoreStore.activePlayer()?.displayName }} capital" />
-      </div>
-    }
+@if (gameCoreStore.activePlayer(); as player) {
+  <button
+    type="button"
+    class="commander"
+    [attr.aria-expanded]="cardOpen()"
+    title="Show your headquarters"
+    (click)="toggleCard()"
+  >
+    <img class="commander__flag" [src]="flagPath()" alt="" />
+    <span class="commander__copy">
+      <span class="commander__name">{{ player.displayName }}</span>
+      <span class="commander__turn">Turn {{ turnNumber() }}</span>
+    </span>
+  </button>
 
-    <h2 class="turn-panel__name">{{ gameCoreStore.activePlayer()?.displayName }}</h2>
-    <p class="phase-label"><b>Turn {{ state.turnNumber }}</b> — {{ phaseLabel() }}</p>
-
-    @if (gameCoreStore.activePlayer()) {
-      <dl>
-        <dt>Treasury</dt>
-        <dd><wwiii-bitcoin-icon /> {{ treasury() }}</dd>
-        <dt>Income</dt>
-        <dd><wwiii-bitcoin-icon /> +{{ gameCoreStore.projectedIncome() }} / turn</dd>
-        <dt>Regions</dt>
-        <dd>{{ ownedRegionCount() }}</dd>
-        <dt>Victory Stars</dt>
-        <dd>{{ ownedVictoryStarCount() }}</dd>
-        <dt>Reserve</dt>
-        <dd>{{ reserveCount() }} unit(s)</dd>
-      </dl>
-    }
+  <div class="resource" title="Treasury, and income at the end of this turn">
+    <wwiii-bitcoin-icon />
+    <span class="resource__value">{{ player.treasury }}</span>
+    <span class="resource__extra">+{{ gameCoreStore.projectedIncome() }}</span>
   </div>
+  <div class="resource" title="Victory stars">
+    <svg class="resource__star" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m12 2 3 6.6 7.2.8-5.4 4.8 1.5 7.1L12 17.7l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6Z" />
+    </svg>
+    <span class="resource__value">{{ ownedVictoryStarCount() }}</span>
+  </div>
+
+  @if (cardOpen()) {
+    <section class="card wwiii-hud" aria-label="Headquarters">
+      <img class="card__image" [src]="capitalImagePath()" [alt]="player.displayName + ' headquarters'" />
+      <dl class="card__facts">
+        <div>
+          <dt>Regions</dt>
+          <dd>{{ ownedRegionCount() }}</dd>
+        </div>
+        <div>
+          <dt>Units in reserve</dt>
+          <dd>{{ reserveCount() }}</dd>
+        </div>
+      </dl>
+    </section>
+  }
 }

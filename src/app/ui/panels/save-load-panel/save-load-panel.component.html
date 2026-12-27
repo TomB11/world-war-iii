@@ -1,11 +1,22 @@
-<div class="save-load-panel">
-  <button type="button" (click)="save()">Save</button>
-  <button type="button" (click)="exportSave()">Export…</button>
-  <button type="button" (click)="triggerImport()">Import…</button>
-  <button type="button" (click)="returnToMenu()">Menu</button>
-  <input #fileInput type="file" accept="application/json" class="save-load-panel__file-input" (change)="onFileSelected($event)" />
-
-  @if (message(); as text) {
-    <p [class]="messageIsError() ? 'rejection' : 'result'">{{ text }}</p>
-  }
-</div>
+<button
+  type="button"
+  class="wwiii-icon-btn"
+  title="Game menu"
+  aria-label="Game menu"
+  [attr.aria-expanded]="open()"
+  (click)="open.set(!open())"
+>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+</button>
+@if (open()) {
+  <div class="menu wwiii-hud">
+    <button type="button" (click)="save()">Save game</button>
+    <button type="button" (click)="exportSave()">Export to file…</button>
+    <button type="button" (click)="triggerImport()">Import from file…</button>
+    <button type="button" class="menu__leave" (click)="returnToMenu()">Main menu</button>
+    @if (message(); as text) {
+      <p [class]="messageIsError() ? 'rejection' : 'result'" role="status">{{ text }}</p>
+    }
+  </div>
+}
+<input #fileInput type="file" accept="application/json" class="file-input" (change)="onFileSelected($event)" />

@@ -15,7 +15,7 @@ export const REJECTION_HINT_RULES: readonly RejectionHintRule[] = [
   { pattern: /not a legal destination/i, hint: 'Select the unit first and drop it on one of the highlighted regions.' },
   { pattern: /no movement remaining|already attacked|already fought|cannot move again/i, hint: 'This unit has used up its move this turn. Choose another unit, or advance to the next phase.' },
   { pattern: /only allowed during|can only be|may only/i, hint: 'This action belongs to a different phase — check the Turn sequence bar at the top.' },
-  { pattern: /Insufficient treasury|Not enough treasury/i, hint: 'Lower the quantity or pick a cheaper option — your treasury is shown in the Turn panel.' },
+  { pattern: /Insufficient treasury|Not enough treasury/i, hint: 'Lower the quantity or pick a cheaper option — your treasury is shown at the top left.' },
   { pattern: /already used your Cyber Attack/i, hint: 'Only one Cyber Attack action is allowed per turn. Advance to the next phase.' },
   { pattern: /teammate|yourself/i, hint: 'Choose an opposing faction as the target — allies can never be targeted.' },
   { pattern: /not neutral/i, hint: 'Political Influence only works on neutral (unowned) regions.' },

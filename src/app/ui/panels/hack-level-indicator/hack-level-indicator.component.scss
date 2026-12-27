@@ -4,9 +4,7 @@
 
 .hack-level__label {
   color: var(--wwiii-text-dim);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -18,9 +16,8 @@
   height: 18px;
   padding: 0 4px;
   color: var(--wwiii-text);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  background: var(--wwiii-bg);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
 }

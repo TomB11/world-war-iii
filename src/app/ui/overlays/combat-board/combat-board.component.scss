@@ -19,8 +19,7 @@
   max-height: 100%;
   overflow: hidden auto;
   background: var(--wwiii-bg);
-  border-top: 3px solid var(--attacker-color);
-  border-bottom: 3px solid var(--defender-color);
+  border-radius: 14px;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.7);
 }
 
@@ -47,26 +46,17 @@
 .combat-board__region {
   margin: 0;
   color: var(--wwiii-text);
-  font-size: 17px;
+  font-family: var(--wwiii-font-display);
+  font-size: 26px;
   font-weight: 700;
+  line-height: 1.1;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 
 .combat-board__close {
   position: absolute;
   right: 0;
-  width: 32px;
-  height: 32px;
-  color: var(--wwiii-text);
-  font-size: 14px;
-  background: rgba(11, 14, 20, 0.8);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 50%;
-  cursor: pointer;
-
-  &:hover {
-    border-color: var(--wwiii-text);
-  }
+  background: rgba(14, 18, 27, 0.7);
 }
 
 /* No man's land. A fixed minimum height, so the armies never jump while prompts change. */
@@ -87,10 +77,10 @@
 .combat-board__round {
   margin: 0 0 2px;
   color: var(--wwiii-text);
-  font-size: 26px;
-  font-weight: 900;
+  font-family: var(--wwiii-font-display);
+  font-size: 36px;
+  font-weight: 700;
   line-height: 1.1;
-  letter-spacing: 0.04em;
   animation: combat-board-stamp 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both;
 }
 

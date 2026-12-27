@@ -9,23 +9,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  box-sizing: border-box;
-  border: 3px solid color-mix(in srgb, var(--wwiii-accent) 58%, #0b0e14);
-  border-radius: 4px;
   background: #080b11;
-  box-shadow:
-    inset 0 0 0 1px rgba(230, 233, 240, 0.18),
-    inset 0 0 28px rgba(0, 0, 0, 0.75),
-    0 0 0 1px rgba(0, 0, 0, 0.9);
-}
-
-.map-shell::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border: 1px solid rgba(230, 233, 240, 0.22);
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.58);
 }
 
 canvas {
@@ -41,19 +25,10 @@ canvas {
     cursor: grabbing;
   }
 }
+
 .reset-view {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  padding: 6px 12px;
-  font-size: 12px;
-  color: var(--wwiii-text);
-  background: var(--wwiii-bg-panel);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 4px;
-
-  &:hover {
-    border-color: var(--wwiii-accent);
-    color: var(--wwiii-accent);
-  }
+  top: 12px;
+  left: 12px;
+  background: var(--wwiii-hud-bg);
 }

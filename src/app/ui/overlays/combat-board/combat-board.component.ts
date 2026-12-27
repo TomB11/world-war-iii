@@ -150,9 +150,9 @@ export class CombatBoardComponent {
   protected readonly outcomeTitle = computed(() => {
     switch (this.combatStore.standaloneStrikeOutcome()) {
       case 'hit':
-        return 'Target Hit';
+        return 'Target hit';
       case 'miss':
-        return 'Missile Missed';
+        return 'Missile missed';
       case 'intercepted':
         return 'Intercepted';
       case null:
@@ -212,9 +212,9 @@ export class CombatBoardComponent {
   );
   protected readonly rollLabel = computed(() => {
     if (this.step() === 'submarineSurpriseRoll') {
-      return 'Roll Submarine Surprise';
+      return 'Roll surprise attack';
     }
-    return this.step() === 'defenderRoll' ? 'Roll Defender Dice' : 'Roll Attacker Dice';
+    return this.step() === 'defenderRoll' ? 'Roll defender dice' : 'Roll attacker dice';
   });
   protected readonly attackerClickable = computed(
     () => !this.resolved() && !this.busy() && this.step() === 'attackerCasualty',

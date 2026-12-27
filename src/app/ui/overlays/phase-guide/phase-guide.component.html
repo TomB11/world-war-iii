@@ -1,18 +1,19 @@
 @if (phaseGuideStore.isOpen() && guide(); as currentGuide) {
-  <div class="phase-guide" (click)="phaseGuideStore.close()">
+  <div class="wwiii-backdrop phase-guide" (click)="phaseGuideStore.close()">
     <div
-      class="phase-guide__card"
+      class="wwiii-hud wwiii-dialog phase-guide__card"
       role="dialog"
       aria-modal="true"
       aria-labelledby="phase-guide-title"
       [style.--phase-guide-columns]="columns()"
       (click)="$event.stopPropagation()"
     >
-      <button type="button" class="phase-guide__close" title="Close" aria-label="Close" (click)="phaseGuideStore.close()">✕</button>
+      <button type="button" class="wwiii-icon-btn phase-guide__close" title="Close" aria-label="Close" (click)="phaseGuideStore.close()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      </button>
 
       <header class="phase-guide__header">
-        <p class="phase-guide__kicker">Phase {{ phaseNumber() }} of {{ totalPhases }} · How to play</p>
-        <h1 id="phase-guide-title" class="phase-guide__title">{{ currentGuide.title }}</h1>
+        <h1 id="phase-guide-title">{{ currentGuide.title }} <small>phase {{ phaseNumber() }} of {{ totalPhases }}</small></h1>
         <p class="phase-guide__summary">{{ currentGuide.summary }}</p>
       </header>
 
@@ -32,7 +33,7 @@
           }
         </ol>
 
-        <p class="phase-guide__tip">💡 {{ currentGuide.tip }}</p>
+        <p class="phase-guide__tip"><strong>Tip:</strong> {{ currentGuide.tip }}</p>
       </div>
 
       <footer class="phase-guide__footer">
@@ -41,9 +42,9 @@
             <input type="checkbox" [checked]="phaseGuideStore.autoShowEnabled()" (change)="toggleAutoShow($event)" />
             Show automatically when a new phase starts
           </label>
-          <p class="phase-guide__reopen-hint">Reopen any time with the <b>i</b> button next to the turn sequence.</p>
+          <p class="phase-guide__reopen-hint">Reopen any time with the <b>i</b> button in the top bar.</p>
         </div>
-        <button type="button" class="phase-guide__got-it" (click)="phaseGuideStore.close()">Got it</button>
+        <button type="button" class="wwiii-primary" (click)="phaseGuideStore.close()">Got it</button>
       </footer>
     </div>
   </div>

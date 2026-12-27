@@ -37,6 +37,8 @@ export interface PendingMapAction {
 
 interface MapUiSlice {
   readonly unitPanelsVisible: boolean;
+  /** While the victory conditions are open, every victory star is lit up. */
+  readonly victoryStarsShown: boolean;
   readonly selectedRegionId: string | null;
   readonly hoveredRegionId: string | null;
   readonly externalDrag: UnitDragState | null;
@@ -54,6 +56,7 @@ interface MapUiSlice {
 
 const initialState: MapUiSlice = {
   unitPanelsVisible: true,
+  victoryStarsShown: false,
   selectedRegionId: null,
   hoveredRegionId: null,
   externalDrag: null,
@@ -431,6 +434,13 @@ export const MapUiStore = signalStore(
     return {
       toggleUnitPanels(): void {
         patchState(store, { unitPanelsVisible: !store.unitPanelsVisible() });
+      },
+      setVictoryStarsShown(victoryStarsShown: boolean): void {
+        patchState(store, { victoryStarsShown });
+      },
+      /** Flies the camera to a region or sea zone. */
+      showLocation(locationId: string): void {
+        focusLocation(locationId);
       },
       setSelected(regionId: string | null): void {
         patchState(store, { selectedRegionId: regionId });

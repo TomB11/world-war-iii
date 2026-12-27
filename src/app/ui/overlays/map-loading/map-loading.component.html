@@ -1,0 +1,15 @@
+<img class="map-loading__scene" src="assets/menu/bck2.jpg" alt="" />
+<div class="map-loading__content">
+  <img class="map-loading__logo" src="assets/branding/logo-cutout.webp" alt="World War III" />
+  <p class="map-loading__label">Preparing the world map <span>{{ percent() }}%</span></p>
+  <div
+    class="map-loading__bar"
+    role="progressbar"
+    aria-label="Preparing the world map"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    [attr.aria-valuenow]="percent()"
+  >
+    <span [style.transform]="'scaleX(' + progress() + ')'"></span>
+  </div>
+</div>

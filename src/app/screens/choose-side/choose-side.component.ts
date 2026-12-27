@@ -1,22 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { getOwnerFlagPath } from '../../core/utils/owner-flag.util';
 import { SoloSetupStore } from '../../state/solo-setup/solo-setup.store';
-import { ALLIANCE_OPTIONS, AllianceSide } from './alliance-sides.constants';
+import { SetupScreenComponent } from '../../ui/shared/setup-screen/setup-screen.component';
+import { FACTION_ACCENTS } from '../game-screen/faction-accents.constants';
+import { ALLIANCE_OPTIONS, AllianceOption } from './alliance-sides.constants';
 
 /**
  * Second screen of pre-game setup (app.routes.ts path 'choose-side', reached
- * from GameModeComponent for Solo Command Mode only): a single background image split into two
- * transparent click zones — left picks the Western Allies (EUTO/USA/SEATO,
- * teamId 'team-west' in data/factions.json), right picks the Eurasian Pact
- * (Russia/China/Arabia League, 'team-east'). This is the human's alliance
- * for Solo Command Mode. The player then chooses which of that alliance's
- * factions they will command; all remaining factions, including the opposing
- * alliance, are AI-controlled. "Continue" proceeds to /solo-setup (AI
- * Doctrine/Difficulty).
+ * from GameModeComponent for Solo Command Mode only): the player picks the
+ * commanders they will play. All of them come from one alliance (teamId in
+ * data/factions.json), so picking one from the other alliance starts the
+ * selection over there. Every faction left out is played by the AI.
+ * "Continue" proceeds to /solo-setup (AI Doctrine/Difficulty).
  */
 @Component({
   selector: 'wwiii-choose-side',
   standalone: true,
+  imports: [SetupScreenComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './choose-side.component.html',
   styleUrl: './choose-side.component.scss',
@@ -25,20 +26,33 @@ export class ChooseSideComponent {
   private readonly router = inject(Router);
   private readonly soloSetup = inject(SoloSetupStore);
 
-  protected readonly backgroundImage = 'assets/menu/choose.jpg';
-  protected readonly selectedSide = signal<AllianceSide | null>(null);
+  protected readonly alliances = ALLIANCE_OPTIONS;
+  protected readonly flagPathOf = getOwnerFlagPath;
+  protected readonly accents = FACTION_ACCENTS;
+  protected readonly selectedAlliance = signal<AllianceOption | null>(null);
   protected readonly selectedFactionIds = signal<readonly string[]>([]);
-  protected readonly selectedAlliance = computed(() =>
-    ALLIANCE_OPTIONS.find((alliance) => alliance.side === this.selectedSide()) ?? null,
-  );
 
-  protected selectSide(side: AllianceSide): void {
-    this.selectedSide.set(side);
-    const alliance = ALLIANCE_OPTIONS.find((option) => option.side === side);
-    this.selectedFactionIds.set(alliance?.factions.map((faction) => faction.id) ?? []);
+  protected readonly summary = computed(() => {
+    const ids = this.selectedFactionIds();
+    const names = (this.selectedAlliance()?.factions ?? []).filter(({ id }) => ids.includes(id)).map(({ name }) => name);
+    if (names.length === 0) {
+      return 'Pick one or more commanders from the same alliance.';
+    }
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    return `You command ${list}. The AI plays everyone else.`;
+  });
+
+  protected selectWholeAlliance(alliance: AllianceOption): void {
+    this.selectedAlliance.set(alliance);
+    this.selectedFactionIds.set(alliance.factions.map(({ id }) => id));
   }
 
-  protected toggleFaction(factionId: string): void {
+  protected toggleFaction(alliance: AllianceOption, factionId: string): void {
+    if (alliance !== this.selectedAlliance()) {
+      this.selectedAlliance.set(alliance);
+      this.selectedFactionIds.set([factionId]);
+      return;
+    }
     this.selectedFactionIds.update((ids) =>
       ids.includes(factionId) ? ids.filter((id) => id !== factionId) : [...ids, factionId],
     );

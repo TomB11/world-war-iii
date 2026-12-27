@@ -10,7 +10,7 @@ import { clearsAllRejectionBanners } from '../shared/rejection-event-routing';
 interface EconomySlice {
   readonly purchaseRejectionReason: string | null;
   readonly publicSpendingRejectionReason: string | null;
-  /** Whether the floating economy window is open; only visible during Buy Units, and open again at the start of every phase. */
+  /** Whether the Buy Units tray is open; only visible during Buy Units, and open again at the start of every phase. */
   readonly windowOpen: boolean;
 }
 

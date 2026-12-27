@@ -1,6 +1,6 @@
 import { FigureKind, FigureLook } from '../../../../interfaces/unit-figure';
 import { isImageReady, loadImage } from '../ambience/ambience-images';
-import { FACTION_PAINT, FIGURE_COLORS, FIGURE_TRAITS, MAX_CACHED_SHEETS, MAX_HALVINGS, SHEET_PAINT_PAUSE_MS, sheetOf } from './figure.constants';
+import { FACTION_PAINT, FIGURE_COLORS, FIGURE_TRAITS, MAX_CACHED_SHEETS, MAX_HALVINGS, SHEET_PAINT_PAUSE_MS, figureSheetPath, sheetOf } from './figure.constants';
 import { nearestView } from './figure-view.util';
 
 /** One picture of a miniature, seen from the side that suits its heading: a square cut out of a sheet. */
@@ -26,6 +26,9 @@ export class FigureSprites {
   /** Least recently used first. */
   private readonly sheets = new Map<string, HTMLCanvasElement>();
   private lastPaintedAt = 0;
+  private lastMissedAt = 0;
+  /** None until the map is shown: before that nobody sees it stutter. */
+  private paintPauseMs = 0;
 
   /**
    * Null until the sheet is ready. `pixels` is how long the figure will be on the
@@ -45,21 +48,32 @@ export class FigureSprites {
     return { sheet, x: (cell % columns) * side, y: Math.floor(cell / columns) * side, side, turn };
   }
 
+  /** From now on sheets are painted one per frame. */
+  paintGradually(): void {
+    this.paintPauseMs = SHEET_PAINT_PAUSE_MS;
+  }
+
+  /** Whether a sheet asked for since then was not painted yet. */
+  missedSince(time: number): boolean {
+    return this.lastMissedAt >= time;
+  }
+
   /** The same picture in plain black, for the shadow an aircraft casts far below. */
   getShadow(look: FigureLook, pixels: number, heading: number): FigureSprite | null {
     return this.get({ kind: look.kind, color: FIGURE_COLORS.shadow }, pixels, heading);
   }
 
-  /** At most one sheet is painted per frame, so that zooming does not stutter; until its turn another size stands in. */
+  /** Once the map is shown, at most one sheet is painted per frame, so that zooming does not stutter; until its turn another size stands in. */
   private sheet(look: FigureLook, halvings: number): HTMLCanvasElement | null {
     const known = this.recall(look, halvings);
     if (known) {
       return known;
     }
-    const image = this.images.get(look.kind) ?? loadImage(`assets/figures/${look.kind}.webp`);
+    const image = this.images.get(look.kind) ?? loadImage(figureSheetPath(look.kind));
     this.images.set(look.kind, image);
     const now = performance.now();
-    if (!isImageReady(image) || now - this.lastPaintedAt < SHEET_PAINT_PAUSE_MS) {
+    if (!isImageReady(image) || now - this.lastPaintedAt < this.paintPauseMs) {
+      this.lastMissedAt = now;
       return this.anySize(look);
     }
     this.lastPaintedAt = now;

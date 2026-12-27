@@ -1,37 +1,82 @@
 :host {
   display: block;
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
 }
 
 .phase-stepper {
+  display: flex;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* A dot on a line that is filled up to the current phase. */
 .phase-stepper__step {
-  padding: 4px 10px;
-  font-size: 11px;
-  white-space: nowrap;
+  --dot: rgba(255, 255, 255, 0.25);
+  --line: rgba(255, 255, 255, 0.14);
+
+  position: relative;
+  flex: 1 1 0;
+  padding-top: 18px;
   color: var(--wwiii-text-dim);
-  background: var(--wwiii-bg);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 3px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 5px;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: var(--line);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 1px;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    background: var(--dot);
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px #0d111a;
+  }
+
+  &:last-child {
+    flex: 0 0 auto;
+
+    &::before {
+      display: none;
+    }
+  }
 
   &.is-past {
-    color: var(--wwiii-text);
-    opacity: 0.55;
+    --dot: color-mix(in srgb, var(--wwiii-accent) 60%, #0d111a);
+    --line: color-mix(in srgb, var(--wwiii-accent) 60%, #0d111a);
   }
 
   &.is-current {
-    color: #0b0e14;
-    background: var(--wwiii-accent);
-    border-color: var(--wwiii-accent);
-    font-weight: 700;
-    box-shadow: 0 0 10px rgba(79, 184, 224, 0.5);
+    --dot: var(--wwiii-accent);
+
+    color: var(--wwiii-text);
+    font-weight: 600;
+
+    &::after {
+      top: -1px;
+      width: 14px;
+      height: 14px;
+    }
+  }
+}
+
+@media (max-width: 1180px) {
+  .phase-stepper__step:not(.is-current) .phase-stepper__label {
+    display: none;
+  }
+
+  .phase-stepper__step {
+    min-height: 34px;
   }
 }

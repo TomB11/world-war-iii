@@ -37,6 +37,7 @@ const EDGE_POINTS = 40;
  */
 export class TerritoryRenderer {
   private readonly territories = new Map<string, Territory>();
+  private paintsPerFrame = Infinity;
   private readonly flow = document.createElement('canvas').getContext('2d');
 
   constructor(
@@ -44,6 +45,11 @@ export class TerritoryRenderer {
     private readonly mapHeight: number,
     private readonly shapes: RegionShapes,
   ) {}
+
+  /** A loaded game may have many conquered regions; once the map is shown, painting one new one a frame avoids a freeze. */
+  paintGradually(): void {
+    this.paintsPerFrame = 1;
+  }
 
   /** While the map is `covered` by the battle window, regions keep their old color, so the player sees the conquest afterwards. */
   draw(
@@ -57,8 +63,7 @@ export class TerritoryRenderer {
     if (!this.shapes.ready) {
       return;
     }
-    // A loaded game may have many conquered regions; with the map repainting anyway, one new one a frame avoids a freeze.
-    let paintsLeft = animated ? 1 : regions.length;
+    let paintsLeft = animated ? this.paintsPerFrame : regions.length;
     for (const region of regions) {
       if (!this.territories.has(region.id) && !isPrinted(region)) {
         if (paintsLeft === 0) {

@@ -20,6 +20,9 @@ export class UnitQuantityPickerComponent {
   protected readonly actionLabel = computed(() =>
     this.movementStore.pendingUnitDrop()?.action === 'attack' ? 'Attack with' : 'Move',
   );
+  protected readonly confirmLabel = computed(() =>
+    this.movementStore.pendingUnitDrop()?.action === 'attack' ? `Attack with ${this.quantity()}` : `Move ${this.quantity()}`,
+  );
   protected readonly unitLabel = computed(() => {
     const firstId = this.movementStore.pendingUnitDrop()?.unitInstanceIds[0];
     const unit = firstId ? this.gameCoreStore.state()?.units.find((candidate) => candidate.id === firstId) : null;

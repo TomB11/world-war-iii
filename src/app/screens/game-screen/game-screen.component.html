@@ -1,24 +1,18 @@
-<div class="game-screen">
-  <header class="game-screen__header">
-    <div class="game-screen__topbar">
-      <div class="game-screen__brand">
-        <img class="game-screen__logo" src="assets/branding/logo.png" alt="" />
-        <div class="game-screen__brand-copy">
-          <span class="game-screen__brand-name">World War III</span>
-          <span class="game-screen__brand-edition">Command · 2100</span>
-        </div>
-      </div>
-      <div class="game-screen__treasury"><wwiii-treasury-overview /></div>
-      <wwiii-save-load-panel />
+<div class="game-screen" [style.--wwiii-accent]="accent()">
+  <header class="game-screen__top" [class.game-screen__top--compact]="aiStore.isThreatTrackEnabled()">
+    <wwiii-turn-panel />
+    <div class="game-screen__status" aria-label="Active player indicators">
+      <wwiii-citizen-satisfaction-track />
+      <wwiii-hack-level-indicator />
+      @if (aiStore.isThreatTrackEnabled()) {
+        <wwiii-threat-track />
+      }
     </div>
-
-    <div class="game-screen__operations">
-      <span class="game-screen__section-label">Turn sequence</span>
-      <wwiii-phase-stepper />
+    <wwiii-treasury-overview />
+    <div class="game-screen__tools">
       <button
         type="button"
-        class="game-screen__units-btn"
-        [class.is-hidden]="!mapUiStore.unitPanelsVisible()"
+        class="wwiii-icon-btn"
         [attr.title]="mapUiStore.unitPanelsVisible() ? 'Hide unit panels on map' : 'Show unit panels on map'"
         [attr.aria-label]="mapUiStore.unitPanelsVisible() ? 'Hide unit panels on map' : 'Show unit panels on map'"
         [attr.aria-pressed]="!mapUiStore.unitPanelsVisible()"
@@ -27,55 +21,62 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
           <circle cx="12" cy="12" r="2.8" />
-          <path class="game-screen__units-btn-slash" d="m4 4 16 16" />
+          @if (!mapUiStore.unitPanelsVisible()) {
+            <path d="m4 4 16 16" />
+          }
         </svg>
       </button>
       <wwiii-sound-toggle />
       <wwiii-sound-toggle channel="units" />
-      <button type="button" class="game-screen__info-btn" title="How to play this phase" aria-label="How to play this phase" (click)="phaseGuideStore.open()">i</button>
-    </div>
-
-    <div class="game-screen__status" aria-label="Active player indicators">
-      <div class="game-screen__status-item"><wwiii-citizen-satisfaction-track /></div>
-      @if (aiStore.isThreatTrackEnabled()) {
-        <div class="game-screen__status-item"><wwiii-threat-track /></div>
-      }
-      <div class="game-screen__status-item"><wwiii-hack-level-indicator /></div>
+      <button type="button" class="wwiii-icon-btn" title="How to play this phase" aria-label="How to play this phase" (click)="phaseGuideStore.open()">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5.5M12 7.6v.1" />
+        </svg>
+      </button>
+      <wwiii-save-load-panel />
     </div>
   </header>
 
-  <div class="game-screen__body">
-    <main class="game-screen__map" [class.game-screen__map--cinematic]="victoryStore.isTouring()">
-      @if (gameCoreStore.loadError(); as error) {
-        <div class="game-screen__error">
-          Failed to load game data: {{ error }}
-        </div>
-      } @else if (!gameCoreStore.isLoaded()) {
-        <div class="game-screen__loading">Loading world map…</div>
-      } @else {
-        <wwiii-world-map />
-        @if (!victoryStore.isTouring()) {
+  <main class="game-screen__map" [class.game-screen__map--cinematic]="victoryStore.isTouring()">
+    @if (gameCoreStore.loadError(); as error) {
+      <div class="game-screen__error">
+        Failed to load game data: {{ error }}
+      </div>
+    } @else if (isGameStarted() && gameCoreStore.isLoaded()) {
+      <wwiii-world-map (prepared)="isMapPrepared.set(true)" />
+      @if (!victoryStore.isTouring()) {
+        <wwiii-victory-progress />
+        <div class="game-screen__overlay">
           <wwiii-region-info-panel />
-          @if (gameCoreStore.state()?.phase === 'buyUnits') {
-            <wwiii-economy-panel />
-          }
-        }
+          <div class="game-screen__tray">
+            @switch (gameCoreStore.state()?.phase) {
+              @case ('buyUnits') {
+                <wwiii-economy-panel />
+              }
+              @case ('cyberAttack') {
+                <wwiii-cyber-attack-panel />
+              }
+              @case ('attackMoves') {
+                <wwiii-movement-panel />
+              }
+              @case ('tacticalMoves') {
+                <wwiii-movement-panel />
+              }
+              @case ('placeNewUnits') {
+                <wwiii-movement-panel />
+              }
+            }
+          </div>
+        </div>
       }
-    </main>
+    }
+  </main>
 
-    <aside class="game-screen__sidebar">
-      <wwiii-turn-panel />
-      @if (gameCoreStore.state()?.phase; as phase) {
-        @if (phase === 'cyberAttack') {
-          <wwiii-cyber-attack-panel />
-        }
-        @if (phase === 'attackMoves' || phase === 'tacticalMoves' || phase === 'placeNewUnits') {
-          <wwiii-movement-panel />
-        }
-      }
-      <wwiii-advance-phase-bar />
-    </aside>
-  </div>
+  <footer class="game-screen__bottom">
+    <wwiii-phase-stepper />
+    <wwiii-advance-phase-bar />
+  </footer>
 
   <wwiii-victory-tour />
   <wwiii-victory-banner />
@@ -86,4 +87,5 @@
   <wwiii-rebel-capital-alert />
   <wwiii-submarine-encounter />
   <wwiii-unit-quantity-picker />
+  <wwiii-map-loading [progress]="mapPictures.progress()" [done]="isMapPrepared() || gameCoreStore.loadError() !== null" />
 </div>

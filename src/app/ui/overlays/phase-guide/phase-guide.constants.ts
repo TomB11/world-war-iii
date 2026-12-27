@@ -14,9 +14,9 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
     steps: [
       {
         image: 'assets/guide/buy-units-treasury.jpg',
-        alt: 'Faction panel listing treasury, income and reserve',
+        alt: 'Flag, treasury and income in the top bar',
         title: 'Check your money',
-        text: 'The panel on the right shows your treasury and your income per turn.',
+        text: 'The top bar shows your treasury and, after the plus, your income per turn.',
       },
       {
         image: 'assets/guide/buy-units-shop.jpg',
@@ -32,12 +32,12 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
       },
       {
         image: 'assets/guide/buy-units-satisfaction.jpg',
-        alt: 'Public Spending box with the Raise Satisfaction button',
+        alt: 'Amount to spend and the Raise satisfaction button',
         title: 'Keep citizens happy',
         text: 'Satisfaction drops every turn. Spend money here to raise it.',
       },
     ],
-    tip: 'Drag the Economy window by its title bar, or close it, to see the map.',
+    tip: 'Hide the shop with the button next to Next phase to see the whole map.',
   },
   cyberAttack: {
     title: 'Cyber Attack',
@@ -45,9 +45,9 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
     steps: [
       {
         image: 'assets/guide/cyber-attack-actions.jpg',
-        alt: 'Cyber Attack panel with Hack, Influence and Upgrade Hack Level',
+        alt: 'Cyber attack panel with Hack, Influence and Raise hack level',
         title: 'Pick one action',
-        text: 'Hack, Influence or Upgrade Hack Level. The price is on the right.',
+        text: 'Hack, Influence or Raise hack level. The price is on the right.',
       },
       {
         image: 'assets/guide/cyber-attack-hack.jpg',
@@ -102,7 +102,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
         image: 'assets/guide/attack-moves-cancel.jpg',
         alt: 'List of attacks this turn with a Cancel button',
         title: 'Change your mind',
-        text: 'Every declared attack can be cancelled in the side panel.',
+        text: 'Every declared attack can be cancelled in the list below the map.',
       },
     ],
     tip: 'Missiles work alone or alongside an attack. Each destroys one unit at most, and missiles alone never capture a region.',
@@ -119,19 +119,19 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
       },
       {
         image: 'assets/guide/attack-missile.jpg',
-        alt: 'Combat board with an armed missile and the Roll Missile Dice button',
+        alt: 'Combat board with an armed missile and the Roll missile dice button',
         title: 'Missiles go first',
         text: 'Choose a missile and roll, once per launcher. Each hit destroys one defender.',
       },
       {
         image: 'assets/guide/attack-roll.jpg',
-        alt: 'Combat board with the Roll Attacker Dice button',
+        alt: 'Combat board with the Roll attacker dice button',
         title: 'Roll the dice',
         text: 'Each unit rolls one die and hits on its column number or less.',
       },
       {
         image: 'assets/guide/attack-casualties.jpg',
-        alt: 'Combat board asking the defender to remove two casualties',
+        alt: 'Combat board asking to remove the casualties',
         title: 'Remove casualties',
         text: 'Each hit costs one unit. Click the units to remove.',
       },
@@ -143,9 +143,9 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
       },
       {
         image: 'assets/guide/attack-advance.jpg',
-        alt: 'Red button counting two battles to resolve above Advance Phase',
+        alt: 'Battles left to resolve next to the Next phase button',
         title: 'Finish every battle',
-        text: 'The red button shows how many battles are left.',
+        text: 'The bottom bar shows how many battles are left.',
       },
     ],
     tip: 'Capturing a region by force lowers your Citizen Satisfaction.',
@@ -176,7 +176,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
         image: 'assets/guide/tactical-moves-cancel.jpg',
         alt: 'List of tactical moves this turn with a Cancel button',
         title: 'Take a move back',
-        text: 'Every move can be cancelled in the side panel.',
+        text: 'Every move can be cancelled in the list below the map.',
       },
     ],
     tip: 'Use this phase to guard your border and your capital before the enemy turn.',
@@ -187,9 +187,9 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
     steps: [
       {
         image: 'assets/guide/place-new-units-reserve.jpg',
-        alt: 'Deploy Units panel with the Tank card selected',
+        alt: 'Deploy units panel with the Tank card selected',
         title: 'Pick a unit',
-        text: 'Choose one from your Reserve in the side panel.',
+        text: 'Choose one from your Reserve below the map.',
       },
       {
         image: 'assets/guide/place-new-units-regions.jpg',
@@ -224,19 +224,19 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
       },
       {
         image: 'assets/guide/collect-income-satisfaction.jpg',
-        alt: 'Satisfaction gauge highlighted in the header',
+        alt: 'Satisfaction gauge highlighted in the top bar',
         title: 'Satisfaction matters',
         text: 'The gold zone adds bonus income. The red zone brings rebellion.',
       },
       {
         image: 'assets/guide/collect-income-stats.jpg',
-        alt: 'Faction panel listing treasury and income per turn',
+        alt: 'Treasury and income in the top bar',
         title: 'See your total',
-        text: 'The Income line is what you are about to receive.',
+        text: 'The number after the plus is what you are about to receive.',
       },
       {
         image: 'assets/guide/collect-income-end-turn.jpg',
-        alt: 'End Turn button',
+        alt: 'End turn button',
         title: 'End your turn',
         text: 'You get paid and the next faction plays.',
       },

@@ -1,16 +1,14 @@
 :host {
-  display: block;
+  display: flex;
+  max-width: 100%;
+  min-height: 0;
 }
 
 .cyber-panel__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-
-  h2 {
-    margin: 0;
-  }
+  flex-wrap: wrap;
+  gap: 6px 16px;
 }
 
 .cyber-panel__badge {
@@ -18,21 +16,19 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--wwiii-accent);
-  background: rgba(79, 184, 224, 0.12);
-  border: 1px solid var(--wwiii-accent);
+  background: color-mix(in srgb, var(--wwiii-accent) 16%, transparent);
   border-radius: 999px;
   white-space: nowrap;
 
   &--spent {
     color: var(--wwiii-text-dim);
-    background: rgba(255, 255, 255, 0.04);
-    border-color: var(--wwiii-border);
+    background: rgba(255, 255, 255, 0.07);
   }
 }
 
 .action-list {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }
@@ -43,20 +39,24 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
+  min-width: 210px;
+  flex: 1 1 0;
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: 15px;
+  letter-spacing: 0;
   font-weight: 600;
   text-align: left;
   color: var(--wwiii-text);
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
+  border-radius: 8px;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 
   &:hover:not(:disabled) {
+    color: var(--wwiii-text);
     border-color: var(--action-color);
+    box-shadow: none;
   }
 
   &:disabled {
@@ -101,28 +101,26 @@
 }
 
 .action-btn__cost {
-  padding: 2px 9px;
-  font-size: 12px;
-  color: var(--action-color);
-  border: 1px solid var(--action-color);
-  border-radius: 999px;
+  font-family: var(--wwiii-font-display);
+  font-size: 19px;
+  font-weight: 700;
 }
 
 .armed-hint {
   margin: 10px 0 0;
-  font-size: 12px;
-  color: var(--wwiii-accent);
+  font-size: 14px;
+  color: var(--wwiii-text);
 }
 
 .hack-level-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 14px;
+  margin-left: auto;
 }
 
 .hack-level-row__label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--wwiii-text-dim);
 }
 
@@ -145,7 +143,7 @@
 }
 
 .hack-level-row__value {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--wwiii-text-dim);
   white-space: nowrap;
 }

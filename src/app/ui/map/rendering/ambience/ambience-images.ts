@@ -1,6 +1,13 @@
+const images = new Map<string, HTMLImageElement>();
+
+/** Every picture is loaded once and then shared, so what the loading screen fetched is ready for the map at once. */
 export function loadImage(path: string): HTMLImageElement {
-  const image = new Image();
-  image.src = path;
+  let image = images.get(path);
+  if (!image) {
+    image = new Image();
+    image.src = path;
+    images.set(path, image);
+  }
   return image;
 }
 

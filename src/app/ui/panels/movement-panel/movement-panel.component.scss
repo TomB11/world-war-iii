@@ -1,24 +1,51 @@
 :host {
-  display: block;
+  display: flex;
+  max-width: 100%;
+  min-height: 0;
+}
+
+/* Lists side by side; the tray stays low and scrolls. */
+
+.wwiii-tray {
+  max-height: min(100%, 260px);
+}
+
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 32px;
+}
+
+.column {
+  min-width: 260px;
+  flex: 1 1 260px;
+}
+
+h2 {
+  margin-bottom: 8px;
 }
 
 /* Deploy: unit picker */
 
 .deploy-unit-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .deploy-unit-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px 6px;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 6px;
+  gap: 4px;
+  width: 92px;
+  padding: 8px 4px;
+  font-weight: 400;
+  letter-spacing: 0;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid transparent;
+  border-radius: 8px;
   color: var(--wwiii-text);
   transition: border-color 0.15s ease, background 0.15s ease;
 
@@ -28,7 +55,7 @@
 
   &--selected {
     border-color: var(--wwiii-accent);
-    background: rgba(79, 184, 224, 0.1);
+    background: color-mix(in srgb, var(--wwiii-accent) 20%, transparent);
   }
 }
 
@@ -36,12 +63,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 58px;
-  height: 58px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--wwiii-border);
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
 }
 
 .deploy-unit-card__name {
@@ -51,8 +72,9 @@
 }
 
 .deploy-unit-card__qty {
-  font-size: 11px;
-  color: var(--wwiii-text-dim);
+  font-family: var(--wwiii-font-display);
+  font-size: 17px;
+  font-weight: 700;
 }
 
 /* Pending click-to-place action (deploy or unload) */
@@ -64,8 +86,7 @@
   gap: 10px;
   margin-top: 12px;
   padding: 8px 10px;
-  background: rgba(79, 184, 224, 0.08);
-  border: 1px solid var(--wwiii-accent);
+  background: color-mix(in srgb, var(--wwiii-accent) 16%, transparent);
   border-radius: 6px;
 
   .hint {
@@ -119,7 +140,7 @@
 
 .unit-row {
   padding: 8px 0;
-  border-top: 1px solid var(--wwiii-border);
+  border-top: 1px solid var(--wwiii-hud-line);
   font-size: 13px;
 
   &:first-child {

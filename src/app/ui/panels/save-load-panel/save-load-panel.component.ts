@@ -6,7 +6,7 @@ import { AiStore } from '../../../state/ai/ai.store';
 import { SaveGameService } from '../../../services/save-game.service';
 
 /**
- * Header-level Save/Export/Import controls (PROJECT_RULES.txt section 40:
+ * The game menu at the end of the top bar: Save/Export/Import (PROJECT_RULES.txt section 40:
  * "Entire game state must be saved"). Save is a localStorage quick-save
  * consumed by MainMenuComponent's "Continue"; Export/Import round-trip the
  * same GameState through a downloaded JSON file for backups or moving a
@@ -17,6 +17,10 @@ import { SaveGameService } from '../../../services/save-game.service';
   selector: 'wwiii-save-load-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:pointerdown)': 'closeOnOutsidePress($event)',
+    '(document:keydown.escape)': 'open.set(false)',
+  },
   templateUrl: './save-load-panel.component.html',
   styleUrl: './save-load-panel.component.scss',
 })
@@ -30,8 +34,17 @@ export class SaveLoadPanelComponent {
 
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  protected readonly open = signal(false);
   protected readonly message = signal<string | null>(null);
   protected readonly messageIsError = signal(false);
+
+  protected closeOnOutsidePress(event: Event): void {
+    if (this.open() && event.target instanceof Node && !this.host.contains(event.target)) {
+      this.open.set(false);
+    }
+  }
 
   protected save(): void {
     if (this.gameCoreStore.saveGame()) {

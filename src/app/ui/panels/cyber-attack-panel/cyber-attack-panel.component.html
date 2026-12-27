@@ -1,11 +1,20 @@
 @if (gameCoreStore.activePlayer(); as player) {
-  <div class="wwiii-panel cyber-panel">
+  <div class="wwiii-hud wwiii-tray cyber-panel">
     <div class="cyber-panel__header">
-      <h2>Cyber Attack</h2>
+      <h2>Cyber attack</h2>
       @if (isCyberAttackPhase()) {
         <span class="cyber-panel__badge" [class.cyber-panel__badge--spent]="player.hasUsedCyberAttackThisTurn">
-          {{ player.hasUsedCyberAttackThisTurn ? 'Action used' : 'One action / turn' }}
+          {{ player.hasUsedCyberAttackThisTurn ? 'Action used' : 'One action per turn' }}
         </span>
+        <div class="hack-level-row">
+          <span class="hack-level-row__label">Hack level</span>
+          <div class="hack-level-track">
+            @for (level of hackLevelSteps(); track level) {
+              <span class="hack-level-track__pip" [class.hack-level-track__pip--filled]="level <= player.hackLevel"></span>
+            }
+          </div>
+          <span class="hack-level-row__value">{{ player.hackLevel }} / {{ hackLevelMax() }}</span>
+        </div>
       }
     </div>
 
@@ -42,7 +51,7 @@
           (click)="attemptUpgradeHackLevel(player.id)"
         >
           <span class="action-btn__icon">▲</span>
-          <span class="action-btn__label">Upgrade Hack Lv</span>
+          <span class="action-btn__label">Raise hack level</span>
           <span class="action-btn__cost"><wwiii-bitcoin-icon /> {{ hackUpgradeCost() }}</span>
         </button>
       </div>
@@ -50,16 +59,6 @@
       @if (armedHint(); as hint) {
         <p class="armed-hint">{{ hint }}</p>
       }
-
-      <div class="hack-level-row">
-        <span class="hack-level-row__label">Hack Level</span>
-        <div class="hack-level-track">
-          @for (level of hackLevelSteps(); track level) {
-            <span class="hack-level-track__pip" [class.hack-level-track__pip--filled]="level <= player.hackLevel"></span>
-          }
-        </div>
-        <span class="hack-level-row__value">{{ player.hackLevel }} / {{ hackLevelMax() }}</span>
-      </div>
     } @else {
       <p class="hint">Available during the Cyber Attack Phase.</p>
     }

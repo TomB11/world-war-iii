@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RulesEngine } from '../../../engine/rules-engine';
 import { BitcoinIconComponent } from '../../shared/bitcoin-icon/bitcoin-icon.component';
+import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 
 interface TreasuryEntry {
@@ -9,11 +10,11 @@ interface TreasuryEntry {
   readonly color: string;
   readonly treasury: number;
   readonly starCount: number;
-  readonly isActive: boolean;
+  readonly flagPath: string;
   readonly isEliminated: boolean;
 }
 
-/** Header strip showing every faction's current treasury and how many white-star (victory) regions it owns; the active faction is highlighted. */
+/** Top-bar strip with the treasury and white-star (victory) regions of every faction but the one playing, whose own are in TurnPanelComponent. */
 @Component({
   selector: 'wwiii-treasury-overview',
   standalone: true,
@@ -32,13 +33,13 @@ export class TreasuryOverviewComponent {
       return [];
     }
     const factions = this.gameCoreStore.factions();
-    return state.players.map((player) => ({
+    return state.players.filter((player) => player.id !== state.activePlayerId).map((player) => ({
       id: player.id,
       name: factions[player.factionId]?.name ?? player.displayName,
       color: factions[player.factionId]?.color ?? 'var(--wwiii-accent)',
       treasury: player.treasury,
       starCount: this.rules.getVictoryStarCount(state, player.id),
-      isActive: player.id === state.activePlayerId,
+      flagPath: getOwnerFlagPath(player.factionId),
       isEliminated: player.isEliminated,
     }));
   });

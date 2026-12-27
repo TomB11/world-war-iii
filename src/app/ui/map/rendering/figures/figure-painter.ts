@@ -19,6 +19,16 @@ import { foreshortening } from './figure-view.util';
 /** Draws one miniature with everything that moves around it: dust, wakes, contrails, rotors and shadows. */
 export class FigurePainter {
   private readonly sprites = new FigureSprites();
+
+  /** Call once the map is shown: figures then appear one by one instead of holding up a frame. */
+  paintGradually(): void {
+    this.sprites.paintGradually();
+  }
+
+  /** Whether a figure drawn since then had to be left out or shown in another size. */
+  missedSince(time: number): boolean {
+    return this.sprites.missedSince(time);
+  }
   private readonly dust = createPuff(FIGURE_COLORS.dust);
   private readonly foam = createPuff(FIGURE_COLORS.foam);
 

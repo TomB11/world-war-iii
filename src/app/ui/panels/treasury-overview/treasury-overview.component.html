@@ -1,13 +1,12 @@
-<div class="treasury" aria-label="Faction treasuries and victory stars">
+<div class="treasury" aria-label="Treasuries and victory stars of the other factions">
   @for (entry of entries(); track entry.id) {
     <div
       class="treasury__item"
-      [class.treasury__item--active]="entry.isActive"
       [class.treasury__item--out]="entry.isEliminated"
       [style.--faction-color]="entry.color"
       [title]="entry.name + ': treasury ' + entry.treasury + ' BTC, white-star regions ' + entry.starCount"
     >
-      <span class="treasury__name">{{ entry.name }}</span>
+      <img class="treasury__flag" [src]="entry.flagPath" [alt]="entry.name" />
       <span class="treasury__values">
         <span class="treasury__amount"><wwiii-bitcoin-icon />{{ entry.treasury }}</span>
         <span class="treasury__stars">

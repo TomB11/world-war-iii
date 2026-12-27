@@ -1,24 +1,55 @@
 :host {
-  display: block;
-  margin-left: auto;
-}
-
-.save-load-panel {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: block;
 }
 
-.save-load-panel__file-input {
+.file-input {
   display: none;
 }
 
-p.rejection,
-p.result {
+.menu {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 16px);
   right: 0;
-  margin-top: 4px;
-  white-space: nowrap;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 200px;
+  padding: 6px;
+
+  button {
+    padding: 10px 12px;
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+
+    &:hover {
+      color: var(--wwiii-text);
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: none;
+    }
+  }
+
+  p {
+    margin: 4px 12px 8px;
+  }
+}
+
+.menu .menu__leave {
+  position: relative;
+  margin-top: 13px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -7px;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--wwiii-hud-line);
+  }
 }

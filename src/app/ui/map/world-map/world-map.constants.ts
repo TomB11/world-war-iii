@@ -1,3 +1,6 @@
+/** The map is shown after this long even if some figures are still missing. */
+export const MAX_PREPARATION_MS = 3000;
+
 /** Minimum pointer travel (px) before a canvas pointerdown is treated as a pan/drag instead of a click. */
 export const CLICK_DRAG_THRESHOLD_PX = 4;
 

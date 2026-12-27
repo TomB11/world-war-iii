@@ -1,5 +1,5 @@
 /** Pixel geometry of the magnifier lens over a manual page, relative to the page frame. */
-export interface ManualLens {
+export interface PageLens {
   readonly left: number;
   readonly top: number;
   readonly size: number;

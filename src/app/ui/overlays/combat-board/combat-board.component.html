@@ -6,7 +6,9 @@
 
         <div class="combat-board__title">
           <p class="combat-board__region">Battle of {{ regionLabel() }}</p>
-          <button type="button" class="combat-board__close" title="Close and return to the map" (click)="close()">✕</button>
+          <button type="button" class="wwiii-icon-btn combat-board__close" title="Close and return to the map" aria-label="Close and return to the map" (click)="close()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
         </div>
 
         <wwiii-battle-line
@@ -48,7 +50,7 @@
               </div>
             } @else if (pendingMissileRoll()) {
               <p class="combat-board__prompt">{{ armedMissileName() }} is armed. Roll to see if it hits.</p>
-              <button type="button" class="wwiii-battle-btn" (click)="rollMissile()">Roll Missile Dice</button>
+              <button type="button" class="wwiii-battle-btn" (click)="rollMissile()">Roll missile dice</button>
             } @else {
               <!-- Keyed by round, so the number stamps in again every time a new one starts. -->
               @for (current of [round()]; track current) {
@@ -62,7 +64,7 @@
 
             @if (combatStore.combatRejectionReason(); as reason) {
               <p class="combat-board__rejection">{{ reason }}</p>
-              <button type="button" class="wwiii-battle-btn" (click)="close()">Back to Map</button>
+              <button type="button" class="wwiii-battle-btn" (click)="close()">Back to map</button>
             }
           }
         </div>

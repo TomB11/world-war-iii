@@ -3,9 +3,8 @@ import { AudioService } from '../../../services/audio.service';
 import { UnitSoundService } from '../../../services/unit-sound.service';
 
 /**
- * Switches the background music or the unit sounds on/off. Shown as a round
- * icon button in the game header, or with `labelled` as a full-width text
- * button in the main menu.
+ * Switches the background music or the unit sounds on/off. An icon
+ * button in the game's top bar and in the main menu.
  */
 @Component({
   selector: 'wwiii-sound-toggle',
@@ -19,7 +18,6 @@ export class SoundToggleComponent {
   private readonly unitSoundService = inject(UnitSoundService);
 
   readonly channel = input<'music' | 'units'>('music');
-  readonly labelled = input(false);
 
   private readonly source = computed(() => (this.channel() === 'music' ? this.audioService : this.unitSoundService));
   private readonly channelName = computed(() => (this.channel() === 'music' ? 'music' : 'unit sounds'));

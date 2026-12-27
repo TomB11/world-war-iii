@@ -20,32 +20,29 @@
   --toast-color: var(--wwiii-accent);
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
-  box-sizing: border-box;
-  padding: 14px 16px 14px 14px;
-  background:
-    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0 6px, transparent 6px 12px),
-    var(--wwiii-bg-panel);
-  border: 2px solid var(--toast-color);
-  border-left-width: 8px;
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
-  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--toast-color) 70%, transparent));
-  font-size: 15px;
+  padding: 14px;
   color: var(--wwiii-text);
+  font-size: 15px;
+  background: color-mix(in srgb, var(--toast-color) 14%, #0e121b);
+  border: 1px solid color-mix(in srgb, var(--toast-color) 65%, transparent);
+  border-radius: 12px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
   pointer-events: auto;
   animation: wwiii-toast-in 0.25s ease-out;
 }
 
 .toast--error {
-  --toast-color: var(--wwiii-danger);
+  --toast-color: #e8645e;
   animation:
     wwiii-toast-in 0.25s ease-out,
     wwiii-toast-shake 0.4s 0.1s ease-in-out;
 }
 
+/* Not the accent, which is red for some factions and would read as an error. */
 .toast--info {
-  --toast-color: var(--wwiii-accent);
+  --toast-color: #4fb8e0;
 }
 
 .toast--warning {
@@ -56,13 +53,13 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   background: var(--toast-color);
   color: #000;
-  font-weight: 900;
-  font-size: 18px;
-  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  font-weight: 800;
+  font-size: 16px;
+  border-radius: 50%;
 }
 
 .toast__body {
@@ -74,22 +71,23 @@
 }
 
 .toast__title {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--toast-color);
+  color: color-mix(in srgb, var(--toast-color) 75%, white);
+  font-family: var(--wwiii-font-display);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .toast__count {
   margin-left: 6px;
   padding: 1px 6px;
-  background: var(--toast-color);
+  font-size: 15px;
   color: #000;
+  background: var(--toast-color);
+  border-radius: 6px;
 }
 
 .toast__text {
-  font-weight: 700;
   line-height: 1.35;
 }
 
@@ -98,8 +96,6 @@
   line-height: 1.35;
   color: var(--wwiii-text);
   opacity: 0.85;
-  padding-top: 6px;
-  border-top: 1px dashed var(--toast-color);
 
   strong {
     color: var(--toast-color);

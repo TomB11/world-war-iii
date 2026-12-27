@@ -1,0 +1,63 @@
+@if (active(); as player) {
+  <button
+    type="button"
+    class="progress wwiii-hud"
+    [attr.aria-expanded]="mapUiStore.victoryStarsShown()"
+    title="How to win"
+    (click)="toggle()"
+  >
+    <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 6.6 7.2.8-5.4 4.8 1.5 7.1L12 17.7l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6Z" /></svg>
+    <span class="progress__title">How to win</span>
+    @if (!isAllianceOnly()) {
+      <span class="progress__score">{{ player.name }} <b>{{ player.stars }}/{{ soloGoal() }}</b></span>
+    }
+    @for (alliance of alliances(); track alliance.teamId) {
+      <span class="progress__score progress__score--alliance">{{ alliance.name }} <b>{{ alliance.stars }}/{{ allianceGoal() }}</b></span>
+    }
+  </button>
+
+  @if (mapUiStore.victoryStarsShown()) {
+    <section class="details wwiii-hud" aria-label="How to win">
+      <p class="details__intro">
+        Capture regions with a white star. There are {{ starTotal() }} of them, now lit up on the map in the color of whoever holds them.
+      </p>
+
+      <h3>As an alliance: hold {{ allianceGoal() }} stars together</h3>
+      @for (alliance of alliances(); track alliance.teamId) {
+        <div class="row">
+          <span class="row__name">{{ alliance.name }}</span>
+          <span class="bar" aria-hidden="true">
+            @for (member of alliance.members; track member.id) {
+              <span [style.width.%]="(member.stars / allianceGoal()) * 100" [style.background]="member.color"></span>
+            }
+          </span>
+          <b>{{ alliance.stars }}/{{ allianceGoal() }}</b>
+        </div>
+      }
+
+      @if (isAllianceOnly()) {
+        <p class="details__note">A single faction has already won on its own, so only an alliance victory still ends the war.</p>
+      } @else {
+        <h3>Or on your own: hold {{ soloGoal() }} stars as one faction</h3>
+        @for (faction of factions(); track faction.id) {
+          <div class="row" [class.row--active]="faction.isActive">
+            <span class="row__name"><img [src]="faction.flagPath" alt="" />{{ faction.name }}</span>
+            <span class="bar" aria-hidden="true">
+              <span [style.width.%]="(faction.stars / soloGoal()) * 100" [style.background]="faction.color"></span>
+            </span>
+            <b>{{ faction.stars }}/{{ soloGoal() }}</b>
+          </div>
+        }
+      }
+
+      <h3>Stars your alliance can still take</h3>
+      <div class="targets">
+        @for (target of targets(); track target.id) {
+          <button type="button" [title]="'Show ' + target.name + ' on the map'" (click)="showRegion(target.id)">
+            <img [src]="target.flagPath" alt="" />{{ target.name }}
+          </button>
+        }
+      </div>
+    </section>
+  }
+}

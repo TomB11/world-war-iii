@@ -1,0 +1,11 @@
+<img class="setup__scene" [src]="background()" alt="" />
+<main class="setup">
+  <header class="setup__header">
+    <button type="button" class="setup__back" title="Back" aria-label="Back" (click)="back.emit()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+    </button>
+    <h1>{{ heading() }}</h1>
+  </header>
+  <div class="setup__content"><ng-content /></div>
+  <ng-content select="[setupAction]" />
+</main>
