@@ -32,7 +32,11 @@ export class RegionLifeRenderer {
     if (region) {
       const shape = this.shapes.cutOut(region.id);
       const unitsPerPixel = { x: this.mapWidth / this.shapes.width, y: this.mapHeight / this.shapes.height };
-      this.areas.set(region.id, shape && regionPatrolArea(shape, unitsPerPixel, this.toMap(region.position)));
+      const isForeign = ({ x, y }: MapPoint): boolean => {
+        const regionId = this.shapes.regionIdAt(x / unitsPerPixel.x, y / unitsPerPixel.y);
+        return regionId !== null && regionId !== region.id;
+      };
+      this.areas.set(region.id, shape && regionPatrolArea(shape, unitsPerPixel, this.toMap(region.position), isForeign));
       return true;
     }
     const seaZone = seaZones.find(({ id }) => !this.areas.has(id));

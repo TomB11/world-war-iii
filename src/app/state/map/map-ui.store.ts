@@ -116,7 +116,7 @@ export const MapUiStore = signalStore(
       movableUnitIds: computed<ReadonlySet<string>>(() => {
         const state = gameCoreStore.state();
         const player = gameCoreStore.activePlayer();
-        if (!state || !player) {
+        if (!state || !player || rules.isAiControlled(state, player.id, gameCoreStore.factions())) {
           return new Set();
         }
         if (state.phase !== 'attackMoves' && state.phase !== 'tacticalMoves') {
@@ -438,7 +438,7 @@ export const MapUiStore = signalStore(
       setVictoryStarsShown(victoryStarsShown: boolean): void {
         patchState(store, { victoryStarsShown });
       },
-      /** Flies the camera to a region or sea zone. */
+      /** Flies the camera to a region or sea zone, or back to the WHOLE_MAP. */
       showLocation(locationId: string): void {
         focusLocation(locationId);
       },

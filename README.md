@@ -103,7 +103,10 @@ https://tomb11.github.io/world-war-iii/.
   The AI plays through its factions' full turns automatically (buying units,
   choosing its Cyber/Political action, attacking, launching missile strikes,
   resolving combat, moving,
-  deploying reinforcements) and hands control back to the human with a
+  deploying reinforcements). The human watches it on the map: the camera flies
+  to every attack, battle and cyber operation with a caption underneath.
+  Playback has three speeds, and one faction or all of them (Esc) can be
+  skipped without changing what they do. The AI then hands control back with a
   single dismissable summary of everything it just did (with an icon per
   action, the units involved and the flags of the factions it hit), rather than
   interrupting with individual toasts for each action.

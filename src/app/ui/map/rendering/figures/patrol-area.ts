@@ -1,7 +1,7 @@
 import { MapPoint } from '../../../../interfaces/map-types';
 import { clamp } from '../../../../core/utils/math.util';
 import { RegionShape } from '../ambience/region-shapes';
-import { FLIGHT_RADIUS, PATROL_CELL, PATROL_DEPTHS, SHIP_CIRCLES } from './figure.constants';
+import { FLIGHT_RADIUS, FLIGHT_SHRINK_STEPS, PATROL_CELL, PATROL_DEPTHS, SHIP_CIRCLES } from './figure.constants';
 import { CellGrid, PatrolTrack, buildTrack, depthsOf, ellipseTrack, mainPiece, traceEdge } from './patrol-track.util';
 
 /** The routes units take while they stay at one location. */
@@ -11,8 +11,17 @@ export interface PatrolArea {
   readonly air: PatrolTrack;
 }
 
-/** Tracks that keep to the region's own land; `unitsPerPixel` is the size of the shape picture's pixels on the map. */
-export function regionPatrolArea(shape: RegionShape, unitsPerPixel: MapPoint, flag: MapPoint): PatrolArea | null {
+/**
+ * Tracks that keep to the region's own land; aircraft may also cross the sea.
+ * `unitsPerPixel` is the size of the shape picture's pixels on the map,
+ * `isForeign` tells whether a spot of the map belongs to another region.
+ */
+export function regionPatrolArea(
+  shape: RegionShape,
+  unitsPerPixel: MapPoint,
+  flag: MapPoint,
+  isForeign: (point: MapPoint) => boolean,
+): PatrolArea | null {
   const left = shape.x * unitsPerPixel.x;
   const top = shape.y * unitsPerPixel.y;
   const width = shape.width * unitsPerPixel.x;
@@ -45,7 +54,21 @@ export function regionPatrolArea(shape: RegionShape, unitsPerPixel: MapPoint, fl
   // The spread of the land; for an even area this circle takes up about half of it.
   const reach = (values: readonly number[], center: number): number =>
     clamp(Math.sqrt(average(values.map((value) => (value - center) ** 2))) * 1.35, FLIGHT_RADIUS.min, FLIGHT_RADIUS.max);
-  return { surface, air: ellipseTrack(middle, reach(xs, middle.x), reach(ys, middle.y) * 0.8) };
+  const inlandCell = depths.indexOf(deepest);
+  const inland = toMap({ x: inlandCell % grid.columns, y: Math.floor(inlandCell / grid.columns) });
+  const radius = { x: reach(xs, middle.x), y: reach(ys, middle.y) * 0.8 };
+  return { surface, air: flightTrack([middle, flag, inland], radius, isForeign) };
+}
+
+/** The widest circle around one of the centers that stays clear of other regions, or else the one that crosses them least. */
+function flightTrack(centers: readonly MapPoint[], radius: MapPoint, isForeign: (point: MapPoint) => boolean): PatrolTrack {
+  const [first, ...others] = FLIGHT_SHRINK_STEPS.flatMap((share) =>
+    centers.map((center) => ellipseTrack(center, radius.x * share, radius.y * share)),
+  ).map((track) => ({ track, crossings: track.points.filter(isForeign).length }));
+  if (!first) {
+    return ellipseTrack({ x: 0, y: 0 }, 0, 0);
+  }
+  return others.reduce((best, next) => (next.crossings < best.crossings ? next : best), first).track;
 }
 
 /** Circles around the sea zone's marker that never touch land; null while it is not known where the sea is. */

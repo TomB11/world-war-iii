@@ -44,6 +44,8 @@ import { pickTourStops, tourViewAt } from '../interaction/victory-tour.util';
 import { cityCenter } from '../rendering/landmark.util';
 import { MAP_BUILDINGS } from '../rendering/map-building-catalog';
 import { UnitSoundService } from '../../../services/unit-sound.service';
+import { AiPlaybackStore } from '../../../state/ai-playback/ai-playback.store';
+import { WHOLE_MAP } from '../../../state/ai-playback/ai-playback.constants';
 import { VictoryStore } from '../../../state/victory/victory.store';
 import { clampViewTransform } from '../interaction/clamp-view-transform.util';
 
@@ -84,6 +86,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   private readonly movementStore = inject(MovementStore);
   private readonly cyberAttackStore = inject(CyberAttackStore);
   protected readonly victoryStore = inject(VictoryStore);
+  private readonly aiPlaybackStore = inject(AiPlaybackStore);
   private readonly unitSoundService = inject(UnitSoundService);
 
   private readonly geometry = new MapGeometry(this.config);
@@ -321,6 +324,10 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   }
 
   private flyTo(locationId: string): void {
+    if (locationId === WHOLE_MAP) {
+      this.startFlight({ scale: 1, panX: 0, panY: 0 });
+      return;
+    }
     const position = untracked(
       () => this.gameCoreStore.regions()[locationId]?.position ?? this.gameCoreStore.seaZones()[locationId]?.position,
     );
@@ -329,7 +336,10 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
     const { mapViewBoxWidth: width, mapViewBoxHeight: height } = this.config;
     const scale = clamp(this.view.scale, FOCUS_MIN_SCALE, FOCUS_MAX_SCALE);
-    const to = focusViewOn({ x: position.x * width, y: position.y * height }, scale, width, height);
+    this.startFlight(focusViewOn({ x: position.x * width, y: position.y * height }, scale, width, height));
+  }
+
+  private startFlight(to: ViewTransform): void {
     if (this.ambientAnimationEnabled) {
       this.viewFlight = { from: this.view, to, startedAt: performance.now() };
       this.ensureAnimationLoopRunning();
@@ -339,11 +349,16 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  /** While AI turns are shown, the camera keeps up with their playback speed. */
+  private flightSpeed(): number {
+    return this.aiPlaybackStore.isPlaying() ? this.aiPlaybackStore.speed() : 1;
+  }
+
   private advanceViewFlight(now: number): void {
     if (!this.viewFlight) {
       return;
     }
-    const progress = clamp((now - this.viewFlight.startedAt) / FOCUS_DURATION_MS, 0, 1);
+    const progress = clamp(((now - this.viewFlight.startedAt) * this.flightSpeed()) / FOCUS_DURATION_MS, 0, 1);
     this.view = interpolateView(this.viewFlight.from, this.viewFlight.to, progress);
     if (progress >= 1) {
       this.viewFlight = null;

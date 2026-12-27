@@ -1,4 +1,4 @@
-import { Injectable, effect, inject } from '@angular/core';
+import { Injectable, effect, inject, untracked } from '@angular/core';
 import { GameCoreStore } from '../state/core/game-core.store';
 import { MapUiStore } from '../state/map/map-ui.store';
 import { CombatStore } from '../state/combat/combat.store';
@@ -6,10 +6,13 @@ import { MovementStore } from '../state/movement/movement.store';
 import { EconomyStore } from '../state/economy/economy.store';
 import { CyberAttackStore } from '../state/cyber/cyber-attack.store';
 import { AiStore } from '../state/ai/ai.store';
+import { AiPlaybackStore } from '../state/ai-playback/ai-playback.store';
+import { AI_BEAT_MS, MAX_WATCHED_CASUALTIES, WHOLE_MAP } from '../state/ai-playback/ai-playback.constants';
 import { routeTurnCycleEvents } from '../state/shared/route-turn-cycle-events';
-import { AiActionUnits } from '../models/ai-turn-summary.model';
+import { AiActionUnits, AiTurnAction } from '../models/ai-turn-summary.model';
 import { GamePhase, GameState } from '../models/game-state.model';
 import { AiAttackPlan, AiSealift, AiStrikePlan, AiTransportOrder } from '../models/ai-plan.model';
+import { AiBeat, AiScript } from '../interfaces/ai-beat';
 import { AiContext } from '../interfaces/ai-context';
 import { AiDecisionEngine } from '../engine/ai/ai-decision-engine';
 import { RulesEngine } from '../engine/rules-engine';
@@ -29,12 +32,13 @@ const MAX_COMBAT_STEPS_PER_REGION = 200;
  * Solo Command Mode orchestrator: drives every AI-controlled faction's full
  * turn using ONLY each feature store's existing public dispatch methods —
  * never bypassing the Command pattern, exactly like a human UI action would.
- * GameCoreStore.dispatch() is fully synchronous, so a whole back-to-back run
- * of AI factions completes within one JS task: near-instant, then presented
- * to the human as a single dismissable per-faction summary
+ * The turns are written as a script (AiScript) that pauses at every moment
+ * worth watching, so the human sees them happen on the map
+ * (AiPlaybackStore / AiPlaybackComponent). Skipping runs the rest of the same
+ * script without pauses, so it never changes what the AI does. Afterwards
+ * everything is listed in a single dismissable per-faction summary
  * (AiStore.narrateAiAction / beginAiTurnLog / finishAiTurnLog /
- * AiTurnSummaryComponent) they review at their own pace before continuing —
- * not transient toasts, and not animated step-by-step.
+ * AiTurnSummaryComponent).
  *
  * Provided in root and force-instantiated once from GameScreenComponent
  * (same pattern GameStore itself already uses) so its constructor effect()
@@ -51,51 +55,127 @@ export class AiTurnService {
   private readonly aiStore = inject(AiStore);
   private readonly decisionEngine = new AiDecisionEngine();
   private readonly rules = new RulesEngine();
-  private running = false;
+  private readonly playback = inject(AiPlaybackStore);
+  /** The AI turns being played, paused at a beat between two timeouts; null when no AI is on turn. */
+  private script: AiScript | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     effect(() => {
       this.gameCoreStore.state();
-      if (!this.running && this.gameCoreStore.victoryStatus() === null && this.aiStore.isActivePlayerAiControlled()) {
-        this.runAiTurns();
+      const isAiOnTurn = this.gameCoreStore.victoryStatus() === null && this.aiStore.isActivePlayerAiControlled();
+      if (this.playback.isMapReady() && isAiOnTurn) {
+        untracked(() => this.start());
       }
     });
   }
 
-  /**
-   * Drives consecutive AI factions' turns back-to-back until control reaches a
-   * human player, then hands the human a single dismissable summary of
-   * everything every AI faction just did. Stops between phases as soon as
-   * someone wins; if the player chooses to play on, the constructor's effect
-   * resumes here and the log carries on where it left off.
-   */
-  private runAiTurns(): void {
-    this.running = true;
+  /** Plays the rest of the shown faction's turn at once and goes on with the next one. */
+  skipPlayer(): void {
+    if (this.script) {
+      this.playback.skipPlayer();
+      this.resume();
+    }
+  }
+
+  /** Plays the rest of all AI turns at once. */
+  skipAll(): void {
+    if (this.script) {
+      this.playback.skipAll();
+      this.resume();
+    }
+  }
+
+  /** Drops the turns being played, for when their game is left. */
+  stop(): void {
+    clearTimeout(this.timer);
+    this.script = null;
+    this.playback.end();
+  }
+
+  private start(): void {
+    if (this.script) {
+      return;
+    }
+    this.script = this.aiTurns();
+    this.playback.begin();
+    this.resume();
+  }
+
+  /** Runs the script up to the next beat that is to be watched, or to its end. */
+  private resume(): void {
+    clearTimeout(this.timer);
     try {
-      let dispatches = 0;
-      while (dispatches < MAX_DISPATCHES_PER_TRIGGER) {
-        const state = this.gameCoreStore.state();
-        if (!state || this.gameCoreStore.victoryStatus() !== null || !this.aiStore.isActivePlayerAiControlled()) {
+      while (this.script) {
+        const step = this.script.next();
+        if (step.done) {
+          this.finish();
           return;
         }
-        this.runPhaseStep(state.activePlayerId, state.phase);
-        dispatches += 1;
+        const holdMs = this.playback.show(step.value);
+        if (holdMs > 0) {
+          this.timer = setTimeout(() => this.resume(), holdMs);
+          return;
+        }
       }
-      const stuckState = this.gameCoreStore.state();
-      if (stuckState) {
-        // eslint-disable-next-line no-console
-        console.error(
-          `[AiTurnService] Hit the ${MAX_DISPATCHES_PER_TRIGGER}-dispatch cap for player "${stuckState.activePlayerId}" without reaching a human turn — forcing endTurn.`,
-        );
-        this.endTurn(stuckState.activePlayerId);
-      }
-    } finally {
-      if (!this.aiStore.isActivePlayerAiControlled()) {
-        this.aiStore.finishAiTurnLog();
-        this.aiStore.beginAiTurnLog();
-      }
-      this.running = false;
+    } catch (error) {
+      this.finish();
+      throw error;
     }
+  }
+
+  private finish(): void {
+    this.script = null;
+    if (!this.aiStore.isActivePlayerAiControlled()) {
+      this.aiStore.finishAiTurnLog();
+      this.aiStore.beginAiTurnLog();
+    }
+    this.playback.end();
+  }
+
+  /**
+   * Consecutive AI factions' turns back-to-back until control reaches a
+   * human player, who then gets a single dismissable summary (see finish).
+   * Stops between phases as soon as someone wins; if the player chooses to
+   * play on, the constructor's effect resumes here and the log carries on
+   * where it left off.
+   */
+  private *aiTurns(): AiScript {
+    let dispatches = 0;
+    while (dispatches < MAX_DISPATCHES_PER_TRIGGER) {
+      const state = this.gameCoreStore.state();
+      if (!state || this.gameCoreStore.victoryStatus() !== null || !this.aiStore.isActivePlayerAiControlled()) {
+        return;
+      }
+      yield* this.runPhaseStep(state.activePlayerId, state.phase);
+      dispatches += 1;
+    }
+    const stuckState = this.gameCoreStore.state();
+    if (stuckState) {
+      // eslint-disable-next-line no-console
+      console.error(
+        `[AiTurnService] Hit the ${MAX_DISPATCHES_PER_TRIGGER}-dispatch cap for player "${stuckState.activePlayerId}" without reaching a human turn — forcing endTurn.`,
+      );
+      this.endTurn(stuckState.activePlayerId);
+    }
+  }
+
+  /** Records an action for the summary and shows it as the caption for `holdMs`. */
+  private *tell(playerId: string, action: AiTurnAction, holdMs: number, lookAt?: string): AiScript {
+    this.aiStore.narrateAiAction(playerId, action);
+    // The caption stands under the faction's name already.
+    const name = `${this.playerName(playerId)} `;
+    const text = action.message.startsWith(name) ? action.message.slice(name.length) : action.message;
+    yield this.beat(playerId, text.charAt(0).toUpperCase() + text.slice(1), holdMs, lookAt);
+  }
+
+  private beat(playerId: string, caption: string, holdMs: number, lookAt?: string): AiBeat {
+    return { playerId, caption, holdMs, lookAt };
+  }
+
+  private capitalOf(playerId: string): string | undefined {
+    const player = this.gameCoreStore.state()?.players.find(({ id }) => id === playerId);
+    return this.gameCoreStore.factions()[player?.factionId ?? '']?.capitalRegionId;
   }
 
   /** Runs `playerId` through GameCoreStore.advancePhase() and forwards the resulting events to every store whose reactToEvents cares — mirrors what a UI-driven AdvancePhaseBarComponent click does. */
@@ -120,25 +200,25 @@ export class AiTurnService {
     });
   }
 
-  private runPhaseStep(playerId: string, phase: GamePhase): void {
+  private *runPhaseStep(playerId: string, phase: GamePhase): AiScript {
     switch (phase) {
       case 'buyUnits':
-        this.runBuyUnits(playerId);
+        yield* this.runBuyUnits(playerId);
         return;
       case 'attackMoves':
-        this.runAttackMoves(playerId);
+        yield* this.runAttackMoves(playerId);
         return;
       case 'attack':
-        this.runAttackPhase(playerId);
+        yield* this.runAttackPhase(playerId);
         return;
       case 'tacticalMoves':
-        this.runTacticalMoves(playerId);
+        yield* this.runTacticalMoves(playerId);
         return;
       case 'placeNewUnits':
-        this.runPlaceNewUnits(playerId);
+        yield* this.runPlaceNewUnits(playerId);
         return;
       case 'cyberAttack':
-        this.runCyberAttack(playerId);
+        yield* this.runCyberAttack(playerId);
         return;
       case 'collectIncome':
         this.endTurn(playerId);
@@ -175,9 +255,10 @@ export class AiTurnService {
    * the map calls for (AiReinforcementPlanner), then surplus back into
    * Citizen Satisfaction.
    */
-  private runBuyUnits(playerId: string): void {
-    this.applyThreatIncrement(playerId);
-    this.applyDifficultyPerTurnBonus(playerId);
+  private *runBuyUnits(playerId: string): AiScript {
+    yield this.beat(playerId, 'Starts its turn.', AI_BEAT_MS.turnStart, this.capitalOf(playerId));
+    yield* this.applyThreatIncrement(playerId);
+    yield* this.applyDifficultyPerTurnBonus(playerId);
 
     const context = this.context(playerId);
     if (context) {
@@ -188,10 +269,10 @@ export class AiTurnService {
         this.economyStore.raiseCitizenSatisfaction(playerId, plan.publicSpending);
         const after = this.gameCoreStore.activePlayer()?.citizenSatisfaction ?? before;
         if (after > before) {
-          this.aiStore.narrateAiAction(playerId, {
+          yield* this.tell(playerId, {
             kind: 'spending',
             message: `${playerName} raised Citizen Satisfaction by ${after - before} (now ${after}).`,
-          });
+          }, AI_BEAT_MS.bonus);
         }
       }
       const bought: string[] = [];
@@ -203,11 +284,11 @@ export class AiTurnService {
         }
       }
       if (bought.length > 0) {
-        this.aiStore.narrateAiAction(playerId, {
+        yield* this.tell(playerId, {
           kind: 'purchase',
           message: `${playerName} bought ${this.formatUnitPurchases(bought)}.`,
           units: this.countUnits(bought),
-        });
+        }, AI_BEAT_MS.purchase);
       }
     }
     this.advancePhase(playerId);
@@ -220,7 +301,7 @@ export class AiTurnService {
    * aiConfig.totalWarActive flag, read later by runAttackMoves. Does nothing on
    * difficulties without the Threat Track (everything below Nightmare).
    */
-  private applyThreatIncrement(playerId: string): void {
+  private *applyThreatIncrement(playerId: string): AiScript {
     if (!this.aiStore.isThreatTrackEnabled()) {
       return;
     }
@@ -233,29 +314,30 @@ export class AiTurnService {
     switch (threshold.bonus) {
       case 'treasury':
         this.aiStore.grantFreeTreasury(playerId, threshold.amount ?? 0, 'Threat Track');
-        this.aiStore.narrateAiAction(playerId, {
+        yield* this.tell(playerId, {
           kind: 'treasury',
           message: `${playerName}'s Threat Track grants +${threshold.amount ?? 0} treasury.`,
-        });
+        }, AI_BEAT_MS.bonus);
         return;
       case 'freeCyberAttack': {
         const context = this.context(playerId);
         const targetPlayerId = context ? this.decisionEngine.pickHackTarget(context) : null;
         if (targetPlayerId) {
           const targetTreasuryBefore = context?.state.players.find((candidate) => candidate.id === targetPlayerId)?.treasury ?? 0;
+          yield this.beat(playerId, `Hacks ${this.playerName(targetPlayerId)}.`, AI_BEAT_MS.look, this.capitalOf(targetPlayerId));
           this.aiStore.freeCyberAttack(playerId, targetPlayerId);
-          this.narrateFreeCyberResult(playerId, targetPlayerId, targetTreasuryBefore, 'Threat Track');
+          yield* this.narrateFreeCyberResult(playerId, targetPlayerId, targetTreasuryBefore, 'Threat Track');
         }
         return;
       }
       case 'freeInfantry':
         if (threshold.unitId && threshold.quantity) {
           this.aiStore.grantFreeUnits(playerId, threshold.unitId, threshold.quantity);
-          this.aiStore.narrateAiAction(playerId, {
+          yield* this.tell(playerId, {
             kind: 'purchase',
             message: `${playerName}'s Threat Track grants ${threshold.quantity}x free units.`,
             units: [{ unitId: threshold.unitId, quantity: threshold.quantity }],
-          });
+          }, AI_BEAT_MS.bonus);
         }
         return;
       case 'freeMissileStrike': {
@@ -263,13 +345,14 @@ export class AiTurnService {
         const targetRegionId = context ? this.decisionEngine.pickMissileTarget(context) : null;
         if (context && targetRegionId) {
           const targetOwnerIds = this.hostileOwnerIds(context.state, targetRegionId, playerId);
+          yield this.beat(playerId, `Aims a missile at ${this.locationName(targetRegionId)}.`, AI_BEAT_MS.look, targetRegionId);
           this.aiStore.applyFreeMissileStrike(playerId, targetRegionId);
           const regionName = this.gameCoreStore.regions()[targetRegionId]?.name ?? targetRegionId;
-          this.aiStore.narrateAiAction(playerId, {
+          yield* this.tell(playerId, {
             kind: 'missile',
             message: `${playerName}'s Threat Track triggers a free missile strike on ${regionName}.`,
             targetOwnerIds,
-          });
+          }, AI_BEAT_MS.battleOutcome);
         }
         return;
       }
@@ -285,7 +368,7 @@ export class AiTurnService {
    * faction (PlayerState.aiTurnCounter, just bumped by applyThreatIncrement
    * above via IncrementThreatCommand).
    */
-  private applyDifficultyPerTurnBonus(playerId: string): void {
+  private *applyDifficultyPerTurnBonus(playerId: string): AiScript {
     const preset = this.aiStore.aiDifficultyPreset();
     if (!preset) {
       return;
@@ -302,8 +385,9 @@ export class AiTurnService {
         const targetPlayerId = context ? this.decisionEngine.pickHackTarget(context) : null;
         if (targetPlayerId) {
           const targetTreasuryBefore = context?.state.players.find((candidate) => candidate.id === targetPlayerId)?.treasury ?? 0;
+          yield this.beat(playerId, `Hacks ${this.playerName(targetPlayerId)}.`, AI_BEAT_MS.look, this.capitalOf(targetPlayerId));
           this.aiStore.freeCyberAttack(playerId, targetPlayerId);
-          this.narrateFreeCyberResult(playerId, targetPlayerId, targetTreasuryBefore, 'Nightmare difficulty');
+          yield* this.narrateFreeCyberResult(playerId, targetPlayerId, targetTreasuryBefore, 'Nightmare difficulty');
         }
       }
     }
@@ -313,7 +397,7 @@ export class AiTurnService {
    * One Cyber Attack action at most: whichever of influence, hack or sabotage
    * promises the best return this turn (planCyberAction), or none at all.
    */
-  private runCyberAttack(playerId: string): void {
+  private *runCyberAttack(playerId: string): AiScript {
     const context = this.context(playerId);
     const treasury = this.gameCoreStore.activePlayer()?.treasury ?? 0;
     const plan =
@@ -322,13 +406,13 @@ export class AiTurnService {
         : null;
     switch (plan?.action) {
       case 'hack':
-        this.performHack(playerId, plan.targetPlayerId);
+        yield* this.performHack(playerId, plan.targetPlayerId);
         break;
       case 'influence':
-        this.performInfluence(playerId, plan.targetRegionId);
+        yield* this.performInfluence(playerId, plan.targetRegionId);
         break;
       case 'sabotage':
-        this.performSabotage(playerId, plan.targetPlayerId, plan.targetRegionId);
+        yield* this.performSabotage(playerId, plan.targetPlayerId, plan.targetRegionId);
         break;
       case undefined:
         break;
@@ -336,35 +420,38 @@ export class AiTurnService {
     this.advancePhase(playerId);
   }
 
-  private performHack(playerId: string, targetPlayerId: string): void {
+  private *performHack(playerId: string, targetPlayerId: string): AiScript {
+    yield this.beat(playerId, `Hacks ${this.playerName(targetPlayerId)}.`, AI_BEAT_MS.look, this.capitalOf(targetPlayerId));
     this.cyberAttackStore.hack(playerId, targetPlayerId);
     const outcome = this.cyberAttackStore.cyberAttackResultMessage() ?? 'Hack result unavailable.';
-    this.aiStore.narrateAiAction(playerId, {
+    yield* this.tell(playerId, {
       kind: 'hack',
       message: `Hack against ${this.playerName(targetPlayerId)}: ${outcome}`,
       targetOwnerIds: [targetPlayerId],
-    });
+    }, AI_BEAT_MS.cyber);
   }
 
-  private performInfluence(playerId: string, targetRegionId: string): void {
+  private *performInfluence(playerId: string, targetRegionId: string): AiScript {
     const state = this.gameCoreStore.state();
     const targetOwnerIds = state ? this.hostileOwnerIds(state, targetRegionId, playerId) : [];
+    yield this.beat(playerId, `Seeks influence in ${this.locationName(targetRegionId)}.`, AI_BEAT_MS.look, targetRegionId);
     this.cyberAttackStore.politicalInfluence(playerId, targetRegionId);
     const outcome = this.cyberAttackStore.cyberAttackResultMessage() ?? 'Influence result unavailable.';
-    this.aiStore.narrateAiAction(playerId, {
+    yield* this.tell(playerId, {
       kind: 'influence',
       message: `Political Influence in ${this.locationName(targetRegionId)}: ${outcome}`,
       targetOwnerIds,
-    });
+    }, AI_BEAT_MS.cyber);
   }
 
-  private performSabotage(playerId: string, targetPlayerId: string, targetRegionId: string): void {
+  private *performSabotage(playerId: string, targetPlayerId: string, targetRegionId: string): AiScript {
+    yield this.beat(playerId, `Sabotages ${this.locationName(targetRegionId)}.`, AI_BEAT_MS.look, targetRegionId);
     this.aiStore.aiSabotage(playerId, targetPlayerId, targetRegionId);
-    this.aiStore.narrateAiAction(playerId, {
+    yield* this.tell(playerId, {
       kind: 'sabotage',
       message: `${this.playerName(playerId)} sabotages ${this.locationName(targetRegionId)}, owned by ${this.playerName(targetPlayerId)}.`,
       targetOwnerIds: [targetPlayerId],
-    });
+    }, AI_BEAT_MS.cyber);
   }
 
   /**
@@ -373,7 +460,7 @@ export class AiTurnService {
    * by air and by sea are weighed together, so a landing can join a land
    * attack on the same target (AiAttackPlanner).
    */
-  private runAttackMoves(playerId: string): void {
+  private *runAttackMoves(playerId: string): AiScript {
     const attemptedTargetIds = new Set<string>();
     let captures = 0;
     for (let attack = 0; ; attack += 1) {
@@ -386,18 +473,18 @@ export class AiTurnService {
         break;
       }
       attemptedTargetIds.add(plan.targetId);
-      if (this.executeAttack(playerId, plan)) {
+      if (yield* this.executeAttack(playerId, plan)) {
         captures += 1;
       }
     }
-    this.launchStrikes(playerId);
+    yield* this.launchStrikes(playerId);
     this.advancePhase(playerId);
   }
 
   /** Fires the missiles no ground attack needed at whatever they hurt most; several may hit the same region. */
-  private launchStrikes(playerId: string): void {
+  private *launchStrikes(playerId: string): AiScript {
     for (let plan = this.nextStrike(playerId); plan; plan = this.nextStrike(playerId)) {
-      if (!this.declareStrike(playerId, plan.launcherId, plan.targetId)) {
+      if (!(yield* this.declareStrike(playerId, plan.launcherId, plan.targetId))) {
         return;
       }
     }
@@ -409,29 +496,30 @@ export class AiTurnService {
   }
 
   /** Declares one missile strike; returns whether it was accepted. */
-  private declareStrike(playerId: string, launcherId: string, targetId: string): boolean {
+  private *declareStrike(playerId: string, launcherId: string, targetId: string): AiScript<boolean> {
     const state = this.gameCoreStore.state();
     this.movementStore.attackRegion(playerId, launcherId, targetId);
     const isDeclared = this.gameCoreStore.state()?.missileDeclarations[targetId]?.includes(launcherId) === true;
     if (isDeclared && state) {
-      this.aiStore.narrateAiAction(playerId, {
+      yield* this.tell(playerId, {
         kind: 'missile',
         message: `Aimed a missile at ${this.locationName(targetId)}.`,
         targetOwnerIds: this.hostileOwnerIds(state, targetId, playerId),
         units: this.countUnits(state.units.filter((unit) => unit.id === launcherId).map((unit) => unit.unitId)),
-      });
+      }, AI_BEAT_MS.strike, targetId);
     }
     return isDeclared;
   }
 
   /** Carries out one attack plan; returns whether any unit actually got there. */
-  private executeAttack(playerId: string, plan: AiAttackPlan): boolean {
+  private *executeAttack(playerId: string, plan: AiAttackPlan): AiScript<boolean> {
     const stateBefore = this.gameCoreStore.state();
     if (!stateBefore) {
       return false;
     }
+    yield this.beat(playerId, `Attacks ${this.locationName(plan.targetId)}.`, AI_BEAT_MS.look, plan.targetId);
     for (const launcherId of plan.strikeLauncherIds) {
-      this.declareStrike(playerId, launcherId, plan.targetId);
+      yield* this.declareStrike(playerId, launcherId, plan.targetId);
     }
     for (const unitId of plan.unitIds) {
       this.movementStore.attackRegion(playerId, unitId, plan.targetId);
@@ -446,7 +534,7 @@ export class AiTurnService {
     if (arrived.length === 0) {
       return false;
     }
-    this.narrateAttack(
+    yield* this.narrateAttack(
       playerId,
       stateBefore,
       plan.targetId,
@@ -475,23 +563,23 @@ export class AiTurnService {
   }
 
   /** `stateBefore` is the state from before the attack — an undefended region has already changed hands by now, so its previous owner is only known from there. */
-  private narrateAttack(
+  private *narrateAttack(
     playerId: string,
     stateBefore: GameState,
     targetId: string,
     committedUnitIds: readonly string[],
     bySea: boolean,
-  ): void {
+  ): AiScript {
     const captured = this.gameCoreStore.regions()[targetId]?.ownerId === playerId;
     const unitCount = committedUnitIds.length;
-    this.aiStore.narrateAiAction(playerId, {
+    yield* this.tell(playerId, {
       kind: captured ? 'victory' : 'attack',
       message: `Attacked ${this.locationName(targetId)}${bySea ? ' from the sea' : ''} with ${unitCount} unit${unitCount === 1 ? '' : 's'}; ${
         captured ? 'captured it immediately' : 'combat is pending'
       }.`,
       targetOwnerIds: this.hostileOwnerIds(stateBefore, targetId, playerId),
       units: this.countUnits(committedUnitIds),
-    });
+    }, AI_BEAT_MS.attack);
   }
 
   /**
@@ -502,17 +590,18 @@ export class AiTurnService {
    * same gate AdvancePhaseCommand already holds a human to, never bypassed.
    * Declared missiles are fired first, strongest one first.
    */
-  private runAttackPhase(playerId: string): void {
+  private *runAttackPhase(playerId: string): AiScript {
     const state = this.gameCoreStore.state();
     if (state) {
       for (const regionId of this.rules.getContestedRegionIds(state, playerId, this.gameCoreStore.factions(), this.gameCoreStore.units())) {
-        this.resolveCombatInRegion(playerId, regionId);
+        yield this.beat(playerId, `Fights for ${this.locationName(regionId)}.`, AI_BEAT_MS.look, regionId);
+        yield* this.resolveCombatInRegion(playerId, regionId);
       }
     }
     this.advancePhase(playerId);
   }
 
-  private resolveCombatInRegion(playerId: string, regionId: string): void {
+  private *resolveCombatInRegion(playerId: string, regionId: string): AiScript {
     const unitCatalog = this.gameCoreStore.units();
     // Read before the first roll: afterwards the defenders may be dead and the region already ours.
     const stateBefore = this.gameCoreStore.state();
@@ -524,6 +613,7 @@ export class AiTurnService {
     const defendersBefore = (stateBefore?.units ?? []).filter(
       (unit) => unit.regionId === regionId && unit.ownerId !== playerId && this.rules.isCombatParticipant(unit, unitCatalog),
     ).length;
+    let watchedCasualties = 0;
     for (let step = 0; step < MAX_COMBAT_STEPS_PER_REGION; step += 1) {
       const state = this.gameCoreStore.state();
       if (!state) {
@@ -561,9 +651,9 @@ export class AiTurnService {
       const isStrikePending = this.rules.isStandaloneStrikePending(state, regionId, playerId, unitCatalog, factions);
       if ((attackers.length === 0 || defenders.length === 0) && !state.combats[regionId] && !isStrikePending) {
         if (isStandaloneStrike) {
-          this.narrateStrikeOutcome(playerId, regionId, defendersBefore - defenders.length, targetOwnerIds);
+          yield* this.narrateStrikeOutcome(playerId, regionId, defendersBefore - defenders.length, targetOwnerIds);
         } else {
-          this.narrateCombatOutcome(playerId, regionId, state, targetOwnerIds);
+          yield* this.narrateCombatOutcome(playerId, regionId, state, targetOwnerIds);
         }
         return;
       }
@@ -599,6 +689,11 @@ export class AiTurnService {
           this.combatStore.fireMissile(playerId, regionId);
           break;
       }
+      const isLoss = (this.gameCoreStore.state()?.units.length ?? 0) < state.units.length;
+      if (isLoss && watchedCasualties < MAX_WATCHED_CASUALTIES) {
+        watchedCasualties += 1;
+        yield this.beat(playerId, `Fights for ${this.locationName(regionId)}.`, AI_BEAT_MS.casualty);
+      }
     }
     // eslint-disable-next-line no-console
     console.error(
@@ -611,8 +706,9 @@ export class AiTurnService {
    * troops for an overseas landing next turn), then each land and air unit
    * goes where it protects or threatens the most (AiPositionBoard).
    */
-  private runTacticalMoves(playerId: string): void {
-    const ownShipIds = (this.gameCoreStore.state()?.units ?? [])
+  private *runTacticalMoves(playerId: string): AiScript {
+    const unitsBefore = this.gameCoreStore.state()?.units;
+    const ownShipIds = (unitsBefore ?? [])
       .filter((unit) => unit.ownerId === playerId && this.gameCoreStore.units()[unit.unitId]?.category === 'naval')
       .map((unit) => unit.id);
     for (const shipId of ownShipIds) {
@@ -637,6 +733,9 @@ export class AiTurnService {
     const context = this.context(playerId);
     for (const move of context ? this.decisionEngine.planTacticalMoves(context) : []) {
       this.movementStore.moveUnit(playerId, move.unitId, move.regionId);
+    }
+    if (this.gameCoreStore.state()?.units !== unitsBefore) {
+      yield this.beat(playerId, 'Regroups its forces.', AI_BEAT_MS.regroup, WHOLE_MAP);
     }
     this.advancePhase(playerId);
   }
@@ -669,7 +768,7 @@ export class AiTurnService {
   }
 
   /** Deploys the Reserve where it is needed most; whatever no factory has room for waits for the next turn. */
-  private runPlaceNewUnits(playerId: string): void {
+  private *runPlaceNewUnits(playerId: string): AiScript {
     const context = this.context(playerId);
     const deployments = new Map<string, Map<string, number>>();
     const deployedUnitIds: string[] = [];
@@ -684,6 +783,7 @@ export class AiTurnService {
       }
     }
 
+    const [firstDestinationId] = deployments.keys();
     if (deployedUnitIds.length > 0) {
       const details = [...deployments].flatMap(([destinationId, byUnit]) =>
         [...byUnit].map(
@@ -691,11 +791,11 @@ export class AiTurnService {
             `${quantity}x ${this.gameCoreStore.units()[unitId]?.name ?? unitId} at ${this.locationName(destinationId)}`,
         ),
       );
-      this.aiStore.narrateAiAction(playerId, {
+      yield* this.tell(playerId, {
         kind: 'deploy',
         message: `Placed reinforcements: ${details.join(', ')}.`,
         units: this.countUnits(deployedUnitIds),
-      });
+      }, AI_BEAT_MS.deploy, firstDestinationId);
     }
     this.advancePhase(playerId);
   }
@@ -727,48 +827,48 @@ export class AiTurnService {
       .join(', ');
   }
 
-  private narrateFreeCyberResult(
+  private *narrateFreeCyberResult(
     playerId: string,
     targetPlayerId: string,
     targetTreasuryBefore: number,
     source: string,
-  ): void {
+  ): AiScript {
     const state = this.gameCoreStore.state();
     const targetTreasuryAfter =
       state?.players.find((candidate) => candidate.id === targetPlayerId)?.treasury ?? targetTreasuryBefore;
     const targetName = state?.players.find((candidate) => candidate.id === targetPlayerId)?.displayName ?? targetPlayerId;
     const stolen = targetTreasuryBefore - targetTreasuryAfter;
     const outcome = stolen > 0 ? `succeeded and stole ${stolen} treasury` : 'failed';
-    this.aiStore.narrateAiAction(playerId, {
+    yield* this.tell(playerId, {
       kind: 'hack',
       message: `${source} cyber attack against ${targetName} ${outcome}.`,
       targetOwnerIds: [targetPlayerId],
-    });
+    }, AI_BEAT_MS.cyber);
   }
 
-  private narrateStrikeOutcome(
+  private *narrateStrikeOutcome(
     playerId: string,
     regionId: string,
     destroyed: number,
     targetOwnerIds: readonly string[],
-  ): void {
+  ): AiScript {
     const target = this.locationName(regionId);
-    this.aiStore.narrateAiAction(playerId, {
+    yield* this.tell(playerId, {
       kind: 'missile',
       message:
         destroyed > 0
           ? `Missile strike on ${target} destroyed ${destroyed} unit${destroyed === 1 ? '' : 's'}.`
           : `Missile strike on ${target} destroyed nothing.`,
       targetOwnerIds,
-    });
+    }, AI_BEAT_MS.battleOutcome);
   }
 
-  private narrateCombatOutcome(
+  private *narrateCombatOutcome(
     playerId: string,
     regionId: string,
     state: GameState,
     targetOwnerIds: readonly string[],
-  ): void {
+  ): AiScript {
     const locationName = this.locationName(regionId);
     if (state.seaZones[regionId] !== undefined) {
       const enemyShipsRemain = state.units.some(
@@ -777,22 +877,22 @@ export class AiTurnService {
           unit.ownerId !== playerId &&
           this.rules.isCombatParticipant(unit, this.gameCoreStore.units()),
       );
-      this.aiStore.narrateAiAction(playerId, {
+      yield* this.tell(playerId, {
         kind: enemyShipsRemain ? 'defeat' : 'victory',
         message: enemyShipsRemain
           ? `Attack in ${locationName} failed; the enemy fleet held its position.`
           : `Attack in ${locationName} succeeded; the enemy fleet was destroyed.`,
         targetOwnerIds,
-      });
+      }, AI_BEAT_MS.battleOutcome);
       return;
     }
     const captured = state.regions[regionId]?.ownerId === playerId;
-    this.aiStore.narrateAiAction(playerId, {
+    yield* this.tell(playerId, {
       kind: captured ? 'victory' : 'defeat',
       message: captured
         ? `Attack on ${locationName} succeeded and the region was captured.`
         : `Attack on ${locationName} failed; the region was not captured.`,
       targetOwnerIds,
-    });
+    }, AI_BEAT_MS.battleOutcome);
   }
 }

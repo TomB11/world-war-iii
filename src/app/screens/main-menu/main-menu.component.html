@@ -18,9 +18,7 @@
         <button type="button" class="menu__main" (click)="startGame()"><span>New game</span></button>
       }
       <button type="button" class="menu__item" (click)="saveFileInput.click()">Load from file</button>
-      <button type="button" class="menu__item" (click)="openViewer.set('manual')">Manual</button>
-      <button type="button" class="menu__item" (click)="openViewer.set('prologue')">Prologue</button>
-      <button type="button" class="menu__item" (click)="exit()">Quit</button>
+      <button type="button" class="menu__item" (click)="isPrologueOpen.set(true)">Prologue</button>
     </nav>
 
     <input #saveFileInput type="file" accept="application/json" hidden (change)="onSaveFileSelected($event)" />
@@ -28,13 +26,8 @@
 
   <wwiii-sound-toggle class="menu__music" />
 
-  @switch (openViewer()) {
-    @case ('manual') {
-      <wwiii-page-viewer heading="Manual" [pages]="manualPages" (closed)="openViewer.set(null)" />
-    }
-    @case ('prologue') {
-      <wwiii-page-viewer heading="Prologue" [pages]="prologuePages" (closed)="openViewer.set(null)" />
-    }
+  @if (isPrologueOpen()) {
+    <wwiii-prologue (closed)="isPrologueOpen.set(false)" (warStarted)="startGame()" />
   }
 
   @if (notice(); as message) {

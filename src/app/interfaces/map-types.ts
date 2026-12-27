@@ -10,6 +10,7 @@ export interface ViewTransform {
 /** A one-shot request for the map to pan/zoom to a region or sea zone; `id` grows with each request. */
 export interface MapFocusRequest {
   readonly id: number;
+  /** A region or sea zone, or WHOLE_MAP. */
   readonly locationId: string;
 }
 

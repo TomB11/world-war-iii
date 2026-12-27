@@ -27,6 +27,8 @@ import { TreasuryOverviewComponent } from '../../ui/panels/treasury-overview/tre
 import { SaveLoadPanelComponent } from '../../ui/panels/save-load-panel/save-load-panel.component';
 import { SoundToggleComponent } from '../../ui/shared/sound-toggle/sound-toggle.component';
 import { GameCoreStore } from '../../state/core/game-core.store';
+import { AiPlaybackStore } from '../../state/ai-playback/ai-playback.store';
+import { AiPlaybackComponent } from '../../ui/overlays/ai-playback/ai-playback.component';
 import { AiStore } from '../../state/ai/ai.store';
 import { CombatStore } from '../../state/combat/combat.store';
 import { EconomyStore } from '../../state/economy/economy.store';
@@ -58,6 +60,7 @@ import { FACTION_ACCENTS } from './faction-accents.constants';
     VictoryBannerComponent,
     CombatBoardComponent,
     ToastHostComponent,
+    AiPlaybackComponent,
     AiTurnSummaryComponent,
     RebelCapitalAlertComponent,
     SubmarineEncounterComponent,
@@ -75,12 +78,13 @@ export class GameScreenComponent implements OnInit, OnDestroy {
   protected readonly gameCoreStore = inject(GameCoreStore);
   protected readonly phaseGuideStore = inject(PhaseGuideStore);
   protected readonly aiStore = inject(AiStore);
+  protected readonly aiPlayback = inject(AiPlaybackStore);
   protected readonly victoryStore = inject(VictoryStore);
   private readonly combatStore = inject(CombatStore);
   private readonly economyStore = inject(EconomyStore);
   protected readonly mapUiStore = inject(MapUiStore);
   private readonly saveGameService = inject(SaveGameService);
-  /** Unused directly — injecting forces AiTurnService's constructor (and its state-watching effect) to run for the lifetime of a game, exactly like GameCoreStore itself is force-instantiated here. */
+  /** Injecting also forces AiTurnService's constructor (and its state-watching effect) to run for the lifetime of a game, exactly like GameCoreStore itself is force-instantiated here. */
   private readonly aiTurnService = inject(AiTurnService);
 
   protected readonly mapPictures = inject(MapPicturesService);
@@ -89,6 +93,9 @@ export class GameScreenComponent implements OnInit, OnDestroy {
   protected readonly isGameStarted = signal(false);
   protected readonly isMapPrepared = signal(false);
   private isDestroyed = false;
+
+  /** The map fills the screen and its panels are away while the camera shows something. */
+  protected readonly isCinematic = computed(() => this.victoryStore.isTouring() || this.aiPlayback.isPlaying());
 
   private readonly rules = new RulesEngine();
 
@@ -131,7 +138,14 @@ export class GameScreenComponent implements OnInit, OnDestroy {
     this.isGameStarted.set(true);
   }
 
+  protected onMapPrepared(): void {
+    this.isMapPrepared.set(true);
+    this.aiPlayback.setMapReady(true);
+  }
+
   ngOnDestroy(): void {
     this.isDestroyed = true;
+    this.aiPlayback.setMapReady(false);
+    this.aiTurnService.stop();
   }
 }

@@ -1,5 +1,5 @@
 <div class="game-screen" [style.--wwiii-accent]="accent()">
-  <header class="game-screen__top" [class.game-screen__top--compact]="aiStore.isThreatTrackEnabled()">
+  <header class="game-screen__top" [attr.inert]="isCinematic() ? '' : null" [class.game-screen__top--compact]="aiStore.isThreatTrackEnabled()">
     <wwiii-turn-panel />
     <div class="game-screen__status" aria-label="Active player indicators">
       <wwiii-citizen-satisfaction-track />
@@ -38,14 +38,14 @@
     </div>
   </header>
 
-  <main class="game-screen__map" [class.game-screen__map--cinematic]="victoryStore.isTouring()">
+  <main class="game-screen__map" [class.game-screen__map--cinematic]="isCinematic()">
     @if (gameCoreStore.loadError(); as error) {
       <div class="game-screen__error">
         Failed to load game data: {{ error }}
       </div>
     } @else if (isGameStarted() && gameCoreStore.isLoaded()) {
-      <wwiii-world-map (prepared)="isMapPrepared.set(true)" />
-      @if (!victoryStore.isTouring()) {
+      <wwiii-world-map (prepared)="onMapPrepared()" />
+      @if (!isCinematic()) {
         <wwiii-victory-progress />
         <div class="game-screen__overlay">
           <wwiii-region-info-panel />
@@ -73,7 +73,7 @@
     }
   </main>
 
-  <footer class="game-screen__bottom">
+  <footer class="game-screen__bottom" [attr.inert]="isCinematic() ? '' : null">
     <wwiii-phase-stepper />
     <wwiii-advance-phase-bar />
   </footer>
@@ -83,8 +83,11 @@
   <wwiii-combat-board />
   <wwiii-phase-guide />
   <wwiii-toast-host />
+  <wwiii-ai-playback />
   <wwiii-ai-turn-summary />
-  <wwiii-rebel-capital-alert />
+  @if (!aiPlayback.isPlaying()) {
+    <wwiii-rebel-capital-alert />
+  }
   <wwiii-submarine-encounter />
   <wwiii-unit-quantity-picker />
   <wwiii-map-loading [progress]="mapPictures.progress()" [done]="isMapPrepared() || gameCoreStore.loadError() !== null" />

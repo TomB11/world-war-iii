@@ -1,4 +1,4 @@
-@if (phaseGuideStore.isOpen() && guide(); as currentGuide) {
+@if (phaseGuideStore.isOpen() && !isAiTurn() && guide(); as currentGuide) {
   <div class="wwiii-backdrop phase-guide" (click)="phaseGuideStore.close()">
     <div
       class="wwiii-hud wwiii-dialog phase-guide__card"
