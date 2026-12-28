@@ -773,7 +773,8 @@ unit has taken its place. A ship's move cannot be cancelled while units that
 landed from it afterwards are ashore.
 Loading is done by DRAGGING a unit onto the transport's sea zone on the map;
 there is no movement panel, only a small utility panel for Deploy (Place
-New Units) and Unload.
+New Units) and Unload. Cargo can also be DRAGGED from the ship to a
+highlighted coast, by its icon on the map or its card in the region panel.
 
 UNLOADING is phase-dependent. A land/support unit lands on a coast bordering
 the transport's sea zone for one movement point (the landing is its move for

@@ -776,7 +776,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   /**
    * Picks up one of the active player's own units under the pointer, if
    * any — only during a movement phase (Attack Moves or Tactical Moves),
-   * only a unit with moves remaining and not currently embarked. During
+   * only a unit with moves remaining; cargo of a ship is dragged ashore. During
    * Attack Moves the unit gets both plain move destinations and attack
    * targets (entering an enemy region is the "combat move"); during
    * Tactical Moves it gets move destinations only (friendly territory).
@@ -798,30 +798,10 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       (unit) =>
         unit.ownerId === state.activePlayerId &&
         hit.entry.instanceIds.includes(unit.id) &&
-        unit.transportedBy === null &&
         unit.movesRemaining > 0,
     );
-    const candidate = this.movementStore.leadUnitOf(candidates);
-    if (!candidate) {
-      return null;
-    }
-    const moveDestinations = this.movementStore.legalMoveDestinations(candidate.id);
-    const attackTargets =
-      state.phase === 'attackMoves' ? this.movementStore.legalAttackTargets(candidate.id) : [];
-    const loadTargets = new Map<string, string>();
-    for (const target of this.movementStore.loadableTransportTargets(candidate.id)) {
-      loadTargets.set(target.seaZoneId, target.transportId);
-    }
-    return {
-      unitInstanceId: candidate.id,
-      unitInstanceIds: candidates.map((unit) => unit.id),
-      unitId: candidate.unitId,
-      originId: hit.originId,
-      moveDestinations,
-      attackTargets,
-      unloadTargets: [],
-      loadTargets,
-    };
+    const lead = this.movementStore.leadUnitOf(candidates);
+    return lead && this.movementStore.unitDragOf(lead.id);
   }
 
   /** The unit type drawn under this point, whoever it belongs to. */

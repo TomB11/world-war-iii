@@ -25,7 +25,7 @@ describe('WorldMapComponent', () => {
         units: [unitInstance({ id: 'u1', unitId: 'infantry', ownerId: 'p1', regionId: 'home' })],
       }),
       factions: [faction({ id: 'p1', teamId: 'west' }), faction({ id: 'p2', teamId: 'east' })],
-      units: { infantry: unitDef({ id: 'infantry' }) },
+      units: { infantry: unitDef({ id: 'infantry' }), transport: unitDef({ id: 'transport', category: 'naval' }) },
       economyConfig: TEST_ECONOMY_CONFIG,
       aiStrategy: {} as unknown as InitialGameData['aiStrategy'],
       aiThreatTrack: {} as unknown as InitialGameData['aiThreatTrack'],
@@ -85,6 +85,50 @@ describe('WorldMapComponent', () => {
     release('pointerup', false);
     expect(unitLocation()).toBe('home');
     expect(isDragging()).toBeTrue();
+  });
+
+  it("lands a ship's cargo dragged by its icon at sea", async () => {
+    release('pointercancel');
+    const gameCoreStore = TestBed.inject(GameCoreStore);
+    const state = gameCoreStore.state();
+    if (!state) {
+      throw new Error('expected a loaded game');
+    }
+    await gameCoreStore.loadGame({
+      ...state,
+      seaZones: {
+        sea: { id: 'sea', label: '1', position: { x: 0.4, y: 0.7 }, neighbors: [], adjacentRegionIds: ['forward'] },
+      },
+      units: [
+        unitInstance({ id: 'cargo', unitId: 'infantry', ownerId: 'p1', regionId: 'sea', transportedBy: 'ship' }),
+        // Out of moves, so the only icon there to grab is the cargo.
+        unitInstance({ id: 'ship', unitId: 'transport', ownerId: 'p1', regionId: 'sea', movesRemaining: 0 }),
+      ],
+    });
+    TestBed.inject(MapUiStore).selectRegion('sea');
+    fixture.detectChanges();
+
+    const canvas = (fixture.nativeElement as HTMLElement).querySelector('canvas') as HTMLCanvasElement;
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const mouse = (type: string, x: number, y: number): boolean =>
+      canvas.dispatchEvent(
+        new PointerEvent(type, { clientX: left + x, clientY: top + y, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0 }),
+      );
+    const isHeld = (): boolean => canvas.classList.contains('unit-dragging');
+    for (let y = height / 2; y < height && !isHeld(); y += 5) {
+      for (let x = 0; x < width / 2 && !isHeld(); x += 5) {
+        mouse('pointerdown', x, y);
+        if (!isHeld()) {
+          mouse('pointercancel', x, y);
+        }
+      }
+    }
+    expect(isHeld()).toBeTrue();
+    mouse('pointerup', width / 2, height / 2);
+
+    const cargo = gameCoreStore.state()?.units.find(({ id }) => id === 'cargo');
+    expect(cargo?.regionId).toBe('forward');
+    expect(cargo?.transportedBy).toBeNull();
   });
 
   describe('on a touch screen', () => {
