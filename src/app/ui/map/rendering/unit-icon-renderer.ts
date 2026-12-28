@@ -26,6 +26,11 @@ import {
  */
 export type UnitIconLookup = (unitId: string, ownerId: string | null, color: string) => HTMLCanvasElement | null;
 
+/** The owner's faction color, or gray for an owner without a faction (neutral garrisons, rebels). */
+function ownerColor(factions: Readonly<Record<string, Faction>>, ownerId: string): string {
+  return factions[ownerId]?.color ?? '#888888';
+}
+
 /** One icon: all units of one type and one owner at a location. */
 export interface IconLayoutEntry {
   readonly ownerId: string;
@@ -200,7 +205,7 @@ function drawSideTints(
   context.clip();
   [...ownerByRow.values()].forEach((ownerId, row) => {
     const y = plate.y + row * rowHeight;
-    context.fillStyle = factions[ownerId]?.color ?? '#888888';
+    context.fillStyle = ownerColor(factions, ownerId);
     context.globalAlpha = UNIT_SIDE_TINT_OPACITY;
     context.fillRect(plate.x, y, plate.width, rowHeight);
     context.globalAlpha = 1;
@@ -248,7 +253,7 @@ export function drawUnitCluster(
   context.stroke();
 
   for (const entry of layout) {
-    const color = factions[entry.ownerId]?.color ?? '#888888';
+    const color = ownerColor(factions, entry.ownerId);
     drawUnitIcon(context, entry.unitId, entry.x, entry.y, iconSize, entry.ownerId, color, scale, getUnitIcon);
 
     const count = entry.instanceIds.length;

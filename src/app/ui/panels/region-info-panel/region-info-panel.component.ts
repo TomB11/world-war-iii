@@ -68,7 +68,7 @@ export class RegionInfoPanelComponent {
     if (!state || !regionId || entry.ownerId !== state.activePlayerId || !MOVEMENT_PHASES.includes(state.phase)) {
       return;
     }
-    const candidate = (this.gameCoreStore.unitsByRegion()[regionId] ?? []).find((u) =>
+    const candidates = (this.gameCoreStore.unitsByRegion()[regionId] ?? []).filter((u) =>
       instanceId
         ? u.id === instanceId && u.transportedBy === null && u.movesRemaining > 0
         : u.unitId === entry.unitId &&
@@ -76,6 +76,7 @@ export class RegionInfoPanelComponent {
           u.transportedBy === (transportId ?? null) &&
           u.movesRemaining > 0,
     );
+    const candidate = this.movementStore.leadUnitOf(candidates);
     if (!candidate) {
       return;
     }

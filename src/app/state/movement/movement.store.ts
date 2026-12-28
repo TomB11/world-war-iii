@@ -13,6 +13,7 @@ import { CancelMoveCommand } from '../../engine/commands/cancel-move.command';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { UnitDragState } from '../../interfaces/map-types';
+import { UnitInstance } from '../../models/unit-instance.model';
 import { MOVEMENT_PHASES } from '../../core/constants/game.constants';
 import { GameCoreStore } from '../core/game-core.store';
 import { MapUiStore } from '../map/map-ui.store';
@@ -327,7 +328,8 @@ export const MovementStore = signalStore(
       legalMoveDestinations(unitInstanceId: string): readonly string[] {
         const state = gameCoreStore.state();
         const unit = state ? rules.getUnitInstance(state, unitInstanceId) : null;
-        if (!state || !unit) {
+        // A unit that fought this turn stays put (MoveUnitCommand), so it is never offered with the rest of its stack.
+        if (!state || !unit || unit.hasFoughtThisTurn) {
           return [];
         }
         const isNavalRepositioning =
@@ -345,6 +347,22 @@ export const MovementStore = signalStore(
           return [];
         }
         return rules.getLegalAttackTargets(state, unit, gameCoreStore.units(), gameCoreStore.factions());
+      },
+      /**
+       * Which unit of a stack leads a drag, since the map shows that unit's
+       * targets: the first that can still attack (or, in Tactical Moves,
+       * still move), so one that already acted never hides what the others can do.
+       */
+      leadUnitOf(stack: readonly UnitInstance[]): UnitInstance | null {
+        const state = gameCoreStore.state();
+        const units = gameCoreStore.units();
+        const factions = gameCoreStore.factions();
+        const canAct = (unit: UnitInstance): boolean =>
+          state !== null &&
+          (state.phase === 'attackMoves'
+            ? rules.getLegalAttackTargets(state, unit, units, factions).length > 0
+            : !unit.hasFoughtThisTurn && rules.getTacticalMoveDestinations(state, unit, units, factions).length > 0);
+        return stack.find(canAct) ?? stack.find((unit) => !unit.hasFoughtThisTurn) ?? stack[0] ?? null;
       },
       /** Sea-zone drop targets that would load this unit onto a transport there (PROJECT_RULES.md section 30). */
       loadableTransportTargets(unitInstanceId: string): readonly { seaZoneId: string; transportId: string }[] {

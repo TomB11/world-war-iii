@@ -194,6 +194,71 @@ describe('MovementStore', () => {
     expect(movementStore.pendingUnitDrop()).toBeNull();
   });
 
+  it('leads a drag with the launcher that has not fired yet, so the second one can strike too', async () => {
+    const base = fakeInitialGameData();
+    const { movementStore, gameCoreStore } = setup(
+      fakeInitialGameData({
+        gameState: {
+          ...base.gameState,
+          phase: 'attackMoves',
+          players: [player({ id: 'p1', reserve: [{ unitId: 'missile-a', quantity: 2 }] }), player({ id: 'p2' })],
+          units: [
+            unitInstance({ id: 'launcher-1', unitId: 'rocket-system', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+            unitInstance({ id: 'launcher-2', unitId: 'rocket-system', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+            unitInstance({ id: 'def-1', unitId: 'infantry', ownerId: 'p2', regionId: 'front' }),
+            unitInstance({ id: 'def-2', unitId: 'infantry', ownerId: 'p2', regionId: 'front' }),
+          ],
+        },
+        units: {
+          ...base.units,
+          'rocket-system': unitDef({ id: 'rocket-system', attack: 0, movement: 1, canDeclareMissile: true }),
+          'missile-a': unitDef({ id: 'missile-a', category: 'missile', attack: 2, movement: 0 }),
+        },
+      }),
+    );
+    await gameCoreStore.initialize();
+    const launchers = () => (gameCoreStore.state()?.units ?? []).filter((unit) => unit.unitId === 'rocket-system');
+    expect(movementStore.leadUnitOf(launchers())?.id).toBe('launcher-1');
+    movementStore.attackRegion('p1', 'launcher-1', 'front');
+
+    const lead = movementStore.leadUnitOf(launchers());
+    expect(lead?.id).toBe('launcher-2');
+    movementStore.startExternalUnitDrag(lead?.id ?? '');
+    movementStore.resolveExternalDrop('front');
+
+    expect(gameCoreStore.state()?.missileDeclarations['front']).toEqual(['launcher-1', 'launcher-2']);
+    expect(movementStore.leadUnitOf([])).toBeNull();
+  });
+
+  it('moves the unit that has not fought when its stack is dragged in Tactical Moves', async () => {
+    const base = fakeInitialGameData();
+    const { movementStore, gameCoreStore } = setup(
+      fakeInitialGameData({
+        gameState: {
+          ...base.gameState,
+          phase: 'tacticalMoves',
+          regions: {
+            home: region({ id: 'home', ownerId: 'p1', neighbors: ['rear'] }),
+            rear: region({ id: 'rear', ownerId: 'p1', neighbors: ['home'] }),
+          },
+          units: [
+            unitInstance({ id: 'fought', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1, hasFoughtThisTurn: true }),
+            unitInstance({ id: 'fresh', unitId: 'infantry', ownerId: 'p1', regionId: 'home', movesRemaining: 1 }),
+          ],
+        },
+      }),
+    );
+    await gameCoreStore.initialize();
+    const lead = movementStore.leadUnitOf(gameCoreStore.state()?.units ?? []);
+    expect(lead?.id).toBe('fresh');
+
+    movementStore.startExternalUnitDrag(lead?.id ?? '');
+    movementStore.resolveExternalDrop('rear');
+
+    expect(movementStore.pendingUnitDrop()).toBeNull();
+    expect(gameCoreStore.state()?.units.map((unit) => unit.regionId)).toEqual(['home', 'rear']);
+  });
+
   it('moves the selected stack into an undefended capture with one capture penalty', async () => {
     const base = fakeInitialGameData();
     const data = fakeInitialGameData({

@@ -614,26 +614,17 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     if (!hit) {
       return null;
     }
-    const candidate = hit.units.find(
-      (u) =>
-        u.ownerId === state.activePlayerId &&
-        hit.entry.instanceIds.includes(u.id) &&
-        u.transportedBy === null &&
-        u.movesRemaining > 0,
+    const candidates = hit.units.filter(
+      (unit) =>
+        unit.ownerId === state.activePlayerId &&
+        hit.entry.instanceIds.includes(unit.id) &&
+        unit.transportedBy === null &&
+        unit.movesRemaining > 0,
     );
+    const candidate = this.movementStore.leadUnitOf(candidates);
     if (!candidate) {
       return null;
     }
-    const candidates = hit.entry.instanceIds
-      .map((id) => state.units.find((unit) => unit.id === id))
-      .filter(
-        (unit): unit is NonNullable<typeof unit> =>
-          unit !== undefined &&
-          unit.ownerId === state.activePlayerId &&
-          unit.unitId === candidate.unitId &&
-          unit.transportedBy === null &&
-          unit.movesRemaining > 0,
-      );
     const moveDestinations = this.movementStore.legalMoveDestinations(candidate.id);
     const attackTargets =
       state.phase === 'attackMoves' ? this.movementStore.legalAttackTargets(candidate.id) : [];

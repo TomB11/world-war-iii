@@ -56,7 +56,8 @@ export class AiAttackPlanner {
   }
 
   private isFreeToAttack(unit: UnitInstance): boolean {
-    const definition = this.context.unitCatalog[unit.unitId];
+    const { state, rules, unitCatalog, factions } = this.context;
+    const definition = unitCatalog[unit.unitId];
     if (
       !definition ||
       unit.ownerId !== this.context.playerId ||
@@ -68,10 +69,10 @@ export class AiAttackPlanner {
       return false;
     }
     // A ship with cargo on board belongs to a landing, not to a sea battle.
-    if (isTransport(this.context, unit) && this.context.state.units.some((other) => other.transportedBy === unit.id)) {
+    if (isTransport(this.context, unit) && state.units.some((other) => other.transportedBy === unit.id)) {
       return false;
     }
-    return !unit.hasFoughtThisTurn || definition.captureThrough === true;
+    return rules.canAttackAgain(state, unit, unitCatalog, factions);
   }
 
   /** Every target some unit could reach by itself, plus every hostile coast a transport could reach. */
