@@ -80,3 +80,18 @@
     min-height: 34px;
   }
 }
+
+/* Only the current phase fits next to the buttons. */
+@media (max-width: 760px), (max-height: 500px) {
+  .phase-stepper__step {
+    min-height: 0;
+
+    &:not(.is-current) {
+      display: none;
+    }
+
+    &.is-current::before {
+      display: none;
+    }
+  }
+}

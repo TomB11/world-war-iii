@@ -62,3 +62,26 @@ button.buy-btn {
   font-weight: 600;
   white-space: nowrap;
 }
+
+@media (max-width: 760px), (max-height: 500px) {
+  :host {
+    margin-left: auto;
+    gap: 8px;
+  }
+
+  button.advance-btn {
+    height: 42px;
+    padding: 0 12px 0 14px;
+    gap: 8px;
+    font-size: 18px;
+  }
+
+  button.buy-btn {
+    height: 42px;
+    padding: 0 12px;
+  }
+
+  .battles {
+    font-size: 13px;
+  }
+}

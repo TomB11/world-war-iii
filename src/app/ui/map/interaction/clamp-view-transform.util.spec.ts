@@ -1,21 +1,31 @@
 import { clampViewTransform } from './clamp-view-transform.util';
+import { mapViewportFor } from './map-viewport.util';
 
 describe('clampViewTransform', () => {
-  it('locks the map in place at scale 1', () => {
+  const wholeMap = mapViewportFor(1200, 620, 1200, 620);
+
+  it('moves the map endlessly sideways, but not up or down, at scale 1', () => {
     expect(
-      clampViewTransform({ scale: 1, panX: 80, panY: -40 }, 1200, 620),
-    ).toEqual({ scale: 1, panX: 0, panY: 0 });
+      clampViewTransform({ scale: 1, panX: 80, panY: -40 }, wholeMap),
+    ).toEqual({ scale: 1, panX: -1120, panY: 0 });
   });
 
-  it('prevents panning past any map edge while zoomed', () => {
+  it('goes on with the other side past the left edge and stops at the bottom while zoomed', () => {
     expect(
-      clampViewTransform({ scale: 2, panX: 300, panY: -900 }, 1200, 620),
-    ).toEqual({ scale: 2, panX: 0, panY: -620 });
+      clampViewTransform({ scale: 2, panX: 300, panY: -900 }, wholeMap),
+    ).toEqual({ scale: 2, panX: -2100, panY: -620 });
   });
 
   it('preserves a legal pan within the map bounds', () => {
     expect(
-      clampViewTransform({ scale: 2, panX: -450, panY: -310 }, 1200, 620),
+      clampViewTransform({ scale: 2, panX: -450, panY: -310 }, wholeMap),
     ).toEqual({ scale: 2, panX: -450, panY: -310 });
+  });
+
+  it('centers a map lower than the screen and still pans it sideways', () => {
+    const phone = mapViewportFor(400, 640, 1200, 620);
+    const view = clampViewTransform({ scale: 0.5, panX: -700, panY: 50 }, phone);
+    expect(view.panX).toBeCloseTo(-100);
+    expect(view.panY).toBeCloseTo((phone.height - 310) / 2);
   });
 });

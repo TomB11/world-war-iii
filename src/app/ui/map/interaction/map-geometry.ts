@@ -2,7 +2,8 @@ import { GameConfig } from '../../../config/game.config';
 import { Region, RegionPoint } from '../../../models/region.model';
 import { SeaZone } from '../../../models/sea-zone.model';
 import { UnitInstance } from '../../../models/unit-instance.model';
-import { MapPoint, MapRect, ViewTransform } from '../../../interfaces/map-types';
+import { MapPoint, MapRect, MapViewport, ViewTransform } from '../../../interfaces/map-types';
+import { wrap } from './map-wrap.util';
 import { REGION_CARD } from '../rendering/unit-display.constants';
 import { IconLayoutEntry, layoutUnitIcons, unitClusterRect } from '../rendering/unit-icon-renderer';
 import { UNIT_ICON_SIZE_PX } from '../rendering/unit-icon-config';
@@ -21,15 +22,15 @@ import {
 export class MapGeometry {
   constructor(private readonly config: GameConfig) {}
 
-  /** Converts a pointer event's client coords to a normalized (0..1) map point, accounting for pan/zoom. */
-  toWorldPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number, view: ViewTransform): RegionPoint {
+  /** Converts a pointer event's client coords to a normalized (0..1) map point, accounting for pan/zoom and for which copy of the endless map it is on. */
+  toWorldPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number, view: ViewTransform, viewport: MapViewport): RegionPoint {
     const rect = canvas.getBoundingClientRect();
-    const screenX = ((clientX - rect.left) / rect.width) * this.config.mapViewBoxWidth;
-    const screenY = ((clientY - rect.top) / rect.height) * this.config.mapViewBoxHeight;
+    const screenX = ((clientX - rect.left) / rect.width) * viewport.width;
+    const screenY = ((clientY - rect.top) / rect.height) * viewport.height;
     const worldX = (screenX - view.panX) / view.scale;
     const worldY = (screenY - view.panY) / view.scale;
     return {
-      x: worldX / this.config.mapViewBoxWidth,
+      x: wrap(worldX / this.config.mapViewBoxWidth, 1),
       y: worldY / this.config.mapViewBoxHeight,
     };
   }

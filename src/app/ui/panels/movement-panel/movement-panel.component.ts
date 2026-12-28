@@ -7,7 +7,8 @@ import { UnitIconComponent } from '../../shared/unit-icon/unit-icon.component';
 import { UnitSoundService } from '../../../services/unit-sound.service';
 import { MOVEMENT_PHASES } from '../../../core/constants/game.constants';
 import { DraggablePanelDirective } from '../../../directives/draggable-panel/draggable-panel.directive';
-import { readStoredFlag, storeFlag } from '../../../core/utils/stored-flag.util';
+import { SMALL_SCREEN_QUERY } from '../../../core/constants/small-screen.constants';
+import { readStoredChoice, storeFlag } from '../../../core/utils/stored-flag.util';
 import { MOVEMENT_PANEL_COLLAPSED_STORAGE_KEY, MOVEMENT_PANEL_POSITION_STORAGE_KEY } from './movement-panel.constants';
 
 /**
@@ -40,7 +41,10 @@ export class MovementPanelComponent {
   protected readonly movementStore = inject(MovementStore);
 
   protected readonly positionStorageKey = MOVEMENT_PANEL_POSITION_STORAGE_KEY;
-  protected readonly isCollapsed = signal(readStoredFlag(MOVEMENT_PANEL_COLLAPSED_STORAGE_KEY));
+  /** What the player chose; until then the list starts folded on a phone, where it would cover the map. */
+  private readonly collapsedChoice = signal(readStoredChoice(MOVEMENT_PANEL_COLLAPSED_STORAGE_KEY));
+  private readonly isSmallScreen = typeof matchMedia === 'function' && matchMedia(SMALL_SCREEN_QUERY).matches;
+  protected readonly isCollapsed = computed(() => this.collapsedChoice() ?? (this.isSmallScreen && !this.isDeployPhase()));
 
   /** Counts the orders, so a folded panel still tells how many there are. */
   protected readonly title = computed(() => {
@@ -145,8 +149,9 @@ export class MovementPanelComponent {
   });
 
   protected toggleCollapsed(): void {
-    this.isCollapsed.update((isCollapsed) => !isCollapsed);
-    storeFlag(MOVEMENT_PANEL_COLLAPSED_STORAGE_KEY, this.isCollapsed());
+    const isCollapsed = !this.isCollapsed();
+    this.collapsedChoice.set(isCollapsed);
+    storeFlag(MOVEMENT_PANEL_COLLAPSED_STORAGE_KEY, isCollapsed);
   }
 
   protected cancelAttack(unitInstanceId: string): void {

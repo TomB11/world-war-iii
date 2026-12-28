@@ -5,6 +5,7 @@ import { Region, RegionPoint } from '../../../models/region.model';
 import { SeaZone } from '../../../models/sea-zone.model';
 import { UnitInstance } from '../../../models/unit-instance.model';
 import { MapGeometry } from '../interaction/map-geometry';
+import { acrossSeam, copyPans } from '../interaction/map-wrap.util';
 import { MissileStrikePreview } from '../../../interfaces/missile-strike-preview';
 import { UnitCategory } from '../../../models/unit.model';
 import { UnitDetail } from '../../../interfaces/unit-display';
@@ -14,7 +15,7 @@ import { DRAG_GHOST_ICON_SIZE_PX } from './unit-icon-config';
 import { UnitIconLookup, drawUnitCluster, drawUnitIcon } from './unit-icon-renderer';
 import { drawUnitSummary, drawUnitToken, seaTokenRect, unitSummaryRect } from './unit-token-renderer';
 import { UNIT_DISPLAY_COLORS } from './unit-display.constants';
-import { unitDetailAt } from './unit-display.util';
+import { iconScaleAt, unitDetailAt } from './unit-display.util';
 import { drawInfluenceTokens } from './influence-token-renderer';
 import { ActiveMapEffect, drawMapEffects } from './effects-renderer';
 import { ActiveProjectile, drawProjectiles } from './projectile-renderer';
@@ -53,10 +54,13 @@ import { drawBattleMarkers, drawBattleSpotlight } from './battle-marker-renderer
 import { BuildingNightLook, createBuildingNightLook } from './building-night-look';
 import { MAP_BUILDING_ICON_SIZE_PX } from './map-building-catalog';
 import { BuildingNight, drawMapBuildings, MapBuildingImageLookup } from './map-building-renderer';
+import { COPY_OVERHANG, PRINTED_EDGE } from './map-renderer.constants';
 
 export interface MapDrawParams {
   readonly context: CanvasRenderingContext2D;
   readonly view: ViewTransform;
+  /** Width of the canvas in map units at scale 1. */
+  readonly viewWidth: number;
   readonly mapImage: HTMLImageElement | null;
   readonly mapImageLoaded: boolean;
   readonly regions: readonly Region[];
@@ -182,19 +186,92 @@ export class MapRenderer {
     return !this.isFindingRoutes && !this.figures.missedSince(time);
   }
 
-  draw(params: MapDrawParams): void {
+  draw(drawParams: MapDrawParams): void {
+    const { context } = drawParams;
+    const camera = drawParams.view;
+    // From here on the zoom only decides how large things are drawn.
+    const params: MapDrawParams = { ...drawParams, view: { ...camera, scale: iconScaleAt(camera.scale) } };
+    // The whole canvas, which can be larger than the map.
+    context.save();
+    context.resetTransform();
+    context.clearRect(0, 0, context.canvas.width, context.canvas.height);
+    context.restore();
+    const marches = this.marchesNow(params);
+    if (params.ambientAnimationEnabled && params.unitPanelsVisible) {
+      this.findRoutes(params);
+    }
+    // Without ambient motion a moving unit's icon slides to its new place, so
+    // it is left out there until it arrives. Marching figures take longer, and
+    // the counts and icons should not lag behind them.
+    const movingUnitIds = new Set(params.ambientAnimationEnabled ? [] : params.activeUnitMoves.map((move) => move.unitInstanceId));
+
+    // The map repeats sideways. One layer is finished on all its copies before
+    // the next one starts, so whatever reaches over the edge of a copy is not
+    // covered by the ground of its neighbor.
+    const routeReach = (this.config.mapViewBoxWidth * camera.scale) / 2;
+    this.onEachCopy(params, camera, 'inside', () => this.drawGround(params));
+    this.onEachCopy(params, camera, COPY_OVERHANG, () => this.drawPlaces(params, marches));
+    if (params.ambientAnimationEnabled) {
+      this.onEachCopy(params, camera, 'inside', () =>
+        this.clouds.drawClouds(context, this.config.mapViewBoxWidth, this.config.mapViewBoxHeight, params.view.scale, params.now),
+      );
+    }
+    this.onEachCopy(params, camera, COPY_OVERHANG, (isInSight) => this.drawHoldings(params, marches, movingUnitIds, isInSight));
+    this.onEachCopy(params, camera, 'inside', () => this.drawVeils(params));
+    this.onEachCopy(params, camera, routeReach, () => this.drawAction(params, marches));
+    if (params.celebrations.length > 0 && params.ambientAnimationEnabled) {
+      this.onEachCopy(params, camera, 'inside', () => {
+        context.fillStyle = CELEBRATION_VEIL;
+        context.fillRect(0, 0, this.config.mapViewBoxWidth, this.config.mapViewBoxHeight);
+      });
+      this.onEachCopy(params, camera, COPY_OVERHANG, () =>
+        this.fireworks.draw(context, params.celebrations, params.view.scale, params.now),
+      );
+    }
+  }
+
+  /**
+   * Calls `paint` with the context set up for every copy of the map in view.
+   * `reach` is how far beyond its copy the layer can stick out, in viewport
+   * units; 'inside' cuts it off exactly where the next copy starts.
+   */
+  private onEachCopy(
+    { context, viewWidth }: MapDrawParams,
+    camera: ViewTransform,
+    reach: number | 'inside',
+    paint: (isInSight: (point: RegionPoint) => boolean) => void,
+  ): void {
+    const { mapViewBoxWidth: w, mapViewBoxHeight: h } = this.config;
+    const isInside = reach === 'inside';
+    const { a: pixelsPerUnit } = context.getTransform();
+    // On whole pixels the copies meet without a gap or a line between them.
+    const snap = (x: number): number => Math.round(x * pixelsPerUnit) / pixelsPerUnit;
+    for (const pan of copyPans(camera, viewWidth, w, isInside ? 0 : reach)) {
+      const left = snap(pan);
+      context.save();
+      if (isInside) {
+        context.beginPath();
+        context.rect(left, camera.panY, snap(pan + w * camera.scale) - left, h * camera.scale);
+        context.clip();
+      }
+      context.translate(left, camera.panY);
+      context.scale(camera.scale, camera.scale);
+      paint(({ x }) => {
+        const onScreen = left + x * w * camera.scale;
+        return this.isPreparing || (onScreen > -COPY_OVERHANG && onScreen < viewWidth + COPY_OVERHANG);
+      });
+      context.restore();
+    }
+  }
+
+  /** The land and the sea, and everything that is part of them. */
+  private drawGround(params: MapDrawParams): void {
     const { context, view } = params;
     const w = this.config.mapViewBoxWidth;
     const h = this.config.mapViewBoxHeight;
-    context.clearRect(0, 0, w, h);
-    const marches = this.marchesNow(params);
-
-    context.save();
-    context.translate(view.panX, view.panY);
-    context.scale(view.scale, view.scale);
-
     if (params.mapImageLoaded && params.mapImage) {
       context.drawImage(params.mapImage, 0, 0, w, h);
+      this.coverPrintedEdges(context, params.mapImage);
       this.territories.draw(
         context,
         params.mapImage,
@@ -226,7 +303,22 @@ export class MapRenderer {
         this.printedInfo.draw(context, params.mapImage, params.regions);
       }
     }
+  }
 
+  /** The picture has a black line down both sides, which would run through the middle of America. */
+  private coverPrintedEdges(context: CanvasRenderingContext2D, image: HTMLImageElement): void {
+    const { mapViewBoxWidth: w, mapViewBoxHeight: h } = this.config;
+    const { left, right, sample, bleed } = PRINTED_EDGE;
+    const unit = w / image.naturalWidth;
+    context.drawImage(image, left, 0, sample, image.naturalHeight, -bleed, 0, left * unit + bleed, h);
+    context.drawImage(image, image.naturalWidth - right - sample, 0, sample, image.naturalHeight, w - right * unit, 0, right * unit + bleed, h);
+  }
+
+  /** What stands on the ground, below the clouds. */
+  private drawPlaces(params: MapDrawParams, marches: readonly March[]): void {
+    const { context } = params;
+    const w = this.config.mapViewBoxWidth;
+    const h = this.config.mapViewBoxHeight;
     drawVictoryStars(context, params.regions);
     this.drawRegionLife(params, marches, false);
 
@@ -256,23 +348,24 @@ export class MapRenderer {
       }
     }
 
-    // Below the flags and units, which must stay readable.
-    if (params.ambientAnimationEnabled) {
-      this.clouds.drawClouds(context, w, h, view.scale, params.now);
-    }
-    this.drawRegionLife(params, marches, true);
+  }
 
-    // Without ambient motion a moving unit's icon slides to its new place, so
-    // it is left out there until it arrives. Marching figures take longer, and
-    // the counts and icons should not lag behind them.
-    const movingUnitIds = new Set(params.ambientAnimationEnabled ? [] : params.activeUnitMoves.map((move) => move.unitInstanceId));
+  /** Who holds what with which units. Above the clouds, since it must stay readable. */
+  private drawHoldings(
+    params: MapDrawParams,
+    marches: readonly March[],
+    movingUnitIds: ReadonlySet<string>,
+    isInSight: (point: RegionPoint) => boolean,
+  ): void {
+    const { context, view } = params;
+    this.drawRegionLife(params, marches, true);
 
     const moveTargets = params.draggingUnit?.moveDestinations ?? [];
     const attackTargets = params.draggingUnit?.attackTargets ?? [];
     const detail = unitDetailAt(view.scale);
     const standingUnits = (locationId: string): readonly UnitInstance[] =>
       (params.unitsByRegion[locationId] ?? []).filter((unit) => !movingUnitIds.has(unit.id));
-    for (const region of params.regions) {
+    for (const region of params.regions.filter(({ position }) => isInSight(position))) {
       const asCard = detail === 'token' && params.unitPanelsVisible && region.id !== params.expandedLocationId;
       const isSelected = region.id === params.selectedId;
       const isNeighbor = params.neighborIds.includes(region.id);
@@ -314,7 +407,7 @@ export class MapRenderer {
     }
 
     const loadTargets = params.draggingUnit?.loadTargets;
-    for (const seaZone of params.seaZones) {
+    for (const seaZone of params.seaZones.filter(({ position }) => isInSight(position))) {
       const isAttackDropTarget = attackTargets.includes(seaZone.id);
       const isLoadTarget = !isAttackDropTarget && (loadTargets?.has(seaZone.id) ?? false);
       const isLegalDropTarget =
@@ -339,7 +432,13 @@ export class MapRenderer {
     if (params.expandedLocationId !== null) {
       this.drawUnits(params, params.expandedLocationId, standingUnits(params.expandedLocationId), 'full');
     }
+  }
 
+  /** Darkens the map around what matters right now. */
+  private drawVeils(params: MapDrawParams): void {
+    const { context, view } = params;
+    const w = this.config.mapViewBoxWidth;
+    const h = this.config.mapViewBoxHeight;
     if (params.victoryStarsShown) {
       drawVictoryStarOverview(context, params.regions, w, h, params.ambientAnimationEnabled ? params.now : 0);
     }
@@ -347,12 +446,18 @@ export class MapRenderer {
     if (params.contestedLocations.length > 0) {
       drawBattleSpotlight(context, params.contestedLocations, view.scale, this.config);
     }
+  }
 
+  /** Attacks, strikes, moving units and bursts: these can reach across half the map. */
+  private drawAction(params: MapDrawParams, marches: readonly March[]): void {
+    const { context, view } = params;
+    const w = this.config.mapViewBoxWidth;
+    const h = this.config.mapViewBoxHeight;
     for (const route of params.attackTrajectories) {
       const from = params.regionsById[route.fromRegionId]?.position ?? params.seaZonesById[route.fromRegionId]?.position;
       const to = params.regionsById[route.toRegionId]?.position ?? params.seaZonesById[route.toRegionId]?.position;
       if (from && to) {
-        this.drawAttackTrajectory(context, from, to, view.scale, params.now, route.captured);
+        this.drawAttackTrajectory(context, from, acrossSeam(from, to, 1), view.scale, params.now, route.captured);
       }
     }
     if (params.ambientAnimationEnabled && params.unitPanelsVisible) {
@@ -366,10 +471,11 @@ export class MapRenderer {
       const from = (params.regionsById[preview.launcherRegionId] ?? params.seaZonesById[preview.launcherRegionId])?.position;
       const to = params.regionsById[preview.targetRegionId]?.position;
       if (from && to) {
+        const target = acrossSeam(from, to, 1);
         drawMissileTrajectory(
           context,
           { x: from.x * w, y: from.y * h },
-          { x: to.x * w, y: to.y * h },
+          { x: target.x * w, y: target.y * h },
           view.scale,
           params.now,
           preview.lane,
@@ -428,14 +534,6 @@ export class MapRenderer {
     if (params.activeEffects.length > 0) {
       drawMapEffects(context, params.activeEffects, params.regionsById, params.seaZonesById, w, h, view.scale, params.now);
     }
-
-    if (params.celebrations.length > 0 && params.ambientAnimationEnabled) {
-      context.fillStyle = CELEBRATION_VEIL;
-      context.fillRect(0, 0, w, h);
-      this.fireworks.draw(context, params.celebrations, view.scale, params.now);
-    }
-
-    context.restore();
   }
 
   /** Every column walking somewhere right now: ordinary moves, and attackers entering what they have just won. */
@@ -452,15 +550,17 @@ export class MapRenderer {
     const scale = params.view.scale;
     params.attackTrajectories.forEach(({ fromRegionId, toRegionId, units, defenders }, index) => {
       const from = this.locationPoint(params, fromRegionId);
-      const to = this.locationPoint(params, toRegionId);
-      if (!from || !to) {
+      const target = this.locationPoint(params, toRegionId);
+      if (!from || !target) {
         return;
       }
+      const to = acrossSeam(from, target, this.config.mapViewBoxWidth);
       if (defenders.length === 0) {
         this.columns.drawLoop(context, units, { from, to }, factions, scale, now);
         return;
       }
-      const front = battleFront(from, to, this.targetRect(params, toRegionId, to), scale);
+      const targetRect = this.targetRect(params, toRegionId, target);
+      const front = battleFront(from, to, { ...targetRect, x: targetRect.x + to.x - target.x }, scale);
       const attackers = this.columns.drawLoop(context, units, { from, to: front.attackers }, factions, scale, now);
       this.firefights.draw(context, attackers, this.defendersAt(params, index), front, factions, scale, now, index * 31);
     });
@@ -468,7 +568,7 @@ export class MapRenderer {
       const from = this.locationPoint(params, fromRegionId);
       const to = this.locationPoint(params, toRegionId);
       if (from && to) {
-        this.columns.drawOnce(context, units, { from, to }, factions, scale, now, (now - startedAt) / MARCH_MS);
+        this.columns.drawOnce(context, units, { from, to: acrossSeam(from, to, this.config.mapViewBoxWidth) }, factions, scale, now, (now - startedAt) / MARCH_MS);
       }
     }
   }
@@ -512,9 +612,6 @@ export class MapRenderer {
   private drawRegionLife(params: MapDrawParams, marches: readonly March[], airborne: boolean): void {
     if (!params.ambientAnimationEnabled || !params.unitPanelsVisible) {
       return;
-    }
-    if (!airborne) {
-      this.findRoutes(params);
     }
     const elsewhere = new Set([
       ...params.attackTrajectories.flatMap(({ units }) => units.map(({ id }) => id)),

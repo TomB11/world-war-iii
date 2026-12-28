@@ -20,6 +20,7 @@ describe('WorldMapComponent', () => {
         regions: {
           home: region({ id: 'home', ownerId: 'p1', neighbors: ['forward'], position: { x: 0.2, y: 0.5 } }),
           forward: region({ id: 'forward', ownerId: 'p1', neighbors: ['home'], position: { x: 0.5, y: 0.5 } }),
+          beside: region({ id: 'beside', ownerId: 'p1', neighbors: [], position: { x: 0.47, y: 0.5 } }),
         },
         units: [unitInstance({ id: 'u1', unitId: 'infantry', ownerId: 'p1', regionId: 'home' })],
       }),
@@ -84,5 +85,49 @@ describe('WorldMapComponent', () => {
     release('pointerup', false);
     expect(unitLocation()).toBe('home');
     expect(isDragging()).toBeTrue();
+  });
+
+  describe('on a touch screen', () => {
+    /** A tap on the canvas, `offsetX` pixels from its middle, with the click the browser makes of it. */
+    function tapMap(offsetX = 0, start = true): void {
+      const canvas = (fixture.nativeElement as HTMLElement).querySelector('canvas') as HTMLCanvasElement;
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      const at = { clientX: left + width / 2 + offsetX, clientY: top + height / 2, pointerId: 7, pointerType: 'touch', isPrimary: true };
+      if (start) {
+        canvas.dispatchEvent(new PointerEvent('pointerdown', at));
+        canvas.dispatchEvent(new PointerEvent('pointerup', at));
+      }
+      canvas.dispatchEvent(new MouseEvent('click', at));
+    }
+    const carriedId = (): string | undefined => TestBed.inject(MapUiStore).carriedUnit()?.unitInstanceId;
+
+    beforeEach(() => {
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: 1, clientY: 1, pointerType: 'touch', isPrimary: true }));
+      fixture.detectChanges();
+    });
+
+    it('picks a unit up with a tap on its card and moves it with a tap near the target', () => {
+      expect(isDragging()).toBeFalse();
+      expect(carriedId()).toBe('u1');
+      // The rest of the tap on the card, which reaches the map once the card is gone.
+      tapMap(0, false);
+      expect(carriedId()).toBe('u1');
+
+      tapMap(20);
+      expect(unitLocation()).toBe('forward');
+      expect(carriedId()).toBeUndefined();
+    });
+
+    it('puts the unit back with a tap on another place right next to the target', () => {
+      tapMap(-20);
+      expect(unitLocation()).toBe('home');
+      expect(carriedId()).toBeUndefined();
+    });
+
+    it('puts the unit back with a tap anywhere else', () => {
+      tapMap(150);
+      expect(unitLocation()).toBe('home');
+      expect(carriedId()).toBeUndefined();
+    });
   });
 });

@@ -1,0 +1,6 @@
+@if (label(); as text) {
+  <div class="bar wwiii-hud" role="status">
+    <p><strong>{{ text }}</strong>Tap a highlighted place</p>
+    <button type="button" (click)="mapUiStore.putDownUnit()">Cancel</button>
+  </div>
+}

@@ -10,6 +10,15 @@ import {
   UNIT_GROUP_ORDER,
 } from './unit-display.constants';
 
+/**
+ * The zoom that icons, numbers and outlines are sized for. They keep their
+ * size on the screen, except when a phone shows the whole map in a few
+ * centimeters: there they shrink too, or they would cover each other.
+ */
+export function iconScaleAt(scale: number): number {
+  return scale < 1 ? Math.sqrt(scale) : scale;
+}
+
 export function unitDetailAt(scale: number): UnitDetail {
   if (scale < SUMMARY_FROM_SCALE) {
     return 'token';

@@ -12,8 +12,16 @@
     (pointerleave)="onPointerLeave($event)"
   ></canvas>
   @if (!victoryStore.isTouring()) {
-    <button type="button" class="reset-view wwiii-icon-btn" title="Show the whole map" aria-label="Show the whole map" (click)="resetView()">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-    </button>
+    <div class="map-tools">
+      <button type="button" class="map-tools__zoom wwiii-icon-btn" title="Zoom in" aria-label="Zoom in" (click)="zoomIn()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
+      <button type="button" class="map-tools__zoom wwiii-icon-btn" title="Zoom out" aria-label="Zoom out" (click)="zoomOut()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+      </button>
+      <button type="button" class="wwiii-icon-btn" title="Show the whole map" aria-label="Show the whole map" (click)="resetView()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+      </button>
+    </div>
   }
 </div>

@@ -1,0 +1,31 @@
+:host {
+  display: block;
+  max-width: 100%;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 8px 8px 14px;
+  pointer-events: auto;
+}
+
+p {
+  margin: 0;
+  color: var(--wwiii-text-dim);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+strong {
+  display: block;
+  color: var(--wwiii-text);
+  font-size: 15px;
+}
+
+button {
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 14px;
+}

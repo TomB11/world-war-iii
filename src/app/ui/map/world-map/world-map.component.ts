@@ -24,7 +24,7 @@ import { SeaZone } from '../../../models/sea-zone.model';
 import { MOVEMENT_PHASES } from '../../../core/constants/game.constants';
 import { MapGeometry } from '../interaction/map-geometry';
 import { MapRenderer } from '../rendering/map-renderer';
-import { unitDetailAt } from '../rendering/unit-display.util';
+import { iconScaleAt, unitDetailAt } from '../rendering/unit-display.util';
 import { IconLayoutEntry } from '../rendering/unit-icon-renderer';
 import { isImageReady, loadImage } from '../rendering/ambience/ambience-images';
 import { UnitIconImageCache } from '../rendering/unit-icon-images';
@@ -33,10 +33,26 @@ import { ActiveProjectile, PROJECTILE_DURATION_MS } from '../rendering/projectil
 import { ActiveUnitMove, UNIT_MOVE_DURATION_MS } from '../rendering/unit-move-renderer';
 import { MARCH_MS } from '../rendering/figures/marches.util';
 import { ActiveFlagTransition, FLAG_TRANSITION_DURATION_MS } from '../rendering/flag-transition';
-import { Celebration, MapPoint, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
+import { Celebration, MapPoint, MapViewport, TouchStep, UnitDragState, ViewTransform } from '../../../interfaces/map-types';
 import { clamp } from '../../../core/utils/math.util';
-import { CLICK_DRAG_THRESHOLD_PX, FOCUS_DURATION_MS, FOCUS_MAX_SCALE, FOCUS_MIN_SCALE, MAX_PREPARATION_MS } from './world-map.constants';
-import { focusViewOn, interpolateView } from '../interaction/focus-view.util';
+import {
+  CLICK_DRAG_THRESHOLD_PX,
+  FOCUS_DURATION_MS,
+  FOCUS_MAX_SCALE,
+  FOCUS_MIN_SCALE,
+  MAX_PREPARATION_MS,
+  REVEAL_SPOT_UPRIGHT,
+  REVEAL_SPOT_WIDE,
+  TAP_TARGET_REACH_PX,
+  TAP_TOLERANCE_PX,
+  TARGETS_MARGIN_PX,
+  TARGETS_MIN_SCALE,
+  ZOOM_BUTTON_FACTOR,
+} from './world-map.constants';
+import { focusViewOn, interpolateView, refitView, viewShowing, wholeMapView } from '../interaction/focus-view.util';
+import { nearestCopy, nearestView, pointInCopies } from '../interaction/map-wrap.util';
+import { mapViewportFor } from '../interaction/map-viewport.util';
+import { TouchGesture } from '../interaction/touch-gesture';
 import { hitTestBattleMarker } from '../rendering/battle-marker-renderer';
 import { isInInset } from '../rendering/ambience/day-night.util';
 import { VICTORY_TOUR } from '../interaction/victory-tour.constants';
@@ -48,6 +64,11 @@ import { AiPlaybackStore } from '../../../state/ai-playback/ai-playback.store';
 import { WHOLE_MAP } from '../../../state/ai-playback/ai-playback.constants';
 import { VictoryStore } from '../../../state/victory/victory.store';
 import { clampViewTransform } from '../interaction/clamp-view-transform.util';
+
+/** Everywhere a picked up unit can go, whatever it would do there. */
+function targetsOf(unit: UnitDragState): readonly string[] {
+  return [...unit.attackTargets, ...unit.moveDestinations, ...unit.unloadTargets, ...unit.loadTargets.keys()];
+}
 
 function latestEventId(events: readonly { readonly id: number }[]): number {
   return events.reduce((latest, entry) => Math.max(latest, entry.id), 0);
@@ -102,6 +123,13 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   private readonly flagImages = new Map<string, HTMLImageElement>();
   private readonly mapBuildingImages = new Map<string, HTMLImageElement>();
 
+  /** Which part of the map the canvas shows at scale 1; follows the size of the canvas. */
+  private viewport: MapViewport = mapViewportFor(
+    this.config.mapViewBoxWidth,
+    this.config.mapViewBoxHeight,
+    this.config.mapViewBoxWidth,
+    this.config.mapViewBoxHeight,
+  );
   private view: ViewTransform = { scale: 1, panX: 0, panY: 0 };
   /** Camera flight in progress towards a requested capital/battle; any manual pan or zoom drops it. */
   private viewFlight: { readonly from: ViewTransform; readonly to: ViewTransform; readonly startedAt: number } | null = null;
@@ -133,12 +161,19 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   private pointerDownX = 0;
   private pointerDownY = 0;
 
+  private readonly touchGesture = new TouchGesture(TAP_TOLERANCE_PX);
+  /** Whether the last press on the map came from a finger: a click event does not tell in every browser. */
+  private isTouch = false;
+
   /** Set while a unit icon is being dragged; distinct from map-panning. */
   private draggingUnit: UnitDragState | null = null;
   /** Current pointer position (map-unit space) while dragging a unit, for the ghost icon. */
   private dragPointerPoint: MapPoint | null = null;
   /** Ghost position (map-unit space) for a drag that started outside the canvas, or null while the pointer is off-canvas. */
   private externalDragPointerPoint: MapPoint | null = null;
+  /** Where an external drag was first seen, and whether it has left that spot; a finger that has not only tapped the card. */
+  private externalDragStart: MapPoint | null = null;
+  private externalDragMoved = false;
   private windowPointerMoveHandler: ((event: PointerEvent) => void) | null = null;
   private windowPointerUpHandler: ((event: PointerEvent) => void) | null = null;
 
@@ -179,6 +214,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       this.mapUiStore.battleAftermath();
       this.mapUiStore.unrestCapitals();
       this.mapUiStore.externalDrag();
+      this.mapUiStore.carriedUnit();
       this.mapUiStore.pendingAction();
       this.redrawCurrentState();
       // A contested region's border animates continuously (marching ants) —
@@ -293,6 +329,14 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       }
     });
 
+    // A tapped unit waits for a tap on one of its targets, so they should all be in sight.
+    effect(() => {
+      const carried = this.mapUiStore.carriedUnit();
+      if (carried) {
+        untracked(() => this.showTargetsOf(carried));
+      }
+    });
+
     // A drag that started in another component (e.g. a unit card in
     // RegionInfoPanelComponent) has no canvas pointer capture to keep
     // delivering move/up events, so this component takes over tracking at
@@ -325,21 +369,55 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
 
   private flyTo(locationId: string): void {
     if (locationId === WHOLE_MAP) {
-      this.startFlight({ scale: 1, panX: 0, panY: 0 });
+      this.startFlight(wholeMapView(this.viewport));
       return;
     }
-    const position = untracked(
-      () => this.gameCoreStore.regions()[locationId]?.position ?? this.gameCoreStore.seaZones()[locationId]?.position,
-    );
-    if (!position) {
-      return;
+    const point = untracked(() => this.mapPointOf(locationId));
+    if (point) {
+      this.startFlight(focusViewOn(point, clamp(this.view.scale, FOCUS_MIN_SCALE, FOCUS_MAX_SCALE), this.viewport));
     }
-    const { mapViewBoxWidth: width, mapViewBoxHeight: height } = this.config;
-    const scale = clamp(this.view.scale, FOCUS_MIN_SCALE, FOCUS_MAX_SCALE);
-    this.startFlight(focusViewOn({ x: position.x * width, y: position.y * height }, scale, width, height));
   }
 
-  private startFlight(to: ViewTransform): void {
+  /** The middle of a region or sea zone in map units. */
+  private mapPointOf(locationId: string): MapPoint | null {
+    const position = (this.gameCoreStore.regions()[locationId] ?? this.gameCoreStore.seaZones()[locationId])?.position;
+    return position ? { x: position.x * this.config.mapViewBoxWidth, y: position.y * this.config.mapViewBoxHeight } : null;
+  }
+
+  /** Backs the camera off as far as needed to see where the unit can go. */
+  private showTargetsOf(unit: UnitDragState): void {
+    const points = [unit.originId, ...targetsOf(unit)].flatMap((id) => this.mapPointOf(id) ?? []);
+    const margin = TARGETS_MARGIN_PX / this.viewport.unitX;
+    const view = viewShowing(points, this.view, this.viewport, margin, TARGETS_MIN_SCALE);
+    if (view !== this.view) {
+      this.startFlight(view);
+    }
+  }
+
+  /** On a small screen the panel of a tapped location can cover the location itself; this moves it out from under. */
+  private revealLocation(locationId: string): void {
+    // Two frames later the panel is there.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const point = this.mapPointOf(locationId);
+        if (!point || this.mapUiStore.selectedRegionId() !== locationId) {
+          return;
+        }
+        const rect = this.canvasRef().nativeElement.getBoundingClientRect();
+        const x = nearestCopy(point.x, (this.viewport.width / 2 - this.view.panX) / this.view.scale, this.viewport.mapWidth);
+        const clientX = rect.left + (x * this.view.scale + this.view.panX) * this.viewport.unitX;
+        const clientY = rect.top + (point.y * this.view.scale + this.view.panY) * this.viewport.unitY;
+        if (!this.isMapVisibleAt(clientX, clientY)) {
+          const spot = this.viewport.height > this.viewport.width ? REVEAL_SPOT_UPRIGHT : REVEAL_SPOT_WIDE;
+          this.startFlight(focusViewOn(point, this.view.scale, this.viewport, spot));
+        }
+      }),
+    );
+  }
+
+  /** The map is endless sideways, so the camera takes the short way around. */
+  private startFlight(destination: ViewTransform): void {
+    const to = nearestView(destination, this.view, this.viewport);
     if (this.ambientAnimationEnabled) {
       this.viewFlight = { from: this.view, to, startedAt: performance.now() };
       this.ensureAnimationLoopRunning();
@@ -377,7 +455,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       startedAt: now,
     };
     const { from, stops, startedAt } = this.victoryTour;
-    const view = tourViewAt(from, stops, now - startedAt, this.config.mapViewBoxWidth, this.config.mapViewBoxHeight);
+    const view = tourViewAt(from, stops, now - startedAt, this.viewport);
     if (view) {
       this.viewFlight = null;
       this.view = view;
@@ -388,8 +466,43 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
 
   protected resetView(): void {
     this.viewFlight = null;
-    this.view = { scale: 1, panX: 0, panY: 0 };
+    this.view = wholeMapView(this.viewport);
     this.redrawCurrentState();
+  }
+
+  protected zoomIn(): void {
+    this.zoomFromButton(ZOOM_BUTTON_FACTOR);
+  }
+
+  protected zoomOut(): void {
+    this.zoomFromButton(1 / ZOOM_BUTTON_FACTOR);
+  }
+
+  private zoomFromButton(factor: number): void {
+    const rect = this.canvasRef().nativeElement.getBoundingClientRect();
+    const middle = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    // From where a flight still under way is going, so quick presses add up.
+    this.startFlight(this.viewAfter({ from: middle, to: middle, factor }, this.viewFlight?.to ?? this.view));
+  }
+
+  /** The view after what is under `from` (client pixels) moves to `to` and is magnified by `factor`. */
+  private viewAfter({ from, to, factor }: TouchStep, view: ViewTransform): ViewTransform {
+    const rect = this.canvasRef().nativeElement.getBoundingClientRect();
+    const toViewport = (point: MapPoint): MapPoint => ({
+      x: ((point.x - rect.left) / rect.width) * this.viewport.width,
+      y: ((point.y - rect.top) / rect.height) * this.viewport.height,
+    });
+    const start = toViewport(from);
+    const end = toViewport(to);
+    const scale = clamp(view.scale * factor, this.viewport.minScale, this.config.zoom.max);
+    return clampViewTransform(
+      {
+        scale,
+        panX: end.x - ((start.x - view.panX) / view.scale) * scale,
+        panY: end.y - ((start.y - view.panY) / view.scale) * scale,
+      },
+      this.viewport,
+    );
   }
 
   protected onCanvasClick(event: MouseEvent): void {
@@ -398,12 +511,18 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
+    if (this.mapUiStore.carriedUnit()) {
+      this.placeCarriedUnit(event);
+      return;
+    }
+
     // An armed deploy/unload (GameStore.armDeployUnit/armUnloadUnit) takes
     // over the very next canvas click, wherever it lands — a hit on one of
     // its highlighted destinations commits the action, anything else just
     // cancels it quietly (see resolvePendingActionAt).
-    if (this.mapUiStore.pendingAction()) {
-      const clickedId = this.hitTestAt(event.clientX, event.clientY);
+    const pendingAction = this.mapUiStore.pendingAction();
+    if (pendingAction) {
+      const clickedId = this.targetAt(event, pendingAction.destinations);
       if (!this.cyberAttackStore.resolvePendingActionAt(clickedId)) {
         this.movementStore.resolvePendingActionAt(clickedId);
       }
@@ -422,7 +541,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     // else on the map (other regions, sea zones, empty space) is a no-op,
     // since there's nothing to select or move (PROJECT_RULES.md sections 9-14).
     if (this.gameCoreStore.state()?.phase === 'attack') {
-      const markedBattleId = hitTestBattleMarker(this.contestedLocations(), point, this.view, this.config);
+      const iconView = { ...this.view, scale: iconScaleAt(this.view.scale) };
+      const markedBattleId = this.firstHit(point, (spot) => hitTestBattleMarker(this.contestedLocations(), spot, iconView, this.config));
       if (markedBattleId) {
         this.combatStore.openCombat(markedBattleId);
         return;
@@ -433,37 +553,88 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
+    if (this.isTouch && this.carryUnitAt(point)) {
+      return;
+    }
     if (locationId !== null) {
       this.mapUiStore.selectRegion(locationId);
+      if (this.isTouch) {
+        this.revealLocation(locationId);
+      }
       return;
     }
     this.mapUiStore.clearSelection();
   }
 
+  /** A tap on an own unit that can go somewhere picks it up; the next tap says where to. */
+  private carryUnitAt(point: RegionPoint): boolean {
+    const unit = this.tryPickUpUnit(point);
+    if (!unit || targetsOf(unit).length === 0) {
+      return false;
+    }
+    this.mapUiStore.carryUnit(unit);
+    return true;
+  }
+
+  /** The tap after a unit was picked up: on a target it goes there, on another own unit that one is taken instead, elsewhere it is put back. */
+  private placeCarriedUnit(event: MouseEvent): void {
+    const unit = this.mapUiStore.carriedUnit();
+    if (!unit) {
+      return;
+    }
+    const targets = targetsOf(unit);
+    const targetId = this.targetAt(event, targets);
+    this.mapUiStore.putDownUnit();
+    if (targetId !== null && targets.includes(targetId)) {
+      this.movementStore.resolveUnitDrop(unit, targetId);
+      return;
+    }
+    this.carryUnitAt(this.toWorldPoint(event.clientX, event.clientY));
+  }
+
+  /** The location under the pointer. A finger that hits none reaches the nearest one next to it, if that is one of the `targets`. */
+  private targetAt({ clientX, clientY }: MouseEvent, targets: readonly string[]): string | null {
+    const hitId = this.hitTestAt(clientX, clientY);
+    if (!this.isTouch || hitId !== null) {
+      return hitId;
+    }
+    const world = this.toWorldPoint(clientX, clientY);
+    const x = world.x * this.config.mapViewBoxWidth;
+    const y = world.y * this.config.mapViewBoxHeight;
+    let nearest: { id: string | null; distance: number } = { id: null, distance: TAP_TARGET_REACH_PX / (this.view.scale * this.viewport.unitX) };
+    for (const id of [...Object.keys(this.gameCoreStore.regions()), ...Object.keys(this.gameCoreStore.seaZones())]) {
+      const point = this.mapPointOf(id);
+      const distance = point ? Math.hypot(nearestCopy(point.x, x, this.viewport.mapWidth) - x, point.y - y) : Infinity;
+      if (distance <= nearest.distance) {
+        nearest = { id, distance };
+      }
+    }
+    return nearest.id !== null && targets.includes(nearest.id) ? nearest.id : null;
+  }
+
   protected onCanvasWheel(event: WheelEvent): void {
     event.preventDefault();
     this.viewFlight = null;
-    const canvas = this.canvasRef().nativeElement;
-    const rect = canvas.getBoundingClientRect();
-    const screenX = ((event.clientX - rect.left) / rect.width) * this.config.mapViewBoxWidth;
-    const screenY = ((event.clientY - rect.top) / rect.height) * this.config.mapViewBoxHeight;
-
-    const worldX = (screenX - this.view.panX) / this.view.scale;
-    const worldY = (screenY - this.view.panY) / this.view.scale;
-
-    const zoomFactor = Math.exp(-event.deltaY * this.config.zoom.step);
-    const newScale = clamp(this.view.scale * zoomFactor, this.config.zoom.min, this.config.zoom.max);
-
-    this.view = clampViewTransform({
-      scale: newScale,
-      panX: screenX - worldX * newScale,
-      panY: screenY - worldY * newScale,
-    }, this.config.mapViewBoxWidth, this.config.mapViewBoxHeight);
+    const pointer = { x: event.clientX, y: event.clientY };
+    const factor = Math.exp(-event.deltaY * this.config.zoom.step);
+    this.view = this.viewAfter({ from: pointer, to: pointer, factor }, this.view);
     this.redrawCurrentState();
   }
 
-  /** Only the primary button or the first finger grabs anything: another one must neither start nor finish a move. */
+  /**
+   * Fingers only move the camera; units are moved by tapping them and then a
+   * target (see onCanvasClick), as a finger on a unit may just as well pan.
+   * With a mouse or a pen, only the primary button grabs anything.
+   */
   protected onPointerDown(event: PointerEvent): void {
+    this.isTouch = event.pointerType === 'touch';
+    if (this.isTouch) {
+      this.suppressNextClick = false;
+      this.viewFlight = null;
+      this.touchGesture.down(event.pointerId, { x: event.clientX, y: event.clientY });
+      this.setPointerCaptureSafely(event.pointerId);
+      return;
+    }
     if (!event.isPrimary || event.button !== 0) {
       return;
     }
@@ -496,6 +667,14 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   }
 
   protected onPointerMove(event: PointerEvent): void {
+    if (event.pointerType === 'touch') {
+      const step = this.touchGesture.move(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (step) {
+        this.view = this.viewAfter(step, this.view);
+        this.redrawCurrentState();
+      }
+      return;
+    }
     if (!event.isPrimary) {
       return;
     }
@@ -520,15 +699,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
 
     if (this.isDragging) {
-      const canvas = this.canvasRef().nativeElement;
-      const rect = canvas.getBoundingClientRect();
-      const dx = ((event.clientX - this.lastPointerX) / rect.width) * this.config.mapViewBoxWidth;
-      const dy = ((event.clientY - this.lastPointerY) / rect.height) * this.config.mapViewBoxHeight;
-      this.view = clampViewTransform(
-        { ...this.view, panX: this.view.panX + dx, panY: this.view.panY + dy },
-        this.config.mapViewBoxWidth,
-        this.config.mapViewBoxHeight,
-      );
+      const from = { x: this.lastPointerX, y: this.lastPointerY };
+      this.view = this.viewAfter({ from, to: { x: event.clientX, y: event.clientY }, factor: 1 }, this.view);
       this.redrawCurrentState();
     }
 
@@ -537,6 +709,10 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   }
 
   protected onPointerUp(event: PointerEvent): void {
+    if (event.pointerType === 'touch') {
+      this.suppressNextClick = this.touchGesture.up(event.pointerId);
+      return;
+    }
     if (!event.isPrimary) {
       return;
     }
@@ -566,6 +742,10 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
 
   /** The browser took the pointer over (a system gesture, a lost touch): whatever was being dragged stays where it was. */
   protected onPointerCancel(event: PointerEvent): void {
+    if (event.pointerType === 'touch') {
+      this.suppressNextClick = this.touchGesture.up(event.pointerId);
+      return;
+    }
     if (!event.isPrimary) {
       return;
     }
@@ -660,12 +840,14 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
         : expandedId === null
           ? {}
           : { [expandedId]: unitsByRegion[expandedId] ?? [] };
-    return this.geometry.hitTestUnitIcon(
-      point,
-      shownUnits,
-      this.gameCoreStore.regions(),
-      this.gameCoreStore.seaZones(),
-      this.view.scale,
+    return this.firstHit(point, (spot) =>
+      this.geometry.hitTestUnitIcon(
+        spot,
+        shownUnits,
+        this.gameCoreStore.regions(),
+        this.gameCoreStore.seaZones(),
+        iconScaleAt(this.view.scale),
+      ),
     );
   }
 
@@ -684,22 +866,36 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     return this.locationAt(this.toWorldPoint(clientX, clientY));
   }
 
+  /** What `test` finds at this point, or reaching over the edge from the copy of the map next to it. */
+  private firstHit<Hit>(point: RegionPoint, test: (spot: RegionPoint) => Hit | null): Hit | null {
+    for (const spot of pointInCopies(point)) {
+      const hit = test(spot);
+      if (hit !== null) {
+        return hit;
+      }
+    }
+    return null;
+  }
+
   /** The region or sea zone drawn under this point: an unfolded unit plate first, then flags or cards, then sea circles. */
   private locationAt(point: RegionPoint): string | null {
     const regionsById = this.gameCoreStore.regions();
     const seaZonesById = this.gameCoreStore.seaZones();
-    const scale = this.view.scale;
+    const scale = iconScaleAt(this.view.scale);
     const expandedId = this.expandedLocationId();
     if (expandedId !== null) {
       const units = this.gameCoreStore.unitsByRegion()[expandedId] ?? [];
-      if (this.geometry.isOnUnitPlate(point, expandedId, units, regionsById, seaZonesById, scale)) {
+      if (pointInCopies(point).some((spot) => this.geometry.isOnUnitPlate(spot, expandedId, units, regionsById, seaZonesById, scale))) {
         return expandedId;
       }
     }
     const regions = Object.values(regionsById);
     const hasCards = unitDetailAt(scale) === 'token' && this.mapUiStore.unitPanelsVisible();
-    const region = hasCards ? this.geometry.hitTestCard(regions, point) : this.geometry.hitTestRegion(regions, point);
-    return region?.id ?? this.geometry.hitTestSeaZone(Object.values(seaZonesById), point, scale)?.id ?? null;
+    const region = this.firstHit(point, (spot) =>
+      hasCards ? this.geometry.hitTestCard(regions, spot) : this.geometry.hitTestRegion(regions, spot),
+    );
+    const seaZones = Object.values(seaZonesById);
+    return region?.id ?? this.firstHit(point, (spot) => this.geometry.hitTestSeaZone(seaZones, spot, scale))?.id ?? null;
   }
 
   /**
@@ -713,6 +909,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       unitDetailAt(this.view.scale) === 'full' ||
       this.draggingUnit !== null ||
       this.mapUiStore.externalDrag() !== null ||
+      this.mapUiStore.carriedUnit() !== null ||
       this.mapUiStore.pendingAction() !== null
     ) {
       return null;
@@ -728,6 +925,9 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       if (!event.isPrimary) {
         return;
       }
+      this.externalDragStart ??= { x: event.clientX, y: event.clientY };
+      this.externalDragMoved ||=
+        Math.hypot(event.clientX - this.externalDragStart.x, event.clientY - this.externalDragStart.y) > TAP_TOLERANCE_PX;
       if (this.isMapVisibleAt(event.clientX, event.clientY)) {
         const point = this.toWorldPoint(event.clientX, event.clientY);
         this.externalDragPointerPoint = {
@@ -743,6 +943,16 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     };
     this.windowPointerUpHandler = (event: PointerEvent): void => {
       if (!event.isPrimary) {
+        return;
+      }
+      const tapped = this.mapUiStore.externalDrag();
+      if (event.type === 'pointerup' && event.pointerType === 'touch' && !this.externalDragMoved && tapped) {
+        this.mapUiStore.endExternalDrag();
+        if (targetsOf(tapped).length > 0) {
+          this.mapUiStore.carryUnit(tapped);
+          // The card is gone by the time this tap becomes a click, which then lands on the map.
+          this.suppressNextClick = true;
+        }
         return;
       }
       this.movementStore.resolveExternalDrop(event.type === 'pointercancel' ? null : this.dropTargetAt(event));
@@ -764,6 +974,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       this.windowPointerUpHandler = null;
     }
     this.externalDragPointerPoint = null;
+    this.externalDragStart = null;
+    this.externalDragMoved = false;
   }
 
   /** setPointerCapture can throw NotFoundError if the pointer session is already gone; that's never fatal here. */
@@ -852,14 +1064,8 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
 
   /** Drag/placement targets, attack arrows and missile arcs are animated (see MapRenderer's target highlights, drawAttackTrajectory and drawMissileTrajectory), which needs the repaint loop. */
   private hasPulsingTargets(): boolean {
-    const drag = this.draggingUnit ?? this.mapUiStore.externalDrag();
-    if (
-      drag !== null &&
-      (drag.attackTargets.length > 0 ||
-        drag.moveDestinations.length > 0 ||
-        drag.unloadTargets.length > 0 ||
-        drag.loadTargets.size > 0)
-    ) {
+    const drag = this.draggingUnit ?? this.mapUiStore.externalDrag() ?? this.mapUiStore.carriedUnit();
+    if (drag !== null && targetsOf(drag).length > 0) {
       return true;
     }
     if ((this.mapUiStore.pendingAction()?.destinations.length ?? 0) > 0) {
@@ -883,11 +1089,12 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     const regionsById = this.gameCoreStore.regions();
     const seaZonesById = this.gameCoreStore.seaZones();
     const unitCatalog = this.gameCoreStore.units();
-    const draggingUnit = this.draggingUnit ?? this.mapUiStore.externalDrag();
+    const draggingUnit = this.draggingUnit ?? this.mapUiStore.externalDrag() ?? this.mapUiStore.carriedUnit();
     const dragPointerPoint = this.draggingUnit ? this.dragPointerPoint : this.externalDragPointerPoint;
     this.renderer.draw({
       context,
       view: this.view,
+      viewWidth: this.viewport.width,
       mapImage: this.mapImage,
       mapImageLoaded: this.mapImageLoaded,
       regions: Object.values(regionsById),
@@ -936,17 +1143,24 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     const displayHeight = canvas.clientHeight || this.config.mapViewBoxHeight;
     canvas.width = Math.round(displayWidth * dpr);
     canvas.height = Math.round(displayHeight * dpr);
-    const context = this.context;
-    if (context) {
-      const scaleX = canvas.width / this.config.mapViewBoxWidth;
-      const scaleY = canvas.height / this.config.mapViewBoxHeight;
-      context.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    const before = this.viewport;
+    const after = mapViewportFor(displayWidth, displayHeight, this.config.mapViewBoxWidth, this.config.mapViewBoxHeight);
+    this.viewport = after;
+    this.view = refitView(this.view, before, after);
+    if (this.viewFlight) {
+      const { from, to, startedAt } = this.viewFlight;
+      const start = refitView(from, before, after);
+      this.viewFlight = { from: start, to: nearestView(refitView(to, before, after), start, after), startedAt };
     }
+    if (this.victoryTour) {
+      this.victoryTour = { ...this.victoryTour, from: refitView(this.victoryTour.from, before, after) };
+    }
+    this.context?.setTransform(canvas.width / after.width, 0, 0, canvas.height / after.height, 0, 0);
     this.redrawCurrentState();
   }
 
   private toWorldPoint(clientX: number, clientY: number): RegionPoint {
-    return this.geometry.toWorldPoint(this.canvasRef().nativeElement, clientX, clientY, this.view);
+    return this.geometry.toWorldPoint(this.canvasRef().nativeElement, clientX, clientY, this.view, this.viewport);
   }
 
   /** Returns a cached, already-loading-or-loaded Image for a flag asset path. */

@@ -244,6 +244,16 @@ it. Only units that can reach a hostile region this phase are outlined in
 gold as movable — an interior unit with no reachable enemy has nothing to
 do during Attack Moves.
 
+The map is a globe: moved to the left or right it never ends, and the other
+edge follows on, so neighbors on both sides of the printed edge (West and
+East Canada, West and North USA) can be brought next to each other. Moves and
+arrows between them take the short way across.
+
+On a touch screen fingers only move the map: one pans, two zoom. A unit is
+moved by tapping it (on the map or its card in the region panel) and then
+tapping one of its highlighted targets; any other tap puts it back. The
+targets are the same as when dragging with a mouse.
+
 A declared missile strike is drawn as a high arc from the launcher (region or
 sea zone) to a crosshair on its target, unlike the straight ground arrows.
 

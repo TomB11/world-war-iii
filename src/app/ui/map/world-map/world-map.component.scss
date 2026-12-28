@@ -26,9 +26,35 @@ canvas {
   }
 }
 
-.reset-view {
+.map-tools {
   position: absolute;
   top: 12px;
   left: 12px;
-  background: var(--wwiii-hud-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  .wwiii-icon-btn {
+    background: var(--wwiii-hud-bg);
+  }
+}
+
+/* A mouse has its wheel for this. */
+.map-tools__zoom {
+  display: none;
+}
+
+@media (pointer: coarse), (max-width: 760px) {
+  .map-tools {
+    top: 8px;
+    left: 8px;
+
+    .wwiii-icon-btn {
+      display: flex;
+      color: var(--wwiii-text);
+      width: 42px;
+      height: 42px;
+      padding: 10px;
+    }
+  }
 }

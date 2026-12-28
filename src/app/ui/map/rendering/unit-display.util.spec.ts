@@ -1,6 +1,6 @@
 import { UnitCategory } from '../../../models/unit.model';
 import { unitInstance } from '../../../engine/test-fixtures';
-import { countUnitGroups, countUnitOwners, unitDetailAt } from './unit-display.util';
+import { iconScaleAt, countUnitGroups, countUnitOwners, unitDetailAt } from './unit-display.util';
 
 const CATEGORIES: Readonly<Record<string, UnitCategory>> = {
   infantry: 'land',
@@ -49,5 +49,10 @@ describe('unit display', () => {
       { ownerId: 'usa', count: 2 },
       { ownerId: 'china', count: 1 },
     ]);
+  });
+
+  it('shrinks icons only when the map is smaller than the screen it is made for', () => {
+    expect([1, 2.5].map(iconScaleAt)).toEqual([1, 2.5]);
+    expect(iconScaleAt(0.25)).toBe(0.5);
   });
 });

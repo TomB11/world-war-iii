@@ -1,5 +1,6 @@
 import { randomUnit } from '../../../../core/utils/random-unit.util';
 import { clamp } from '../../../../core/utils/math.util';
+import { wrap } from '../../interaction/map-wrap.util';
 import { CLOUD_FADE, CLOUD_LAYERS, CLOUD_PATHS } from './ambience.constants';
 import { NIGHT_CLOUD_DIMMING } from './day-night.constants';
 import { darknessAt, geoPointAt } from './day-night.util';
@@ -24,7 +25,7 @@ export function cloudOpacity(scale: number): number {
   return 1 - zoomedIn * (1 - CLOUD_FADE.minAlpha);
 }
 
-/** Two layers of clouds blown across the whole map, and the shadows they cast on it. */
+/** Two layers of clouds blown around the world again and again, and the shadows they cast on it. */
 export class CloudRenderer {
   private readonly images = CLOUD_PATHS.map(loadImage);
   private readonly shadows = new Map<HTMLImageElement, HTMLCanvasElement>();
@@ -55,21 +56,20 @@ export class CloudRenderer {
 
   private cloudsAt(width: number, height: number, now: number): readonly Cloud[] {
     return CLOUD_LAYERS.flatMap((layer, layerIndex) =>
-      Array.from({ length: layer.count }, (_, index): Cloud | null => {
+      Array.from({ length: layer.count }, (_, index): readonly Cloud[] => {
         const seed = layerIndex * 100 + index;
         const image = this.images[seed % this.images.length];
         if (!image || !isImageReady(image)) {
-          return null;
+          return [];
         }
         const cloudWidth = layer.width * (1 + randomUnit(seed + 80) * 0.5);
         const cloudHeight = (cloudWidth * image.naturalHeight) / image.naturalWidth;
-        // It enters and leaves completely out of sight. Even starting points keep a layer from bunching up.
-        const travel = width + cloudWidth * 2;
+        // Even starting points keep a layer from bunching up.
         const start = (index + randomUnit(seed + 20) * 0.7) / layer.count;
         const speed = layer.speed * (0.8 + randomUnit(seed + 40) * 0.4);
-        const x = ((start * travel + (now / 1000) * speed) % travel) - cloudWidth;
-        const middle = { x: x + cloudWidth / 2, y: height * (0.02 + randomUnit(seed + 50) * 0.92) };
-        return {
+        const x = (start * width + (now / 1000) * speed) % width;
+        const middle = { x: wrap(x + cloudWidth / 2, width), y: height * (0.02 + randomUnit(seed + 50) * 0.92) };
+        const cloud: Cloud = {
           image,
           x,
           y: middle.y - cloudHeight / 2,
@@ -80,7 +80,9 @@ export class CloudRenderer {
           shadowAlpha: layer.shadowAlpha,
           daylight: 1 - NIGHT_CLOUD_DIMMING * darknessAt(geoPointAt(middle), now),
         };
-      }).filter((cloud) => cloud !== null),
+        // What leaves the map on the right comes in on the left at the same time.
+        return x + cloudWidth + layer.shadowOffset > width ? [cloud, { ...cloud, x: x - width }] : [cloud];
+      }).flat(),
     );
   }
 
