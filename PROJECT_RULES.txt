@@ -966,7 +966,8 @@ the summary at the end of the war; saves from before it existed start it empty
 
 A save is checked before it replaces the running game. A damaged file, one from
 a newer version, or one that does not match the game's regions, factions and
-units is refused with a message and the running game goes on.
+units is refused with a message and the running game goes on. The main menu does
+not offer to continue a stored save that no longer matches, and says why.
 
 ---
 

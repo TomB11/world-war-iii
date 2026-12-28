@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { AttackRecord } from '../models/attack-record.model';
 import { GameState } from '../models/game-state.model';
 import { RegionCombat } from '../models/region-combat.model';
 import { faction, player, region, testState, unitDef, unitInstance, TEST_ECONOMY_CONFIG } from '../engine/test-fixtures';
@@ -102,6 +103,10 @@ describe('SaveGameService', () => {
   });
 
   const unit = { ...saved.units[0] };
+  const capture: AttackRecord = {
+    kind: 'capture', unitInstanceId: 'u1', fromRegionId: 'flank', toRegionId: 'front', movesBefore: 1,
+    hadFoughtBefore: false, previousOwnerId: null, satisfactionDelta: { p1: -1 },
+  };
   const damaged: readonly (readonly [string, Readonly<Record<string, unknown>>])[] = [
     ['a unit without a place', { units: [{ ...unit, regionId: undefined }] }],
     ['a unit in an unknown place', { units: [{ ...unit, regionId: 'atlantis' }] }],
@@ -111,12 +116,34 @@ describe('SaveGameService', () => {
     ['an unknown phase', { phase: 'lunch' }],
     ['a list of regions', { regions: [] }],
     ['a broken battle', { combats: { front: {} } }],
+    ['a battle without its casualties', { combats: { front: { ...fired, attackerCasualties: undefined } } }],
+    ['a battle with a broken roll', { combats: { front: { ...fired, lastDefenderRolls: [{ roll: 3 }] } } }],
+    ['a battle in an unknown step', { combats: { front: { ...fired, step: 'lunch' } } }],
+    ['a battle with a broken missile result', { combats: { front: { ...fired, missileResult: {} } } }],
+    ['a broken attack record', { attackRecords: [{}] }],
+    ['a capture that cannot be undone', { attackRecords: [{ ...capture, satisfactionDelta: { p1: 'x' } }] }],
+    ['a broken tactical move', { tacticalMoveRecords: [null] }],
+    ['a broken war record', { warRecord: { regionsTaken: {} } }],
   ];
   for (const [what, overrides] of damaged) {
     it(`rejects ${what}`, async () => {
       await expectAsync(load(overrides)).toBeRejectedWithError(/not a valid/);
     });
   }
+
+  it('accepts a battle from before missiles were armed', async () => {
+    const { armedMissileUnitId: _armed, ...older } = combat({ step: 'attackerRoll' });
+    await expectAsync(load({ combats: { front: older } })).toBeResolved();
+  });
+
+  it('keeps the record of a capture', async () => {
+    expect((await load({ attackRecords: [capture] })).attackRecords).toEqual([capture]);
+  });
+
+  it('tells whether a save still fits the game data', async () => {
+    expect(await service.fitsCurrentGame(saved)).toBeTrue();
+    expect(await service.fitsCurrentGame({ ...saved, units: [{ ...unit, unitId: 'dragon' }] })).toBeFalse();
+  });
 
   it('rejects a save with units or regions this game does not have', async () => {
     const mismatch = /does not match/;

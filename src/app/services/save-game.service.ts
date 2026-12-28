@@ -25,11 +25,11 @@ function withDefaults(state: GameState): GameState {
   return {
     ...state,
     aiConfig: state.aiConfig ?? null,
-    attackRecords: Array.isArray(state.attackRecords) ? state.attackRecords : [],
-    tacticalMoveRecords: Array.isArray(state.tacticalMoveRecords) ? state.tacticalMoveRecords : [],
+    attackRecords: state.attackRecords ?? [],
+    tacticalMoveRecords: state.tacticalMoveRecords ?? [],
     missileDeclarations: missileDeclarationsOf(state),
     teamVictoryOnly: state.teamVictoryOnly === true,
-    warRecord: isRecord(state.warRecord) ? state.warRecord : EMPTY_WAR_RECORD,
+    warRecord: state.warRecord ?? EMPTY_WAR_RECORD,
   };
 }
 
@@ -104,6 +104,11 @@ export class SaveGameService {
     }
   }
 
+  /** Whether the save can still be played with today's regions, factions and units. Rejects when the game data cannot be loaded. */
+  async fitsCurrentGame(state: GameState): Promise<boolean> {
+    return fitsGameData(state, await this.dataLoader.loadInitialGameData());
+  }
+
   /** Downloads the save as a JSON file — the "save to a folder" path, for backups or moving a save between machines. */
   exportToFile(state: GameState): void {
     const blob = new Blob([serialize(state, 2)], { type: 'application/json' });
@@ -118,7 +123,7 @@ export class SaveGameService {
   /** Reads a save file completely before anything is replaced; rejects with an error the player can be shown. */
   async importFromFile(file: File): Promise<GameState> {
     const state = parse(await file.text());
-    if (!fitsGameData(state, await this.dataLoader.loadInitialGameData())) {
+    if (!(await this.fitsCurrentGame(state))) {
       throw new Error('This save does not match the current version of the game.');
     }
     return state;

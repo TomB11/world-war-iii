@@ -42,6 +42,24 @@ export class MainMenuComponent {
     return saved ? `Turn ${saved.turnNumber}${player ? `, ${player.displayName}` : ''}` : '';
   });
 
+  /** A save from a different version of the game is not offered; the menu says why instead. */
+  protected readonly isSavedGameOutdated = signal(false);
+
+  constructor() {
+    const saved = this.savedGame();
+    if (saved) {
+      void this.checkSavedGame(saved);
+    }
+  }
+
+  private async checkSavedGame(saved: GameState): Promise<void> {
+    try {
+      this.isSavedGameOutdated.set(!(await this.saveGameService.fitsCurrentGame(saved)));
+    } catch {
+      // The save may be fine: the game data did not load, which the game screen reports itself.
+    }
+  }
+
   protected startGame(): void {
     void this.router.navigateByUrl('/game-mode');
   }
