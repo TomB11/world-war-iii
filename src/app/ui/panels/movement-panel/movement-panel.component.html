@@ -1,122 +1,149 @@
 @if (hasContent() && gameCoreStore.activePlayer()) {
-  <div class="wwiii-hud wwiii-tray">
-    @if (isDeployPhase()) {
-      <h2>Deploy units</h2>
-      @if (reserveEntries().length > 0) {
-        <div class="deploy-unit-grid">
-          @for (entry of reserveEntries(); track entry.unitId) {
-            <button
-              type="button"
-              class="deploy-unit-card"
-              [class.deploy-unit-card--selected]="isArmedForDeploy(entry.unitId)"
-              (click)="armDeploy(entry.unitId)"
-            >
-              <span class="deploy-unit-card__frame">
-                <wwiii-unit-icon [unitId]="entry.unitId" [ownerId]="activePlayerFactionId()" [color]="activePlayerColor()" [size]="58" />
-              </span>
-              <span class="deploy-unit-card__name">{{ unitName(entry.unitId) }}</span>
-              <span class="deploy-unit-card__qty">× {{ entry.quantity }}</span>
-            </button>
+  <div class="wwiii-hud wwiii-tray" [class.wwiii-tray--list]="!isDeployPhase()" [wwiiiDraggablePanel]="positionStorageKey">
+    <header
+      class="panel-bar"
+      data-drag-handle
+      tabindex="0"
+      role="group"
+      [attr.aria-label]="title() + ' panel. Move it with the arrow keys.'"
+      title="Drag to move, double-click to put back"
+    >
+      <svg class="panel-bar__grip" viewBox="0 0 10 16" aria-hidden="true">
+        <path d="M2.5 3v.01M7.5 3v.01M2.5 8v.01M7.5 8v.01M2.5 13v.01M7.5 13v.01" />
+      </svg>
+      <h2>{{ title() }}</h2>
+      <button
+        type="button"
+        class="wwiii-icon-btn panel-bar__toggle"
+        [attr.aria-expanded]="!isCollapsed()"
+        [attr.aria-label]="isCollapsed() ? 'Unfold panel' : 'Fold panel'"
+        [title]="isCollapsed() ? 'Unfold' : 'Fold'"
+        (click)="toggleCollapsed()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="isCollapsed() ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'" /></svg>
+      </button>
+    </header>
+
+    @if (!isCollapsed()) {
+      <div class="panel-body">
+        @if (isDeployPhase()) {
+          @if (reserveEntries().length > 0) {
+            <div class="deploy-unit-grid">
+              @for (entry of reserveEntries(); track entry.unitId) {
+                <button
+                  type="button"
+                  class="deploy-unit-card"
+                  [class.deploy-unit-card--selected]="isArmedForDeploy(entry.unitId)"
+                  (click)="armDeploy(entry.unitId)"
+                >
+                  <span class="deploy-unit-card__frame">
+                    <wwiii-unit-icon [unitId]="entry.unitId" [ownerId]="activePlayerFactionId()" [color]="activePlayerColor()" [size]="58" />
+                  </span>
+                  <span class="deploy-unit-card__name">{{ unitName(entry.unitId) }}</span>
+                  <span class="deploy-unit-card__qty">× {{ entry.quantity }}</span>
+                </button>
+              }
+            </div>
+          } @else {
+            <p class="hint">Need Reserve units to deploy.</p>
           }
-        </div>
-      } @else {
-        <p class="hint">Need Reserve units to deploy.</p>
-      }
-    } @else if (hasContent()) {
-      <div class="columns">
-        @if (loadedTransports().length > 0) {
-          <section class="column">
-            <h2>Transports</h2>
-            <ul class="unit-list">
-              @for (transport of loadedTransports(); track transport.id) {
-                <li class="unit-row">
-                  <div class="unit-summary">{{ unitName(transport.unitId) }} @ {{ regionName(transport.regionId) }}</div>
-                  @for (embarked of embarkedUnits(transport.id); track embarked.id) {
-                    <div class="embarked-row">
-                      {{ unitName(embarked.unitId) }}
-                      @if (unloadDestinations(embarked.id).length > 0) {
-                        <button
-                          type="button"
-                          class="unload-btn"
-                          [class.unload-btn--armed]="isArmedForUnload(embarked.id)"
-                          (click)="armUnload(embarked.id)"
-                        >
-                          {{ isArmedForUnload(embarked.id) ? 'Click map…' : 'Unload' }}
-                        </button>
-                      } @else {
-                        <span class="hint">no region in range</span>
+        } @else if (hasContent()) {
+          <div class="columns">
+            @if (loadedTransports().length > 0) {
+              <section class="column">
+                <h2>Transports</h2>
+                <ul class="unit-list">
+                  @for (transport of loadedTransports(); track transport.id) {
+                    <li class="unit-row">
+                      <div class="unit-summary">{{ unitName(transport.unitId) }} @ {{ regionName(transport.regionId) }}</div>
+                      @for (embarked of embarkedUnits(transport.id); track embarked.id) {
+                        <div class="embarked-row">
+                          {{ unitName(embarked.unitId) }}
+                          @if (unloadDestinations(embarked.id).length > 0) {
+                            <button
+                              type="button"
+                              class="unload-btn"
+                              [class.unload-btn--armed]="isArmedForUnload(embarked.id)"
+                              (click)="armUnload(embarked.id)"
+                            >
+                              {{ isArmedForUnload(embarked.id) ? 'Click map…' : 'Unload' }}
+                            </button>
+                          } @else {
+                            <span class="hint">no region in range</span>
+                          }
+                        </div>
                       }
-                    </div>
+                    </li>
                   }
-                </li>
-              }
-            </ul>
-          </section>
-        }
+                </ul>
+              </section>
+            }
 
-        @if (missileArsenal().length > 0) {
-          <section class="column">
-            <h2>Missiles</h2>
-            <ul class="unit-list">
-              @for (missile of missileArsenal(); track missile.unitId) {
-                <li class="unit-row arsenal-row">
-                  <span class="arsenal-row__frame">
-                    <wwiii-unit-icon [unitId]="missile.unitId" [ownerId]="activePlayerFactionId()" [color]="activePlayerColor()" [size]="28" />
-                  </span>
-                  <span class="arsenal-row__label">{{ missile.name }} × {{ missile.quantity }}</span>
-                  <span class="hint arsenal-row__stats">
-                    range {{ missile.range }} · hits on ≤ {{ missile.hitOn }}
-                  </span>
-                </li>
-              }
-            </ul>
-          </section>
-        }
+            @if (missileArsenal().length > 0) {
+              <section class="column">
+                <h2>Missiles</h2>
+                <ul class="unit-list">
+                  @for (missile of missileArsenal(); track missile.unitId) {
+                    <li class="unit-row arsenal-row">
+                      <span class="arsenal-row__frame">
+                        <wwiii-unit-icon [unitId]="missile.unitId" [ownerId]="activePlayerFactionId()" [color]="activePlayerColor()" [size]="28" />
+                      </span>
+                      <span class="arsenal-row__label">{{ missile.name }} × {{ missile.quantity }}</span>
+                      <span class="hint arsenal-row__stats">
+                        range {{ missile.range }} · hits on ≤ {{ missile.hitOn }}
+                      </span>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
 
-        @if (declaredAttacks().length > 0) {
-          <section class="column">
-            <h2>Attacks this turn</h2>
-            <ul class="unit-list">
-              @for (attack of declaredAttacks(); track attack.unitInstanceId) {
-                <li class="unit-row attack-row">
-                  <wwiii-unit-icon [unitId]="attack.unitId" [ownerId]="activePlayerFactionId()" [color]="activePlayerColor()" [size]="28" />
-                  <span class="attack-row__label">{{ attack.label }}</span>
-                  <button
-                    type="button"
-                    class="cancel-attack-btn"
-                    [disabled]="!attack.canCancel"
-                    [title]="attack.reason ?? 'Undo this attack and return the unit'"
-                    (click)="cancelAttack(attack.unitInstanceId)"
-                  >
-                    Cancel
-                  </button>
-                </li>
-              }
-            </ul>
-          </section>
-        }
+            @if (declaredAttacks().length > 0) {
+              <section class="column">
+                <h2>Attacks this turn</h2>
+                <ul class="unit-list">
+                  @for (attack of declaredAttacks(); track attack.unitInstanceId) {
+                    <li class="unit-row attack-row">
+                      <wwiii-unit-icon [unitId]="attack.unitId" [ownerId]="activePlayerFactionId()" [color]="activePlayerColor()" [size]="28" />
+                      <span class="attack-row__label">{{ attack.label }}</span>
+                      <button
+                        type="button"
+                        class="cancel-attack-btn"
+                        [disabled]="!attack.canCancel"
+                        [title]="attack.reason ?? 'Undo this attack and return the unit'"
+                        (click)="cancelAttack(attack.unitInstanceId)"
+                      >
+                        Cancel
+                      </button>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
 
-        @if (tacticalMoves().length > 0) {
-          <section class="column">
-            <h2>Moves this turn</h2>
-            <ul class="unit-list">
-              @for (move of tacticalMoves(); track move.unitInstanceId) {
-                <li class="unit-row attack-row">
-                  <wwiii-unit-icon [unitId]="move.unitId" [ownerId]="activePlayerFactionId()" [color]="activePlayerColor()" [size]="28" />
-                  <span class="attack-row__label">{{ move.label }}</span>
-                  <button
-                    type="button"
-                    class="cancel-attack-btn"
-                    [disabled]="!move.canCancel"
-                    [title]="move.reason ?? 'Undo this move and return the unit'"
-                    (click)="cancelMove(move.unitInstanceId)"
-                  >
-                    Cancel
-                  </button>
-                </li>
-              }
-            </ul>
-          </section>
+            @if (tacticalMoves().length > 0) {
+              <section class="column">
+                <h2>{{ gameCoreStore.state()?.phase === 'attackMoves' ? 'Loaded onto ships' : 'Moves this turn' }}</h2>
+                <ul class="unit-list">
+                  @for (move of tacticalMoves(); track move.unitInstanceId) {
+                    <li class="unit-row attack-row">
+                      <wwiii-unit-icon [unitId]="move.unitId" [ownerId]="activePlayerFactionId()" [color]="activePlayerColor()" [size]="28" />
+                      <span class="attack-row__label">{{ move.label }}</span>
+                      <button
+                        type="button"
+                        class="cancel-attack-btn"
+                        [disabled]="!move.canCancel"
+                        [title]="move.reason ?? 'Undo this move and return the unit'"
+                        (click)="cancelMove(move.unitInstanceId)"
+                      >
+                        Cancel
+                      </button>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          </div>
         }
       </div>
     }

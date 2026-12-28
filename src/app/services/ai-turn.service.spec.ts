@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { faction, player, region, testState, TEST_ECONOMY_CONFIG } from '../engine/test-fixtures';
+import { faction, player, region, testState, TEST_ECONOMY_CONFIG, unitDef, unitInstance } from '../engine/test-fixtures';
 import { AiPlaybackStore } from '../state/ai-playback/ai-playback.store';
 import { GameCoreStore } from '../state/core/game-core.store';
 import { GameState } from '../models/game-state.model';
@@ -27,15 +27,64 @@ function initialData(): InitialGameData {
   };
 }
 
+/** "ai1" attacks a sea zone that the ship of its teammate "human" shares with two enemy ships; the teammate's is the cheapest of them. */
+function sharedSeaZoneData(): InitialGameData {
+  const data = initialData();
+  const ship = (id: string, unitId: string, ownerId: string) => unitInstance({ id, unitId, ownerId, regionId: 'sea' });
+  return {
+    ...data,
+    gameState: {
+      ...data.gameState,
+      phase: 'attack',
+      seaZones: { sea: { id: 'sea', label: '1', position: { x: 0, y: 0 }, neighbors: [], adjacentRegionIds: [] } },
+      units: [
+        ship('ally', 'patrol', 'human'),
+        ship('enemy-1', 'destroyer', 'ai2'),
+        ship('enemy-2', 'destroyer', 'ai2'),
+        ...['own-1', 'own-2', 'own-3', 'own-4'].map((id) => ship(id, 'destroyer', 'ai1')),
+      ],
+      attackRecords: [
+        { kind: 'contest', unitInstanceId: 'own-1', fromRegionId: 'port', toRegionId: 'sea', movesBefore: 2, hadFoughtBefore: false },
+      ],
+    },
+    factions: [
+      faction({ id: 'ai1', teamId: 'west' }),
+      faction({ id: 'human', teamId: 'west' }),
+      faction({ id: 'ai2', teamId: 'east' }),
+    ],
+    units: {
+      patrol: unitDef({ id: 'patrol', category: 'naval', cost: 1 }),
+      destroyer: unitDef({ id: 'destroyer', category: 'naval', cost: 5, attack: 6, defense: 1 }),
+    },
+  };
+}
+
+/** A battle no command can settle: the only enemy unit in the region is cargo, which never fights. */
+function unresolvableBattleData(): InitialGameData {
+  const data = initialData();
+  return {
+    ...data,
+    gameState: {
+      ...data.gameState,
+      phase: 'attack',
+      units: [
+        unitInstance({ id: 'own', unitId: 'infantry', ownerId: 'ai1', regionId: 'home' }),
+        unitInstance({ id: 'cargo', unitId: 'infantry', ownerId: 'human', regionId: 'home', transportedBy: 'missing-ship' }),
+      ],
+    },
+    units: { infantry: unitDef({ id: 'infantry' }) },
+  };
+}
+
 describe('AiTurnService', () => {
   let service: AiTurnService;
   let playback: InstanceType<typeof AiPlaybackStore>;
   let gameCoreStore: InstanceType<typeof GameCoreStore>;
 
-  async function setup(): Promise<void> {
+  async function setup(data: InitialGameData = initialData()): Promise<void> {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [{ provide: DataLoaderService, useValue: { loadInitialGameData: () => Promise.resolve(initialData()) } }],
+      providers: [{ provide: DataLoaderService, useValue: { loadInitialGameData: () => Promise.resolve(data) } }],
     });
     service = TestBed.inject(AiTurnService);
     playback = TestBed.inject(AiPlaybackStore);
@@ -51,7 +100,7 @@ describe('AiTurnService', () => {
     TestBed.tick();
   };
 
-  beforeEach(setup);
+  beforeEach(() => setup());
   afterEach(() => {
     service.stop();
     jasmine.clock().uninstall();
@@ -108,5 +157,38 @@ describe('AiTurnService', () => {
 
     expect(playback.isPlaying()).toBe(false);
     expect(activePlayerId()).toBe('ai1');
+  });
+
+  describe('in the Attack Phase', () => {
+    async function playAll(data: InitialGameData): Promise<void> {
+      service.stop();
+      jasmine.clock().uninstall();
+      await setup(data);
+      showMap();
+      service.skipAll();
+    }
+
+    it('destroys the enemy fleet and spares a teammate sharing the sea zone', async () => {
+      const errors = spyOn(console, 'error');
+      await playAll(sharedSeaZoneData());
+
+      const unitIds = gameCoreStore.state()?.units.map(({ id }) => id) ?? [];
+      expect(unitIds).toContain('ally');
+      expect(unitIds).toContain('own-1');
+      expect(unitIds).not.toContain('enemy-1');
+      expect(unitIds).not.toContain('enemy-2');
+      expect(gameCoreStore.state()?.combats).toEqual({});
+      expect(activePlayerId()).toBe('human');
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('ends the turn by force when a battle cannot be settled', async () => {
+      const errors = spyOn(console, 'error');
+      await playAll(unresolvableBattleData());
+
+      expect(activePlayerId()).toBe('human');
+      expect(playback.isPlaying()).toBe(false);
+      expect(errors).toHaveBeenCalledTimes(1);
+    });
   });
 });

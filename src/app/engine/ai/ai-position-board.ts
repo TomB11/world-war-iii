@@ -17,6 +17,7 @@ export class AiPositionBoard {
   private readonly garrisons = new Map<string, UnitInstance[]>();
   private readonly forceByTarget = new Map<string, UnitInstance[]>();
   private readonly targetCache = new Map<string, readonly string[]>();
+  private readonly boardingCache = new Map<string, ReadonlyMap<string, number>>();
   private readonly readinessCache = new Map<string, number>();
   private readonly frontDistances: ReadonlyMap<string, number>;
 
@@ -133,11 +134,16 @@ export class AiPositionBoard {
     if (this.isConnectedToFront(regionId)) {
       return 0;
     }
+    const key = `${unit.unitId}|${regionId}`;
+    const boardingZones =
+      this.boardingCache.get(key) ??
+      rules.getBoardingCosts(state, refreshedAt(this.context, unit, regionId), unitCatalog);
+    this.boardingCache.set(key, boardingZones);
     const canBoard = state.units.some(
       (ship) =>
         ship.ownerId === playerId &&
         isTransport(this.context, ship) &&
-        state.seaZones[ship.regionId]?.adjacentRegionIds.includes(regionId) === true &&
+        boardingZones.has(ship.regionId) &&
         rules.canLoadUnitOntoTransport(state, unit, ship, unitCatalog),
     );
     return canBoard ? strategy.positioning.stagingGain : 0;

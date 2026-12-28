@@ -124,4 +124,31 @@ describe('AiAttackPlanner', () => {
     );
     expect(best?.sealifts[0].landingUnitIds.length).toBe(3);
   });
+
+  it('flies aircraft out to a carrier to strike a target beyond their own range', () => {
+    const zone = (id: string, neighbors: string[], adjacentRegionIds: string[]) => ({
+      id, label: id, position: { x: 0, y: 0 }, neighbors, adjacentRegionIds,
+    });
+    const [ship] = units('p1', 's2', 'aircraft-carrier');
+    const fighters = units('p1', 'home', 'fighter', 'fighter', 'fighter');
+    const best = plan({
+      regions: {
+        home: region({ id: 'home', ownerId: 'p1' }),
+        coast: region({ id: 'coast', ownerId: 'p3', value: 6 }),
+      },
+      seaZones: {
+        s1: zone('s1', ['s2'], ['home']),
+        s2: zone('s2', ['s1', 's3'], []),
+        s3: zone('s3', ['s2', 's4'], []),
+        s4: zone('s4', ['s3'], ['coast']),
+      },
+      // Coast is five steps from home, a Fighter flies four.
+      units: [ship, ...fighters, ...units('p1', 'coast', 'infantry'), ...units('p3', 'coast', 'infantry')],
+    });
+
+    expect(best?.targetId).toBe('coast');
+    expect(best?.unitIds).toEqual([]);
+    expect(best?.sealifts[0]).toEqual(jasmine.objectContaining({ transportId: ship.id, dropZoneId: 's4' }));
+    expect(best?.sealifts[0].boardingUnitIds.length).toBeGreaterThan(0);
+  });
 });

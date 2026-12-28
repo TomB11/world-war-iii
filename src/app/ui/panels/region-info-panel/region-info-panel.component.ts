@@ -62,6 +62,9 @@ export class RegionInfoPanelComponent {
   ): void {
     const state = this.gameCoreStore.state();
     const regionId = this.mapUiStore.selectedRegionId();
+    if (!event.isPrimary || event.button !== 0) {
+      return;
+    }
     if (!state || !regionId || entry.ownerId !== state.activePlayerId || !MOVEMENT_PHASES.includes(state.phase)) {
       return;
     }
@@ -126,10 +129,11 @@ export class RegionInfoPanelComponent {
 
   /**
    * A region is "contested" (PROJECT_RULES.md sections 7/8) when it holds
-   * units from the active player AND from someone else — i.e. an attack has
-   * moved units in and combat is pending. Splits the region's units into
-   * defenders (everyone else) and attackers (the active player) so the panel
-   * can render "defenders ⚔ attackers".
+   * units from the active player AND from an enemy — i.e. an attack has moved
+   * units in and combat is pending. Splits the region's units into defenders
+   * (the enemies) and attackers (the active player, listed together with any
+   * teammate's units standing there) so the panel can render
+   * "defenders ⚔ attackers".
    */
   protected readonly contestedView = computed<{
     contested: boolean;
@@ -143,9 +147,10 @@ export class RegionInfoPanelComponent {
     }
     const units = this.gameCoreStore.unitsByRegion()[id] ?? [];
     const free = this.partitionTransports(units).free;
-    const attackers = this.groupUnits(free.filter((u) => u.ownerId === activeId));
-    const defenders = this.groupUnits(free.filter((u) => u.ownerId !== activeId));
-    const contested = units.some((u) => u.ownerId === activeId) && units.some((u) => u.ownerId !== activeId);
+    const isEnemy = (unit: UnitInstance): boolean => this.gameCoreStore.isHostileTo(unit.ownerId, activeId);
+    const attackers = this.groupUnits(free.filter((unit) => !isEnemy(unit)));
+    const defenders = this.groupUnits(free.filter(isEnemy));
+    const contested = units.some((unit) => unit.ownerId === activeId) && units.some(isEnemy);
     return { contested, defenders, attackers };
   });
 

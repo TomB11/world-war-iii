@@ -253,9 +253,12 @@ export class RemoveCasualtyCommand implements Command {
       return this.resolveCapture(state, nextUnits, casualtyEvent);
     }
     if (!attackersRemain) {
-      const rebelsRemain = regionUnits.some((candidate) => candidate.ownerId === REBEL_OWNER_ID);
-      if (rebelsRemain && state.regions[this.regionId]) {
-        const targetRegion = state.regions[this.regionId];
+      const targetRegion = state.regions[this.regionId];
+      // Rebels only take over what nobody else still holds: any other surviving
+      // army keeps the region contested, and a region already theirs stays so.
+      const isLeftToRebels =
+        regionUnits.length > 0 && regionUnits.every((candidate) => candidate.ownerId === REBEL_OWNER_ID);
+      if (targetRegion && isLeftToRebels && targetRegion.ownerId !== REBEL_OWNER_ID) {
         const previousOwnerId = targetRegion.ownerId;
         const nextPlayers = applyForceCaptureSatisfactionPenalty(
           state.players,
@@ -361,9 +364,10 @@ export class RemoveCasualtyCommand implements Command {
     const targetRegion = state.regions[this.regionId];
     const previousOwnerId = targetRegion?.ownerId ?? null;
 
-    // Rebels spawn inside their owner's own capital: beating them there
-    // restores order but is not a conquest — no ownership flip, penalty, or capture event.
-    if (previousOwnerId === this.playerId) {
+    // Driving enemies out of an own or a teammate's region (rebels spawn right
+    // inside a capital) restores order but is not a conquest — no ownership
+    // flip, penalty, or capture event.
+    if (previousOwnerId !== null && !this.rules.isHostileTo(state, previousOwnerId, this.playerId, this.factions)) {
       const { [this.regionId]: _cleared, ...combatsWithoutRegion } = state.combats;
       return {
         state: this.resolvedState(state, nextUnits, combatsWithoutRegion),

@@ -22,7 +22,7 @@
           [catalog]="gameCoreStore.units()"
           [clickable]="attackerClickable()"
           [armedMissileUnitId]="pendingMissileRoll() ? armedMissileUnitId() : null"
-          (unitClick)="removeCasualty($event)"
+          (unitClick)="removeCasualty($event.instanceId)"
         />
 
         <div class="combat-board__status" aria-live="polite">
@@ -79,7 +79,7 @@
           [rolls]="lastDefenderRolls()"
           [catalog]="gameCoreStore.units()"
           [clickable]="defenderClickable()"
-          (unitClick)="removeCasualty($event)"
+          (unitClick)="removeCasualty($event.instanceId)"
         />
 
         @if (resolved() && !busy()) {

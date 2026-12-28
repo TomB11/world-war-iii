@@ -16,6 +16,12 @@ export const MISSILE_FLIGHT_MS = 1250;
 /** Pause after the last unit falls, so its explosion is seen before the battle report. */
 export const FINAL_BLOW_MS = 900;
 
+/** Pause before a defender nobody commands gives up a unit, so each loss can be followed. */
+export const AUTOMATIC_CASUALTY_MS = 700;
+
+/** The same pause after a missile hit: long enough to read its dice, which disappear with the casualty. */
+export const AUTOMATIC_MISSILE_CASUALTY_MS = 2000;
+
 /** How long the result of a finished missile strike stays up before the board returns to the battle. */
 export const MISSILE_RESULT_MS = 4500;
 

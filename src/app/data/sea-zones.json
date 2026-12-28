@@ -72,8 +72,9 @@
         "y": 0.4182
       },
       "neighbors": [
-        "sea-16",
-        "sea-6"
+        "sea-1",
+        "sea-6",
+        "sea-7"
       ],
       "adjacentRegionIds": [
         "north-usa"
@@ -175,9 +176,10 @@
         "y": 0.95
       },
       "neighbors": [
+        "sea-9",
         "sea-12",
-        "sea-16",
-        "sea-9"
+        "sea-18",
+        "sea-27"
       ],
       "adjacentRegionIds": [
         "south-samerica"
@@ -222,7 +224,7 @@
       },
       "neighbors": [
         "sea-3",
-        "sea-14"
+        "sea-13"
       ],
       "adjacentRegionIds": [
         "great-finland",
@@ -450,9 +452,10 @@
         "y": 0.96
       },
       "neighbors": [
+        "sea-11",
         "sea-23",
         "sea-26",
-        "sea-11"
+        "sea-36"
       ],
       "adjacentRegionIds": [
         "australia"

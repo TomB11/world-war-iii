@@ -3,14 +3,15 @@ import { By } from '@angular/platform-browser';
 import { DataLoaderService, InitialGameData } from '../../../services/data-loader.service';
 import { CombatStore } from '../../../state/combat/combat.store';
 import { GameCoreStore } from '../../../state/core/game-core.store';
-import { faction, player, region, testState, unitDef, unitInstance, TEST_ECONOMY_CONFIG } from '../../../engine/test-fixtures';
+import { GameState } from '../../../models/game-state.model';
+import { aiConfig, faction, player, region, testState, unitDef, unitInstance, TEST_ECONOMY_CONFIG } from '../../../engine/test-fixtures';
 import { BattlefieldComponent } from './battlefield/battlefield.component';
 import { CombatBoardComponent } from './combat-board.component';
-import { MISSILE_FLIGHT_MS, MISSILE_RESULT_MS } from './combat-board.constants';
+import { AUTOMATIC_MISSILE_CASUALTY_MS, MISSILE_FLIGHT_MS, MISSILE_RESULT_MS } from './combat-board.constants';
 
 describe('CombatBoardComponent', () => {
   /** A missile that always hits (attack 6) or never does (attack 0), supporting one attacker against two defenders. */
-  const open = (missileAttack: number, [attacker, ...defenders]: readonly [string, ...string[]] = ['infantry', 'infantry', 'infantry']): ComponentFixture<CombatBoardComponent> => {
+  const open = (missileAttack: number, [attacker, ...defenders]: readonly [string, ...string[]] = ['infantry', 'infantry', 'infantry'], state: Partial<GameState> = {}): ComponentFixture<CombatBoardComponent> => {
     const data: InitialGameData = {
       gameState: testState({
         phase: 'attack',
@@ -27,6 +28,7 @@ describe('CombatBoardComponent', () => {
           ),
         ],
         missileDeclarations: { front: ['rocket'] },
+        ...state,
       }),
       factions: [faction({ id: 'p1', teamId: 'team-east' }), faction({ id: 'p2', teamId: 'team-west' })],
       units: {
@@ -95,6 +97,20 @@ describe('CombatBoardComponent', () => {
 
     element(fixture).querySelector<HTMLButtonElement>('[data-slot="def-1"] button')?.click();
     fixture.detectChanges();
+    expect(hasMissileResult(fixture)).toBeFalse();
+    finish(fixture);
+  }));
+
+  it('lets an AI defender give up its own unit', fakeAsync(() => {
+    const fixture = open(6, undefined, { aiConfig: aiConfig({ aiFactionIds: ['p2'] }) });
+    const defenders = (): number =>
+      TestBed.inject(GameCoreStore).state()?.units.filter(({ ownerId }) => ownerId === 'p2').length ?? 0;
+    strike(fixture);
+    expect(element(fixture).querySelector('[data-slot="def-1"] button:not([disabled])')).toBeNull();
+    expect(element(fixture).querySelector('.combat-board__prompt')?.textContent).not.toContain('click');
+
+    wait(fixture, AUTOMATIC_MISSILE_CASUALTY_MS);
+    expect(defenders()).toBe(1);
     expect(hasMissileResult(fixture)).toBeFalse();
     finish(fixture);
   }));

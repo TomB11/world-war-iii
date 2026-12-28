@@ -32,6 +32,7 @@ export const DRAG_GHOST_ICON_SIZE_PX = 26;
  */
 export const UNIT_ICON_ORDER: readonly string[] = [
   'infantry',
+  'infantry-airborne',
   'tank',
   'helicopter',
   'submarine',

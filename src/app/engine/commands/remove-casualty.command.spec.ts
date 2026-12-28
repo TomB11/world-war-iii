@@ -156,6 +156,62 @@ describe('RemoveCasualtyCommand', () => {
     ).toBe(true);
   });
 
+  describe('in a region held by someone else', () => {
+    const factions = {
+      attacker: faction({ id: 'attacker', teamId: 'west' }),
+      ally: faction({ id: 'ally', teamId: 'west' }),
+      enemy: faction({ id: 'enemy', teamId: 'east' }),
+    };
+    /** The active player's last hit decides a battle with these units in `ownerId`'s region. */
+    const finish = (ownerId: string, unitOwnerIds: readonly string[], step: 'defenderCasualty' | 'attackerCasualty', fallenId: string) =>
+      new RemoveCasualtyCommand(
+        'attacker',
+        'battleground',
+        fallenId,
+        catalog,
+        TEST_ECONOMY_CONFIG,
+        undefined,
+        factions,
+      ).execute(
+        testState({
+          phase: 'attack',
+          activePlayerId: 'attacker',
+          regions: { battleground: region({ id: 'battleground', ownerId }) },
+          players: ['attacker', 'ally', 'enemy'].map((id) => player({ id, citizenSatisfaction: 50 })),
+          units: unitOwnerIds.map((id) => unitInstance({ id, unitId: 'infantry', ownerId: id, regionId: 'battleground' })),
+          combats: {
+            battleground: baseCombat({
+              step,
+              pendingDefenderCasualties: step === 'defenderCasualty' ? 1 : 0,
+              pendingAttackerCasualties: step === 'attackerCasualty' ? 1 : 0,
+            }),
+          },
+        }),
+      );
+
+    it("frees a teammate's region without taking it", () => {
+      const { state, events } = finish('ally', ['attacker', 'enemy'], 'defenderCasualty', 'enemy');
+      expect(state.regions['battleground'].ownerId).toBe('ally');
+      expect(state.players.map((candidate) => candidate.citizenSatisfaction)).toEqual([50, 50, 50]);
+      expect(state.combats).toEqual({});
+      expect(events.some(({ type }) => type === 'RegionCaptured')).toBe(false);
+      expect(events.some((event) => event.type === 'RegionCombatResolved' && event.attackerWon)).toBe(true);
+    });
+
+    it("keeps the region its owner's while the owner's units survive next to the rebels", () => {
+      const { state, events } = finish('enemy', ['attacker', 'enemy', 'rebels'], 'attackerCasualty', 'attacker');
+      expect(state.regions['battleground'].ownerId).toBe('enemy');
+      expect(events.some(({ type }) => type === 'RegionCaptured')).toBe(false);
+      expect(state.combats).toEqual({});
+    });
+
+    it('does not let rebels capture a region that is already theirs', () => {
+      const { state, events } = finish('rebels', ['attacker', 'rebels'], 'attackerCasualty', 'attacker');
+      expect(state.regions['battleground'].ownerId).toBe('rebels');
+      expect(events.some(({ type }) => type === 'RegionCaptured')).toBe(false);
+    });
+  });
+
   it('does not capture a region when only a Fighter survives the battle', () => {
     const state = testState({
       phase: 'attack',

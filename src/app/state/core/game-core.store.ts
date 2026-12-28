@@ -18,6 +18,7 @@ import { VictoryStatus } from '../../models/victory-status.model';
 import { AdvancePhaseCommand } from '../../engine/commands/advance-phase.command';
 import { ContinueToTeamVictoryCommand } from '../../engine/commands/continue-to-team-victory.command';
 import { EndTurnCommand } from '../../engine/commands/end-turn.command';
+import { ForceEndTurnCommand } from '../../engine/commands/force-end-turn.command';
 import { GrantFreeTreasuryCommand } from '../../engine/commands/grant-free-treasury.command';
 import { DataLoaderService, InitialGameData } from '../../services/data-loader.service';
 import { SaveGameService } from '../../services/save-game.service';
@@ -35,9 +36,9 @@ interface CapitalLostNotice {
 }
 
 /**
- * Where things sit on the map is static data that a save merely carries along,
- * so a loaded game takes it from the current JSON: otherwise a corrected
- * position would never reach games already in progress.
+ * Where things sit on the map and how the sea zones connect is static data that
+ * a save merely carries along, so a loaded game takes it from the current JSON:
+ * otherwise a correction would never reach games already in progress.
  */
 function withCurrentMapLayout(saved: GameState, current: GameState): GameState {
   const regions = Object.fromEntries(
@@ -46,7 +47,7 @@ function withCurrentMapLayout(saved: GameState, current: GameState): GameState {
       return [id, layout ? { ...region, position: layout.position, iconAnchor: layout.iconAnchor } : region];
     }),
   );
-  return { ...saved, regions };
+  return { ...saved, regions, seaZones: { ...saved.seaZones, ...current.seaZones } };
 }
 
 /** Shared by initialize() and loadGame() — both need a factionId -> Faction lookup built from freshly-loaded static data. */
@@ -265,6 +266,14 @@ export const GameCoreStore = signalStore(
           return [];
         }
         return store.dispatch(new EndTurnCommand(playerId, economyConfig, store.factions(), store.units(), rules));
+      },
+      /** Safety net for an AI turn that can no longer progress — see ForceEndTurnCommand. */
+      forceEndTurn(playerId: string): readonly GameEngineEvent[] {
+        const economyConfig = store.economyConfig();
+        if (!economyConfig) {
+          return [];
+        }
+        return store.dispatch(new ForceEndTurnCommand(playerId, economyConfig, store.factions(), store.units(), rules));
       },
       /** Plays on past a solo win — from then on only a team victory ends the game. */
       continueToTeamVictory(): void {

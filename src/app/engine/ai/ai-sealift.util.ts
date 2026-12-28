@@ -1,12 +1,12 @@
 import { AiContext } from '../../interfaces/ai-context';
 import { AiSealift } from '../../models/ai-plan.model';
 import { UnitInstance } from '../../models/unit-instance.model';
-import { attackPower, defendersAt, isTransport, pickPassengers, sailingRange } from './ai-situation.util';
+import { attackPower, boardingZones, defendersAt, isTransport, pickPassengers, sailingRange } from './ai-situation.util';
 
 /**
  * Finds which transports can land troops on `targetId` this turn, and with
- * whom: each ship may first sail to a coast where units are waiting, board as
- * many as fit, sail on, and land them all. Ships are added strongest first for
+ * whom: each ship may first sail to where units can board it (from the coast,
+ * or by flying out), take as many as fit, sail on, and land them all. Ships are added strongest first for
  * as long as `needsMore` says the landing is still too weak.
  */
 export function planSealifts(
@@ -64,11 +64,11 @@ function bestLift(
 
   let best: { lift: AiSealift; landing: readonly UnitInstance[]; power: number; distance: number } | null = null;
   for (const [pickupZoneId, pickupCost] of sailingRange(context, ship)) {
-    const coast = state.seaZones[pickupZoneId]?.adjacentRegionIds ?? [];
     const waiting = state.units.filter(
       (unit) =>
         unit.transportedBy === null &&
-        coast.includes(unit.regionId) &&
+        // Whoever flies out to the ship must keep a move for the landing.
+        (boardingZones(context, unit).get(pickupZoneId) ?? Infinity) < unit.movesRemaining &&
         unit.regionId !== targetId &&
         canLand(unit) &&
         defendersAt(context, unit.regionId).length === 0 &&

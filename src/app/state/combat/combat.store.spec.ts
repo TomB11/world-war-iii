@@ -2,7 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { CombatStore } from './combat.store';
 import { GameCoreStore } from '../core/game-core.store';
 import { DataLoaderService, InitialGameData } from '../../services/data-loader.service';
-import { faction, player, region, testState, unitDef, unitInstance, TEST_ECONOMY_CONFIG } from '../../engine/test-fixtures';
+import { AiConfig } from '../../models/ai-config.model';
+import { NEUTRAL_ARMY_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constants';
+import { RulesEngine } from '../../engine/rules-engine';
+import { aiConfig, faction, player, region, testState, unitDef, unitInstance, TEST_ECONOMY_CONFIG } from '../../engine/test-fixtures';
 
 function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialGameData {
   return {
@@ -78,6 +81,44 @@ describe('CombatStore', () => {
 
     expect(combatStore.activeCombat()?.step).toBe('attackerRoll');
     expect(combatStore.activeCombat()?.round).toBe(1);
+  });
+
+  describe('automaticCasualtyId', () => {
+    /** A round is rolled and `defenderId` owes one unit, having a tank and a cheaper infantry. */
+    async function pendingCasualty(defenderId: string, ai: AiConfig | null): Promise<string | null> {
+      const base = fakeInitialGameData();
+      const state = {
+        ...base.gameState,
+        phase: 'attack' as const,
+        aiConfig: ai,
+        units: [
+          unitInstance({ id: 'atk-1', unitId: 'infantry', ownerId: 'p1', regionId: 'front' }),
+          unitInstance({ id: 'def-tank', unitId: 'tank', ownerId: defenderId, regionId: 'front' }),
+          unitInstance({ id: 'def-infantry', unitId: 'infantry', ownerId: defenderId, regionId: 'front' }),
+        ],
+      };
+      const combat = new RulesEngine().createInitialCombat(state, 'front', 'p1', {});
+      const { combatStore, gameCoreStore } = setup({
+        ...base,
+        gameState: { ...state, combats: { front: { ...combat, step: 'defenderCasualty', pendingDefenderCasualties: 1 } } },
+        units: { infantry: unitDef({ id: 'infantry', cost: 5 }), tank: unitDef({ id: 'tank', cost: 8 }) },
+      });
+      await gameCoreStore.initialize();
+      combatStore.openCombat('front');
+      return combatStore.automaticCasualtyId();
+    }
+
+    it('is the cheapest unit of an AI defender', async () => {
+      expect(await pendingCasualty('p2', aiConfig({ aiFactionIds: ['p2'] }))).toBe('def-infantry');
+    });
+
+    it('is also chosen for a neutral army', async () => {
+      expect(await pendingCasualty(NEUTRAL_ARMY_OWNER_ID, null)).toBe('def-infantry');
+    });
+
+    it('leaves the choice to a human defender', async () => {
+      expect(await pendingCasualty('p2', null)).toBeNull();
+    });
   });
 
   it('reactToEvents(MissileStrikeDeclared) sets the missile strike message from another store\'s dispatch', async () => {

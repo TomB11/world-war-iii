@@ -1,4 +1,4 @@
-/** Unit id whose icon gets a small "A" badge (PROJECT_RULES.md section 20) — no dedicated artwork of its own yet, so it reuses Infantry's. */
+/** Unit id whose icon gets a small "A" badge (PROJECT_RULES.md section 20). Its faction artwork is Infantry's; only its silhouette is its own. */
 export const AIRBORNE_INFANTRY_UNIT_ID = 'infantry-airborne';
 
 const INFANTRY_ICON_PATHS: Readonly<Record<string, string>> = {

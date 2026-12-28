@@ -64,6 +64,23 @@ export function sailingRange(context: AiContext, ship: UnitInstance): ReadonlyMa
   return reach;
 }
 
+const boardingCostsByContext = new WeakMap<AiContext, Map<string, ReadonlyMap<string, number>>>();
+
+/** Sea zones where this unit could board a ship right now, with the moves each costs. Remembered per decision: planning asks for the same units over and over. */
+export function boardingZones(context: AiContext, unit: UnitInstance): ReadonlyMap<string, number> {
+  let known = boardingCostsByContext.get(context);
+  if (!known) {
+    known = new Map();
+    boardingCostsByContext.set(context, known);
+  }
+  let zones = known.get(unit.id);
+  if (!zones) {
+    zones = context.rules.getBoardingCosts(context.state, unit, context.unitCatalog);
+    known.set(unit.id, zones);
+  }
+  return zones;
+}
+
 export function isTransport(context: AiContext, unit: UnitInstance): boolean {
   return (context.unitCatalog[unit.unitId]?.transportCapacity ?? 0) > 0;
 }

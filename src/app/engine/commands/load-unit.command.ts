@@ -6,8 +6,8 @@ import { RulesEngine } from '../rules-engine';
 import { MOVEMENT_PHASES } from '../../core/constants/game.constants';
 
 /**
- * Embarks a unit onto a transport in the same region (PROJECT_RULES.md
- * sections 24/28-30). Every ship declares exact passenger ids and weighted
+ * Embarks a unit onto a transport off its coast, or for aircraft anywhere
+ * within flying range (PROJECT_RULES.md sections 24/28-30). Every ship declares exact passenger ids and weighted
  * slot costs in units.json, so both command validation and UI targeting use
  * the same data-driven capacity rules.
  */
@@ -50,14 +50,13 @@ export class LoadUnitCommand implements Command {
       return reject('A unit that has already fought this turn cannot board a transport');
     }
 
-    // A transport is a naval vessel sitting in a sea zone; a land/air unit
-    // boards it from a coastal region bordering that sea zone (or, as a
-    // fallback, from the exact same location). PROJECT_RULES.md section 30.
-    const transportSeaZone = state.seaZones[transport.regionId];
-    const boardsFromAdjacentCoast =
-      transportSeaZone !== undefined && transportSeaZone.adjacentRegionIds.includes(unit.regionId);
-    if (unit.regionId !== transport.regionId && !boardsFromAdjacentCoast) {
-      return reject('The transport must be in a sea zone bordering the unit to load it');
+    const boardingCost = this.rules.getBoardingCosts(state, unit, this.unitCatalog).get(transport.regionId);
+    if (boardingCost === undefined) {
+      return reject(
+        this.unitCatalog[unit.unitId]?.category === 'air'
+          ? 'The ship is out of flying range'
+          : 'The transport must be in a sea zone bordering the unit to load it',
+      );
     }
 
     const unitDef = this.unitCatalog[unit.unitId];
@@ -101,7 +100,12 @@ export class LoadUnitCommand implements Command {
     // zone and moves with it (MoveUnitCommand keeps embarked units in sync).
     const nextUnits = state.units.map((candidate) =>
       candidate.id === this.unitInstanceId
-        ? { ...candidate, transportedBy: this.transportInstanceId, regionId: transport.regionId }
+        ? {
+            ...candidate,
+            transportedBy: this.transportInstanceId,
+            regionId: transport.regionId,
+            movesRemaining: candidate.movesRemaining - boardingCost,
+          }
         : candidate,
     );
 
@@ -112,6 +116,16 @@ export class LoadUnitCommand implements Command {
         transportInstanceId: this.transportInstanceId,
       },
     ];
-    return { state: { ...state, units: nextUnits }, events };
+    const tacticalMoveRecords = [
+      ...(state.tacticalMoveRecords ?? []),
+      {
+        unitInstanceId: this.unitInstanceId,
+        fromRegionId: unit.regionId,
+        toRegionId: transport.regionId,
+        movesBefore: unit.movesRemaining,
+        boardedTransportId: this.transportInstanceId,
+      },
+    ];
+    return { state: { ...state, units: nextUnits, tacticalMoveRecords }, events };
   }
 }

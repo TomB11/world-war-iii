@@ -8,7 +8,8 @@
     (pointerdown)="onPointerDown($event)"
     (pointermove)="onPointerMove($event)"
     (pointerup)="onPointerUp($event)"
-    (pointerleave)="onPointerLeave()"
+    (pointercancel)="onPointerCancel($event)"
+    (pointerleave)="onPointerLeave($event)"
   ></canvas>
   @if (!victoryStore.isTouring()) {
     <button type="button" class="reset-view wwiii-icon-btn" title="Show the whole map" aria-label="Show the whole map" (click)="resetView()">

@@ -68,4 +68,34 @@ describe('AiDecisionEngine movement', () => {
       sailToZoneId: 's3',
     });
   });
+
+  it('has idle Fighters fly out to a carrier that cannot reach their coast', () => {
+    const zone = (id: string, neighbors: string[], adjacentRegionIds: string[]) => ({
+      id, label: id, position: { x: 0, y: 0 }, neighbors, adjacentRegionIds,
+    });
+    const state = testState({
+      phase: 'tacticalMoves',
+      players,
+      regions: {
+        island: region({ id: 'island', ownerId: 'p1' }),
+        shore: region({ id: 'shore', ownerId: 'p3', value: 6 }),
+      },
+      seaZones: {
+        s1: zone('s1', ['s2'], ['island']),
+        s2: zone('s2', ['s1', 's3'], []),
+        s3: zone('s3', ['s2', 's4'], []),
+        s4: zone('s4', ['s3', 's5'], []),
+        s5: zone('s5', ['s4', 's6'], []),
+        s6: zone('s6', ['s5'], ['shore']),
+      },
+      units: [
+        unitInstance({ id: 'carrier', unitId: 'aircraft-carrier', ownerId: 'p1', regionId: 's3', movesRemaining: 1 }),
+        unitInstance({ id: 'f1', unitId: 'fighter', ownerId: 'p1', regionId: 'island', movesRemaining: 4 }),
+      ],
+    });
+
+    const order = engine.planTransportOrder(aiContext(state), must(state.units[0], 'carrier'));
+
+    expect(order).toEqual(jasmine.objectContaining({ pickupZoneId: 's3', boardingUnitIds: ['f1'], sailToZoneId: 's4' }));
+  });
 });

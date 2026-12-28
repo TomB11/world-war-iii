@@ -288,7 +288,7 @@ export const MovementStore = signalStore(
           new CancelAttackCommand(playerId, unitInstanceId, gameCoreStore.units(), economyConfig, rules),
         );
       },
-      /** Cancels this unit's latest Tactical Moves action and restores its prior movement points. */
+      /** Cancels this unit's latest move or boarding and restores its prior movement points. */
       cancelMove(playerId: string, unitInstanceId: string): void {
         dispatchAndHandle(new CancelMoveCommand(playerId, unitInstanceId, rules));
       },
@@ -301,24 +301,14 @@ export const MovementStore = signalStore(
         const check = rules.checkCancelAttack(state, unitInstanceId, gameCoreStore.units());
         return { allowed: check.record !== null, reason: check.reason };
       },
+      /** Whether this unit's latest move or boarding can be cancelled right now, and if not, why (RulesEngine.checkCancelMove). */
       cancelMoveCheck(unitInstanceId: string): { readonly allowed: boolean; readonly reason: string | null } {
         const state = gameCoreStore.state();
         if (!state) {
           return { allowed: false, reason: null };
         }
-        if (state.phase !== 'tacticalMoves') {
-          return { allowed: false, reason: 'Tactical moves can only be cancelled during the Tactical Moves phase' };
-        }
-        const record = [...(state.tacticalMoveRecords ?? [])]
-          .reverse()
-          .find((candidate) => candidate.unitInstanceId === unitInstanceId);
-        const unit = state.units.find((candidate) => candidate.id === unitInstanceId);
-        if (!record || !unit) {
-          return { allowed: false, reason: 'This unit has no tactical move to cancel' };
-        }
-        return unit.regionId === record.toRegionId
-          ? { allowed: true, reason: null }
-          : { allowed: false, reason: 'This unit has moved again or is no longer at its destination' };
+        const check = rules.checkCancelMove(state, unitInstanceId);
+        return { allowed: check.record !== null, reason: check.reason };
       },
       /**
        * Read-only preview of a unit's legal plain-move destinations. Plain
