@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChi
 import { Router } from '@angular/router';
 import { GameState } from '../../../models/game-state.model';
 import { GameCoreStore } from '../../../state/core/game-core.store';
-import { AiStore } from '../../../state/ai/ai.store';
+import { GameSessionService } from '../../../services/game-session.service';
 import { SaveGameService } from '../../../services/save-game.service';
 
 /**
@@ -26,7 +26,7 @@ import { SaveGameService } from '../../../services/save-game.service';
 })
 export class SaveLoadPanelComponent {
   protected readonly gameCoreStore = inject(GameCoreStore);
-  private readonly aiStore = inject(AiStore);
+  private readonly gameSession = inject(GameSessionService);
   private readonly saveGameService = inject(SaveGameService);
   private readonly router = inject(Router);
   /** The state Save last stored; GameState is immutable, so any later progress is a different object. */
@@ -39,6 +39,7 @@ export class SaveLoadPanelComponent {
   protected readonly open = signal(false);
   protected readonly message = signal<string | null>(null);
   protected readonly messageIsError = signal(false);
+  private messageTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected closeOnOutsidePress(event: Event): void {
     if (this.open() && event.target instanceof Node && !this.host.contains(event.target)) {
@@ -50,6 +51,8 @@ export class SaveLoadPanelComponent {
     if (this.gameCoreStore.saveGame()) {
       this.lastSavedState = this.gameCoreStore.state();
       this.showMessage('Game saved.', false);
+    } else {
+      this.showMessage('The browser could not store the save. Use Export to file instead.', true);
     }
   }
 
@@ -81,9 +84,7 @@ export class SaveLoadPanelComponent {
     }
     try {
       const savedState = await this.saveGameService.importFromFile(file);
-      const data = await this.gameCoreStore.loadGame(savedState);
-      if (data) {
-        this.aiStore.setStaticAiData(data);
+      if (await this.gameSession.start(savedState)) {
         this.showMessage('Save loaded.', false);
       } else {
         this.showMessage(this.gameCoreStore.loadError() ?? 'Failed to load save file.', true);
@@ -96,6 +97,10 @@ export class SaveLoadPanelComponent {
   private showMessage(text: string, isError: boolean): void {
     this.message.set(text);
     this.messageIsError.set(isError);
-    setTimeout(() => this.message.set(null), 3000);
+    clearTimeout(this.messageTimer);
+    // An error stays until the next action, so there is time to read it.
+    if (!isError) {
+      this.messageTimer = setTimeout(() => this.message.set(null), 3000);
+    }
   }
 }

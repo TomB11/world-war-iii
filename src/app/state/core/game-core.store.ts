@@ -4,6 +4,7 @@ import { GameEngine } from '../../engine/game-engine';
 import { RulesEngine } from '../../engine/rules-engine';
 import { updateWarRecord } from '../../engine/war-record';
 import { getOwnerFlagPath } from '../../core/utils/owner-flag.util';
+import { fitsGameData } from '../../core/utils/save-game-validation.util';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { GameState } from '../../models/game-state.model';
@@ -36,7 +37,7 @@ interface CapitalLostNotice {
 }
 
 /**
- * Where things sit on the map and how the sea zones connect is static data that
+ * Where things sit on the map and how sea zones and straits connect is static data that
  * a save merely carries along, so a loaded game takes it from the current JSON:
  * otherwise a correction would never reach games already in progress.
  */
@@ -47,7 +48,7 @@ function withCurrentMapLayout(saved: GameState, current: GameState): GameState {
       return [id, layout ? { ...region, position: layout.position, iconAnchor: layout.iconAnchor } : region];
     }),
   );
-  return { ...saved, regions, seaZones: { ...saved.seaZones, ...current.seaZones } };
+  return { ...saved, regions, straits: current.straits, seaZones: { ...saved.seaZones, ...current.seaZones } };
 }
 
 /** Shared by initialize() and loadGame() — both need a factionId -> Faction lookup built from freshly-loaded static data. */
@@ -352,6 +353,9 @@ export const GameCoreStore = signalStore(
       async loadGame(savedState: GameState): Promise<InitialGameData | null> {
         try {
           const data = await dataLoader.loadInitialGameData();
+          if (!fitsGameData(savedState, data)) {
+            throw new Error('This save does not match the current version of the game.');
+          }
 
           patchState(store, {
             state: withCurrentMapLayout(savedState, data.gameState),
@@ -370,14 +374,13 @@ export const GameCoreStore = signalStore(
           return null;
         }
       },
-      /** Quick-saves the current GameState to localStorage. No-op (returns false) before the game has loaded. */
+      /** Quick-saves the current GameState to localStorage. Returns false when it could not be stored, or before the game has loaded. */
       saveGame(): boolean {
         const state = store.state();
         if (!state) {
           return false;
         }
-        saveGameService.saveToLocalStorage(state);
-        return true;
+        return saveGameService.saveToLocalStorage(state);
       },
       /** Downloads the current GameState as a JSON file. No-op (returns false) before the game has loaded. */
       exportSave(): boolean {

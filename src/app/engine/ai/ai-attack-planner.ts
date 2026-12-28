@@ -56,7 +56,8 @@ export class AiAttackPlanner {
   }
 
   private isFreeToAttack(unit: UnitInstance): boolean {
-    const definition = this.context.unitCatalog[unit.unitId];
+    const { state, rules, unitCatalog, factions } = this.context;
+    const definition = unitCatalog[unit.unitId];
     if (
       !definition ||
       unit.ownerId !== this.context.playerId ||
@@ -68,10 +69,10 @@ export class AiAttackPlanner {
       return false;
     }
     // A ship with cargo on board belongs to a landing, not to a sea battle.
-    if (isTransport(this.context, unit) && this.context.state.units.some((other) => other.transportedBy === unit.id)) {
+    if (isTransport(this.context, unit) && state.units.some((other) => other.transportedBy === unit.id)) {
       return false;
     }
-    return !unit.hasFoughtThisTurn || definition.captureThrough === true;
+    return rules.canAttackAgain(state, unit, unitCatalog, factions);
   }
 
   /** Every target some unit could reach by itself, plus every hostile coast a transport could reach. */
@@ -139,7 +140,12 @@ export class AiAttackPlanner {
     const winChance = (force: readonly UnitInstance[]): number =>
       odds.forecastAfterStrikes([...alreadyThere, ...force], defenders, mustCapture, strikes).winChance;
 
-    const force = this.gatherForce(candidates, defenders.length === 0, defenderIds, winChance);
+    // Aircraft cannot take an empty region, not even alongside a landing that can.
+    const isUndefended = defenders.length === 0;
+    const useful = isUndefended
+      ? candidates.filter((unit) => this.context.unitCatalog[unit.unitId]?.canCapture !== false)
+      : candidates;
+    const force = this.gatherForce(useful, isUndefended, defenderIds, winChance);
     let sealifts: readonly AiSealift[] = [];
     let landing: readonly UnitInstance[] = [];
     if (region && winChance(force) < strategy.attack.comfortableWinChance) {

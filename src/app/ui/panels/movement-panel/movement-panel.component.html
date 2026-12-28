@@ -123,7 +123,7 @@
 
             @if (tacticalMoves().length > 0) {
               <section class="column">
-                <h2>{{ gameCoreStore.state()?.phase === 'attackMoves' ? 'Loaded onto ships' : 'Moves this turn' }}</h2>
+                <h2>{{ gameCoreStore.state()?.phase === 'attackMoves' ? 'Ship moves and boarding' : 'Moves this turn' }}</h2>
                 <ul class="unit-list">
                   @for (move of tacticalMoves(); track move.unitInstanceId) {
                     <li class="unit-row attack-row">

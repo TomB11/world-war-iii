@@ -20,7 +20,7 @@
           [casualties]="attackerCasualties()"
           [rolls]="lastAttackerRolls()"
           [catalog]="gameCoreStore.units()"
-          [clickable]="attackerClickable()"
+          [selectableIds]="selectableAttackerIds()"
           [armedMissileUnitId]="pendingMissileRoll() ? armedMissileUnitId() : null"
           (unitClick)="removeCasualty($event.instanceId)"
         />
@@ -78,7 +78,7 @@
           [casualties]="defenderCasualties()"
           [rolls]="lastDefenderRolls()"
           [catalog]="gameCoreStore.units()"
-          [clickable]="defenderClickable()"
+          [selectableIds]="selectableDefenderIds()"
           (unitClick)="removeCasualty($event.instanceId)"
         />
 

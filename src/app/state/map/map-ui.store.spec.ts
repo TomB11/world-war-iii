@@ -87,6 +87,20 @@ describe('MapUiStore', () => {
     expect(mapUiStore.neighborIds()).toEqual(['front']);
   });
 
+  it('stops highlighting a unit once it attacked, although it has movement left', async () => {
+    const data = fakeInitialGameData();
+    const [attacker] = data.gameState.units;
+    const highlighted = async (hasFoughtThisTurn: boolean) => {
+      TestBed.resetTestingModule();
+      const units = [{ ...attacker, hasFoughtThisTurn }];
+      const { mapUiStore, gameCoreStore } = setup({ ...data, gameState: { ...data.gameState, units } });
+      await gameCoreStore.initialize();
+      return [...mapUiStore.movableUnitIds()];
+    };
+    expect(await highlighted(false)).toEqual(['u1']);
+    expect(await highlighted(true)).toEqual([]);
+  });
+
   it('reactToEvents(RegionContested) selects the region and queues an explosion map effect', () => {
     const { mapUiStore } = setup();
     mapUiStore.reactToEvents([{ type: 'RegionContested', playerId: 'p1', regionId: 'front' }]);

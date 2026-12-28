@@ -156,7 +156,7 @@ export class MovementPanelComponent {
     }
   }
 
-  /** This phase's moves that can be taken back, one row per unit. During Attack Moves these are only the boardings. */
+  /** This phase's moves that can be taken back, one row per unit. During Attack Moves these are only ships sailing and units boarding them. */
   protected readonly tacticalMoves = computed<
     readonly { unitInstanceId: string; unitId: string; label: string; canCancel: boolean; reason: string | null }[]
   >(() => {
@@ -176,12 +176,10 @@ export class MovementPanelComponent {
         continue;
       }
       const check = this.movementStore.cancelMoveCheck(record.unitInstanceId);
-      const ship = state.units.find((candidate) => candidate.id === record.boardedTransportId);
-      const target = this.regionName(record.toRegionId);
       rows.push({
         unitInstanceId: record.unitInstanceId,
         unitId: unit.unitId,
-        label: `${this.unitName(unit.unitId)}: ${this.regionName(record.fromRegionId)} → ${ship ? `${this.unitName(ship.unitId)}, ${target}` : target}`,
+        label: `${this.unitName(unit.unitId)}: ${this.placeName(record.fromRegionId, record.leftTransportId)} → ${this.placeName(record.toRegionId, record.boardedTransportId)}`,
         canCancel: check.allowed,
         reason: check.reason,
       });
@@ -275,6 +273,13 @@ export class MovementPanelComponent {
       return `Sea Zone ${seaZone.label}`;
     }
     return regionId;
+  }
+
+  /** A region or sea zone, with the ship there when the unit was aboard one. */
+  private placeName(regionId: string, shipId: string | undefined): string {
+    const ship = this.gameCoreStore.activePlayerUnits().find((unit) => unit.id === shipId);
+    const place = this.regionName(regionId);
+    return ship ? `${this.unitName(ship.unitId)}, ${place}` : place;
   }
 
   protected embarkedUnits(transportInstanceId: string): readonly UnitInstance[] {

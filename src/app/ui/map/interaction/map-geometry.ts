@@ -75,7 +75,7 @@ export class MapGeometry {
     if (!anchor || units.length === 0) {
       return false;
     }
-    const plate = unitClusterRect(anchor, new Set(units.map((unit) => unit.unitId)).size, scale);
+    const plate = unitClusterRect(anchor, units, scale);
     return contains(plate, this.toMapPoint(point), UNIT_PLATE_HOVER_MARGIN_PX / scale);
   }
 

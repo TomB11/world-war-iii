@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { faction, player, region, testState, TEST_ECONOMY_CONFIG, unitDef, unitInstance } from '../engine/test-fixtures';
+import { aiConfig, faction, player, region, testState, TEST_ECONOMY_CONFIG, unitDef, unitInstance } from '../engine/test-fixtures';
 import { AiPlaybackStore } from '../state/ai-playback/ai-playback.store';
 import { GameCoreStore } from '../state/core/game-core.store';
 import { GameState } from '../models/game-state.model';
@@ -104,6 +104,31 @@ describe('AiTurnService', () => {
   afterEach(() => {
     service.stop();
     jasmine.clock().uninstall();
+  });
+
+  it('leaves the human turn alone when the last allowed dispatch reaches it', async () => {
+    // 6 phases of the first faction and 7 of each of the other 42 make exactly 300 dispatches.
+    const aiIds = Array.from({ length: 43 }, (_, index) => `ai${index + 1}`);
+    const ids = [...aiIds, 'human'];
+    const data = initialData();
+    const errors = spyOn(console, 'error');
+    service.stop();
+    jasmine.clock().uninstall();
+    await setup({
+      ...data,
+      gameState: {
+        ...data.gameState,
+        phase: 'cyberAttack',
+        players: ids.map((id) => player({ id })),
+        aiConfig: aiConfig({ aiFactionIds: aiIds }),
+      },
+      factions: ids.map((id) => faction({ id, teamId: `team-${id}` })),
+    });
+    showMap();
+    service.skipAll();
+
+    expect(activePlayerId()).toBe('human');
+    expect(errors).not.toHaveBeenCalled();
   });
 
   it('waits until the map can be seen', () => {

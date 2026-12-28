@@ -48,7 +48,8 @@ export class DraggablePanelDirective implements AfterViewInit, OnDestroy {
   }
 
   protected onPointerDown(event: PointerEvent): void {
-    if (event.button !== 0 || this.drag || !this.isOnHandle(event)) {
+    const handle = this.handleOf(event);
+    if (event.button !== 0 || this.drag || !handle) {
       return;
     }
     const current = this.currentPosition();
@@ -57,7 +58,8 @@ export class DraggablePanelDirective implements AfterViewInit, OnDestroy {
       offsetX: event.clientX - current.left,
       offsetY: event.clientY - current.top,
     };
-    this.panel.setPointerCapture(event.pointerId);
+    // Not on the panel: whoever holds the pointer also gets its clicks, and a double click must reach the handle.
+    handle.setPointerCapture(event.pointerId);
   }
 
   protected onPointerMove(event: PointerEvent): void {
@@ -75,7 +77,7 @@ export class DraggablePanelDirective implements AfterViewInit, OnDestroy {
 
   protected onKeydown(event: KeyboardEvent): void {
     const step = ARROW_KEY_STEPS[event.key];
-    if (!step || !this.isOnHandle(event)) {
+    if (!step || !this.handleOf(event)) {
       return;
     }
     event.preventDefault();
@@ -85,20 +87,16 @@ export class DraggablePanelDirective implements AfterViewInit, OnDestroy {
   }
 
   protected onDoubleClick(event: MouseEvent): void {
-    if (this.isOnHandle(event)) {
+    if (this.handleOf(event)) {
       this.wanted = null;
       this.place();
       this.remember();
     }
   }
 
-  /** Buttons inside the handle keep their own clicks and keys. */
-  private isOnHandle(event: Event): boolean {
-    return (
-      event.target instanceof Element &&
-      event.target.closest(DRAG_HANDLE_SELECTOR) !== null &&
-      event.target.closest('button') === null
-    );
+  /** The handle an event happened on, or null. Buttons inside the handle keep their own clicks and keys. */
+  private handleOf({ target }: Event): Element | null {
+    return target instanceof Element && target.closest('button') === null ? target.closest(DRAG_HANDLE_SELECTOR) : null;
   }
 
   private currentPosition(): PanelPosition {

@@ -8,7 +8,7 @@
     </h1>
 
     <nav class="menu__actions" aria-label="Main menu">
-      @if (savedGame(); as saved) {
+      @if (!isSavedGameOutdated() && savedGame(); as saved) {
         <button type="button" class="menu__main" (click)="continueGame(saved)">
           <span>Continue</span>
           <small>{{ savedGameLabel() }}</small>
@@ -16,6 +16,9 @@
         <button type="button" class="menu__item" (click)="startGame()">New game</button>
       } @else {
         <button type="button" class="menu__main" (click)="startGame()"><span>New game</span></button>
+        @if (isSavedGameOutdated()) {
+          <p class="menu__hint">Your saved game is from a different version of the game and cannot be continued.</p>
+        }
       }
       <button type="button" class="menu__item" (click)="saveFileInput.click()">Load from file</button>
       <button type="button" class="menu__item" (click)="isPrologueOpen.set(true)">Prologue</button>

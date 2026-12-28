@@ -112,6 +112,10 @@ export const CyberAttackStore = signalStore(
     }
 
     return {
+      /** For a new or loaded game: forgets everything about the previous one. */
+      reset(): void {
+        patchState(store, initialState);
+      },
       /**
        * Arms a click-to-hack: the map highlights the capital of every hostile,
        * non-eliminated faction, and the next canvas click on one commits the

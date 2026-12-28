@@ -2,6 +2,7 @@ import { CancelMoveCommand } from './cancel-move.command';
 import { AttackCommand } from './attack.command';
 import { CancelAttackCommand } from './cancel-attack.command';
 import { LoadUnitCommand } from './load-unit.command';
+import { UnloadUnitCommand } from './unload-unit.command';
 import { MoveUnitCommand } from './move-unit.command';
 import { GameState } from '../../models/game-state.model';
 import { region, testState, TEST_ECONOMY_CONFIG, unitDef, unitInstance } from '../test-fixtures';
@@ -31,7 +32,7 @@ describe('CancelMoveCommand', () => {
     });
 
     const moved = new MoveUnitCommand('p1', 'inf-1', 'outpost', catalog, {}).execute(state).state;
-    const result = new CancelMoveCommand('p1', 'inf-1').execute(moved);
+    const result = new CancelMoveCommand('p1', 'inf-1', catalog).execute(moved);
 
     expect(result.state.units[0]).toEqual(state.units[0]);
     expect(result.state.tacticalMoveRecords).toEqual([]);
@@ -56,7 +57,7 @@ describe('CancelMoveCommand', () => {
       units: [unitInstance({ id: 'inf-1', unitId: 'infantry', ownerId: 'p1', regionId: 'outpost' })],
     });
 
-    const result = new CancelMoveCommand('p1', 'inf-1').execute(state);
+    const result = new CancelMoveCommand('p1', 'inf-1', catalog).execute(state);
 
     expect(result.state).toBe(state);
     expect(result.events[0]?.type).toBe('MovementRejected');
@@ -83,7 +84,7 @@ describe('CancelMoveCommand', () => {
       });
     const board = (state: GameState) => new LoadUnitCommand('p1', 'heli', 'ship', ships).execute(state).state;
     const sail = (state: GameState, to: string) => new MoveUnitCommand('p1', 'ship', to, ships, {}).execute(state).state;
-    const cancel = (state: GameState, id: string) => new CancelMoveCommand('p1', id).execute(state);
+    const cancel = (state: GameState, id: string) => new CancelMoveCommand('p1', id, ships).execute(state);
 
     for (const phase of ['attackMoves', 'tacticalMoves'] as const) {
       it(`takes a unit off the ship again and gives back the movement it flew (${phase})`, () => {
@@ -98,6 +99,75 @@ describe('CancelMoveCommand', () => {
         expect(result.state.tacticalMoveRecords).toEqual([]);
       });
     }
+
+    it('takes a ship that sailed during Attack Moves back with everyone aboard', () => {
+      const boarded = board(boardingState('attackMoves'));
+      const result = cancel(sail(boarded, 'near'), 'ship');
+
+      expect(result.events[0]?.type).toBe('MoveCancelled');
+      expect(result.state).toEqual(boarded);
+    });
+
+    describe('after a passenger left the ship', () => {
+      const leave = (state: GameState, to: string) =>
+        new UnloadUnitCommand('p1', 'heli', to, ships, TEST_ECONOMY_CONFIG, {}).execute(state).state;
+      const sailedWithHeli = (phase: GameState['phase']) => sail(board(boardingState(phase)), 'near');
+
+      it('puts a unit that landed peacefully back on board, wherever the ship is now', () => {
+        const sailed = sailedWithHeli('tacticalMoves');
+        const landed = leave(sailed, 'coast');
+        expect(landed.units[0]).toEqual(jasmine.objectContaining({ regionId: 'coast', transportedBy: null }));
+        expect(cancel(landed, 'heli').state).toEqual(sailed);
+
+        const sailedOn = sail(landed, 'far');
+        expect(cancel(sailedOn, 'heli').state.units[0]).toEqual(
+          jasmine.objectContaining({ regionId: 'far', transportedBy: 'ship', movesRemaining: 1 }),
+        );
+      });
+
+      it('does not take the ship back until the landing is cancelled', () => {
+        const landed = leave(sailedWithHeli('tacticalMoves'), 'coast');
+        expect(cancel(landed, 'ship').state).toBe(landed);
+        expect(cancel(cancel(landed, 'heli').state, 'ship').events[0]?.type).toBe('MoveCancelled');
+      });
+
+      it('keeps a unit ashore when another took its place on the ship', () => {
+        const landed = leave(sailedWithHeli('tacticalMoves'), 'coast');
+        const replacement = unitInstance({ id: 'heli-2', unitId: 'helicopter', ownerId: 'p1', regionId: 'near', transportedBy: 'ship' });
+        const full = { ...landed, units: [...landed.units, replacement] };
+        expect(cancel(full, 'heli').state).toBe(full);
+      });
+
+      it('does not take the ship back until attacks launched from it are cancelled', () => {
+        const sailed = sailedWithHeli('attackMoves');
+        const enemy = unitInstance({ id: 'enemy', unitId: 'helicopter', ownerId: 'p2', regionId: 'island' });
+        const attacked = leave(
+          {
+            ...sailed,
+            regions: { ...sailed.regions, island: region({ id: 'island', ownerId: 'p2' }) },
+            seaZones: { ...sailed.seaZones, near: { ...sailed.seaZones['near'], adjacentRegionIds: ['coast', 'island'] } },
+            units: [...sailed.units, enemy],
+          },
+          'island',
+        );
+        expect(attacked.attackRecords.length).toBe(1);
+        expect(cancel(attacked, 'ship').state).toBe(attacked);
+
+        const recalled = new CancelAttackCommand('p1', 'heli', ships, TEST_ECONOMY_CONFIG).execute(attacked).state;
+        expect(cancel(recalled, 'ship').events[0]?.type).toBe('MoveCancelled');
+      });
+
+      it('does not take the ship back while a missile declared aboard stands', () => {
+        const sailed = sailedWithHeli('attackMoves');
+        const declared: GameState = {
+          ...sailed,
+          attackRecords: [
+            { kind: 'missile', unitInstanceId: 'heli', fromRegionId: 'near', toRegionId: 'island', movesBefore: 1, hadFoughtBefore: false },
+          ],
+        };
+        expect(cancel(declared, 'ship').state).toBe(declared);
+      });
+    });
 
     it('waits until the ship is back where the unit boarded', () => {
       const sailed = sail(board(boardingState('tacticalMoves')), 'near');

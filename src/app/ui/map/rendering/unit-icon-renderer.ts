@@ -13,6 +13,8 @@ import {
   UNIT_ICON_SIZE_PX,
   UNIT_ICON_SPACING_PX,
   UNIT_ICONS_PER_ROW,
+  UNIT_SIDE_STRIPE_WIDTH_PX,
+  UNIT_SIDE_TINT_OPACITY,
 } from './unit-icon-config';
 
 /**
@@ -24,11 +26,45 @@ import {
  */
 export type UnitIconLookup = (unitId: string, ownerId: string | null, color: string) => HTMLCanvasElement | null;
 
+/** The owner's faction color, or gray for an owner without a faction (neutral garrisons, rebels). */
+function ownerColor(factions: Readonly<Record<string, Faction>>, ownerId: string): string {
+  return factions[ownerId]?.color ?? '#888888';
+}
+
+/** One icon: all units of one type and one owner at a location. */
 export interface IconLayoutEntry {
+  readonly ownerId: string;
   readonly unitId: string;
   readonly x: number;
   readonly y: number;
   readonly instanceIds: readonly string[];
+}
+
+/**
+ * The icons of a cluster, row by row. Every owner starts on a row of their
+ * own, so the two sides of a battle never share an icon or a row.
+ */
+function iconRows(units: readonly UnitInstance[]): readonly (readonly Omit<IconLayoutEntry, 'x' | 'y'>[])[] {
+  const byOwner = new Map<string, Map<string, string[]>>();
+  for (const { id, unitId, ownerId } of units) {
+    const idsByType = byOwner.get(ownerId) ?? new Map<string, string[]>();
+    byOwner.set(ownerId, idsByType);
+    idsByType.set(unitId, [...(idsByType.get(unitId) ?? []), id]);
+  }
+  return [...byOwner].flatMap(([ownerId, idsByType]) => {
+    const icons = [...idsByType]
+      .map(([unitId, instanceIds]) => ({ ownerId, unitId, instanceIds }))
+      .sort((a, b) => iconRank(a.unitId) - iconRank(b.unitId));
+    return Array.from({ length: Math.ceil(icons.length / UNIT_ICONS_PER_ROW) }, (_, row) =>
+      icons.slice(row * UNIT_ICONS_PER_ROW, (row + 1) * UNIT_ICONS_PER_ROW),
+    );
+  });
+}
+
+/** Place in UNIT_ICON_ORDER; unknown types go last. */
+function iconRank(unitId: string): number {
+  const rank = UNIT_ICON_ORDER.indexOf(unitId);
+  return rank === -1 ? UNIT_ICON_ORDER.length : rank;
 }
 
 /**
@@ -44,38 +80,14 @@ export function layoutUnitIcons(
   units: readonly UnitInstance[],
   scale: number,
 ): readonly IconLayoutEntry[] {
-  const groups = new Map<string, UnitInstance[]>();
-  for (const unit of units) {
-    let group = groups.get(unit.unitId);
-    if (!group) {
-      group = [];
-      groups.set(unit.unitId, group);
-    }
-    group.push(unit);
-  }
-  const orderedIds = [
-    ...UNIT_ICON_ORDER.filter((id) => groups.has(id)),
-    ...[...groups.keys()].filter((id) => !UNIT_ICON_ORDER.includes(id)),
-  ];
-
   const spacing = UNIT_ICON_SPACING_PX / scale;
-  const perRow = UNIT_ICONS_PER_ROW;
-
-  return orderedIds.map((unitId, index) => {
-    const group = groups.get(unitId);
-    if (group === undefined) {
-      throw new Error(`Unit icon group for "${unitId}" was not found`);
-    }
-    const row = Math.floor(index / perRow);
-    const col = index % perRow;
-    const colsInRow = Math.min(perRow, orderedIds.length - row * perRow);
-    return {
-      unitId,
-      x: anchorX - ((colsInRow - 1) * spacing) / 2 + col * spacing,
-      y: anchorY + row * spacing,
-      instanceIds: group.map((u) => u.id),
-    };
-  });
+  return iconRows(units).flatMap((row, rowIndex) =>
+    row.map((icon, column) => ({
+      ...icon,
+      x: anchorX - ((row.length - 1) * spacing) / 2 + column * spacing,
+      y: anchorY + rowIndex * spacing,
+    })),
+  );
 }
 
 /**
@@ -164,20 +176,47 @@ export function drawCountBadge(
   drawBadge(context, x, y, String(count), scale, '#c0392b');
 }
 
-/** The backing plate of a cluster showing `typeCount` unit types. */
-export function unitClusterRect(anchor: MapPoint, typeCount: number, scale: number): MapRect {
+/** The backing plate of the cluster layoutUnitIcons lays out for these units. */
+export function unitClusterRect(anchor: MapPoint, units: readonly UnitInstance[], scale: number): MapRect {
+  const rows = iconRows(units);
   const iconSize = UNIT_ICON_SIZE_PX / scale;
   const spacing = UNIT_ICON_SPACING_PX / scale;
   const paddingX = UNIT_ICON_PLATE_PADDING_X_PX / scale;
   const paddingY = UNIT_ICON_PLATE_PADDING_Y_PX / scale;
-  const width = Math.min(UNIT_ICONS_PER_ROW, typeCount) * spacing + paddingX * 2;
-  const height = Math.ceil(typeCount / UNIT_ICONS_PER_ROW) * spacing + paddingY * 2;
+  const width = Math.max(0, ...rows.map((row) => row.length)) * spacing + paddingX * 2;
+  const height = rows.length * spacing + paddingY * 2;
   return { x: anchor.x - width / 2, y: anchor.y - iconSize / 2 - paddingY, width, height };
+}
+
+/** Colors each owner's rows of a shared plate; similar artwork alone does not tell the sides apart. */
+function drawSideTints(
+  context: CanvasRenderingContext2D,
+  plate: MapRect,
+  layout: readonly IconLayoutEntry[],
+  factions: Readonly<Record<string, Faction>>,
+  scale: number,
+): void {
+  const ownerByRow = new Map(layout.map(({ y, ownerId }) => [y, ownerId]));
+  if (new Set(ownerByRow.values()).size < 2) {
+    return;
+  }
+  const rowHeight = plate.height / ownerByRow.size;
+  context.save();
+  context.clip();
+  [...ownerByRow.values()].forEach((ownerId, row) => {
+    const y = plate.y + row * rowHeight;
+    context.fillStyle = ownerColor(factions, ownerId);
+    context.globalAlpha = UNIT_SIDE_TINT_OPACITY;
+    context.fillRect(plate.x, y, plate.width, rowHeight);
+    context.globalAlpha = 1;
+    context.fillRect(plate.x, y, UNIT_SIDE_STRIPE_WIDTH_PX / scale, rowHeight);
+  });
+  context.restore();
 }
 
 /**
  * Unit silhouettes for the units at one map location (land region or sea
- * zone): one icon per unit type present, filled with the owning faction's
+ * zone): one icon per owner and unit type present, filled with the owning faction's
  * color, with a small count badge on any icon representing more than one
  * unit, all sitting on a solid backing plate so it reads clearly against
  * any map terrain/ocean color underneath. If the cluster contains a unit
@@ -201,24 +240,25 @@ export function drawUnitCluster(
   }
 
   const iconSize = UNIT_ICON_SIZE_PX / scale;
-  const plate = unitClusterRect({ x: anchorX, y: anchorY }, layout.length, scale);
+  const plate = unitClusterRect({ x: anchorX, y: anchorY }, units, scale);
   const hasMovable = units.some((u) => movableUnitIds.has(u.id));
 
   pathRoundedRect(context, plate.x, plate.y, plate.width, plate.height, UNIT_ICON_PLATE_CORNER_RADIUS_PX / scale);
   context.fillStyle = 'rgba(11, 14, 20, 0.72)';
   context.fill();
+  drawSideTints(context, plate, layout, factions, scale);
+  pathRoundedRect(context, plate.x, plate.y, plate.width, plate.height, UNIT_ICON_PLATE_CORNER_RADIUS_PX / scale);
   context.lineWidth = (hasMovable ? 2 : 1) / scale;
   context.strokeStyle = hasMovable ? '#4fb8e0' : 'rgba(230, 233, 240, 0.5)';
   context.stroke();
 
   for (const entry of layout) {
-    const group = units.filter((u) => entry.instanceIds.includes(u.id));
-    const ownerId = group[0]?.ownerId ?? null;
-    const color = (ownerId && factions[ownerId]?.color) || '#888888';
-    drawUnitIcon(context, entry.unitId, entry.x, entry.y, iconSize, ownerId, color, scale, getUnitIcon);
+    const color = ownerColor(factions, entry.ownerId);
+    drawUnitIcon(context, entry.unitId, entry.x, entry.y, iconSize, entry.ownerId, color, scale, getUnitIcon);
 
-    if (group.length > 1) {
-      drawCountBadge(context, entry.x + iconSize * 0.6, entry.y + iconSize * 0.6, group.length, scale);
+    const count = entry.instanceIds.length;
+    if (count > 1) {
+      drawCountBadge(context, entry.x + iconSize * 0.6, entry.y + iconSize * 0.6, count, scale);
     }
   }
 }

@@ -193,29 +193,25 @@ export class RulesEngine {
     if (this.hasBoardedSince(state, unitInstanceId, state.tacticalMoveRecords.filter((move) => move.toRegionId === target))) {
       return refuse('Units boarded this ship after it attacked — cancel their boarding first');
     }
+    if (this.hasAttackedFromShipAt(state, unitInstanceId, target)) {
+      return refuse('Attacks were launched from this ship after it attacked — cancel them first');
+    }
     if (record.kind === 'capture' && othersOfSameOwner.length > 0) {
       return refuse('Other units of yours moved into the captured region — move them out first');
     }
-    if (record.launchedFromTransportId !== undefined) {
-      const transport = this.getUnitInstance(state, record.launchedFromTransportId);
-      if (!transport) {
-        return refuse('The ship this unit launched from is gone');
-      }
-      if (!this.canLoadUnitOntoTransport(state, unit, transport, unitCatalog)) {
-        return refuse('Another unit has taken this unit\'s place on the ship');
-      }
-    }
-    return { record, reason: null };
+    const noWayBack = this.whyCannotReturnAboard(state, unit, record.launchedFromTransportId, unitCatalog);
+    return noWayBack === null ? { record, reason: null } : refuse(noWayBack);
   }
 
   /**
-   * Whether this unit's latest move or boarding can still be undone (see
+   * Whether this unit's latest move, boarding or peaceful landing can still be undone (see
    * CancelMoveCommand), as the record to undo or the reason it can't. Shared
    * by the command and the UI, like checkCancelAttack.
    */
   checkCancelMove(
     state: GameState,
     unitInstanceId: string,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
   ): { readonly record: TacticalMoveRecord; readonly reason: null } | { readonly record: null; readonly reason: string } {
     const refuse = (reason: string) => ({ record: null, reason }) as const;
     if (!MOVEMENT_PHASES.includes(state.phase)) {
@@ -241,7 +237,48 @@ export class RulesEngine {
     if (this.hasBoardedSince(state, unitInstanceId, records.slice(index + 1))) {
       return refuse('Units boarded this ship after it moved — cancel their boarding first');
     }
-    return { record, reason: null };
+    if (records.slice(index + 1).some((later) => later.leftTransportId === unitInstanceId)) {
+      return refuse('Units landed from this ship after it moved — cancel their landing first');
+    }
+    if (this.hasAttackedFromShipAt(state, unitInstanceId, record.toRegionId)) {
+      return refuse('Attacks were launched from this ship after it moved — cancel them first');
+    }
+    const noWayBack = this.whyCannotReturnAboard(state, unit, record.leftTransportId, unitCatalog);
+    return noWayBack === null ? { record, reason: null } : refuse(noWayBack);
+  }
+
+  /** Why a unit cannot go back onto the ship it left, or null when it can (or never left one). */
+  private whyCannotReturnAboard(
+    state: GameState,
+    unit: UnitInstance,
+    shipId: string | undefined,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  ): string | null {
+    if (shipId === undefined) {
+      return null;
+    }
+    const ship = this.getUnitInstance(state, shipId);
+    if (!ship) {
+      return 'The ship this unit left is gone';
+    }
+    return this.canLoadUnitOntoTransport(state, unit, ship, unitCatalog)
+      ? null
+      : 'Another unit has taken this unit\'s place on the ship';
+  }
+
+  /**
+   * Whether this ship or anyone aboard attacked out of this sea zone: an
+   * assault, an aircraft strike or a declared missile. Taking the ship back
+   * would then have brought them there for free.
+   */
+  private hasAttackedFromShipAt(state: GameState, shipId: string, seaZoneId: string): boolean {
+    return state.attackRecords.some(
+      (record) =>
+        record.fromRegionId === seaZoneId &&
+        (record.unitInstanceId === shipId ||
+          record.launchedFromTransportId === shipId ||
+          this.getUnitInstance(state, record.unitInstanceId)?.transportedBy === shipId),
+    );
   }
 
   /** Whether any of these later records put a passenger on this ship who is still aboard: taking the ship back would carry them along for free. */
@@ -843,6 +880,9 @@ export class RulesEngine {
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
     factions: Readonly<Record<string, Faction>>,
   ): readonly string[] {
+    if (!this.canAttackAgain(state, unit, unitCatalog, factions)) {
+      return [];
+    }
     const unitDef = unitCatalog[unit.unitId];
     if (unitDef?.canDeclareMissile && unitDef.category !== 'naval') {
       return [...this.getMissileStrikeTargets(state, unit, unitCatalog, factions).keys()];
@@ -854,6 +894,27 @@ export class RulesEngine {
       }
     }
     return [...targets];
+  }
+
+  /**
+   * Whether having attacked already leaves this unit free to attack: only a
+   * unit with captureThrough (Tank, PROJECT_RULES.md section 21) continues, and
+   * only from a region it took without a fight, never from one still contested.
+   */
+  canAttackAgain(
+    state: GameState,
+    unit: UnitInstance,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    factions: Readonly<Record<string, Faction>>,
+  ): boolean {
+    return (
+      !unit.hasFoughtThisTurn ||
+      (unitCatalog[unit.unitId]?.captureThrough === true &&
+        !state.units.some(
+          (candidate) =>
+            candidate.regionId === unit.regionId && this.isHostileTo(state, candidate.ownerId, unit.ownerId, factions),
+        ))
+    );
   }
 
   /** Whether any unit not allied with `ownerId` (a different team, PROJECT_RULES.md section 2) currently sits in `regionId` — enemy defenders, or a neutral garrison. A teammate's units never count, even under a different player id. */
@@ -972,6 +1033,12 @@ export class RulesEngine {
     return region.ownerId === null && !state.units.some((u) => u.regionId === id);
   }
 
+  /** Owned, and not only taken this very turn: a strait bridge opens the turn after its far side falls. */
+  private isHeldSinceEarlierTurn(state: GameState, regionId: string, ownerId: string): boolean {
+    const region = state.regions[regionId];
+    return region?.ownerId === ownerId && region.capturedOnTurn !== state.turnNumber;
+  }
+
   /** Category-specific one-hop neighbours of a location for path-finding (straits and sea-zone links included per land/air rules). */
   private oneHopNeighbours(
     state: GameState,
@@ -1008,15 +1075,13 @@ export class RulesEngine {
       return [];
     }
     const result: string[] = [...region.neighbors];
-    for (const strait of state.straits) {
+    for (const strait of state.straits.filter(({ aircraftOnly }) => !aircraftOnly)) {
       const otherSide =
         strait.regionA === fromId ? strait.regionB : strait.regionB === fromId ? strait.regionA : null;
       if (!otherSide) {
         continue;
       }
-      const regionA = state.regions[strait.regionA];
-      const regionB = state.regions[strait.regionB];
-      if (regionA?.ownerId === unit.ownerId && regionB?.ownerId === unit.ownerId) {
+      if ([strait.regionA, strait.regionB].every((id) => this.isHeldSinceEarlierTurn(state, id, unit.ownerId))) {
         result.push(otherSide);
       }
     }

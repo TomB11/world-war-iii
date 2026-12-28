@@ -5,6 +5,7 @@ import { EconomyConfig } from '../../models/economy-config.model';
 import { UnitDefinition } from '../../models/unit.model';
 import { Faction } from '../../models/faction.model';
 import { CombatCasualty, CombatStep, RegionCombat } from '../../models/region-combat.model';
+import { DEFENDER_CASUALTY_STEPS } from '../constants/casualty-steps.constants';
 import { RulesEngine } from '../rules-engine';
 import { applyForceCaptureSatisfactionPenalty } from './shared/capture-penalties';
 import { returnAircraftFromSea } from './shared/aircraft-return';
@@ -70,19 +71,10 @@ export class RemoveCasualtyCommand implements Command {
     }
 
     const combat = state.combats[this.regionId];
-    const casualtySteps: readonly CombatStep[] = [
-      'missileCasualty',
-      'submarineSurpriseCasualty',
-      'defenderCasualty',
-      'attackerCasualty',
-    ];
-    if (!combat || !casualtySteps.includes(combat.step)) {
+    const removesDefenderUnit = combat !== undefined && DEFENDER_CASUALTY_STEPS.includes(combat.step);
+    if (!combat || (!removesDefenderUnit && combat.step !== 'attackerCasualty')) {
       return reject('No casualties are pending in this region');
     }
-    const removesDefenderUnit =
-      combat.step === 'missileCasualty' ||
-      combat.step === 'submarineSurpriseCasualty' ||
-      combat.step === 'defenderCasualty';
     const pendingCount = removesDefenderUnit ? combat.pendingDefenderCasualties : combat.pendingAttackerCasualties;
     if (pendingCount <= 0) {
       return reject('No casualties are pending in this region');

@@ -33,8 +33,8 @@ export class BattleLineComponent {
   readonly casualties = input.required<readonly CombatUnit[]>();
   readonly rolls = input.required<readonly CombatDieRoll[]>();
   readonly catalog = input.required<Readonly<Record<string, UnitDefinition>>>();
-  /** Whether the player is picking this side's casualties right now. */
-  readonly clickable = input<boolean>(false);
+  /** Units the player may pick as this side's next casualty right now. */
+  readonly selectableIds = input.required<ReadonlySet<string>>();
   /** Missile waiting to be rolled, shown among the attacker's units. */
   readonly armedMissileUnitId = input<string | null>(null);
 

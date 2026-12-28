@@ -227,7 +227,10 @@ attack consumes as many movement points as the path is long.
 Pathing rules for reaching a target:
 - Land units path through friendly/empty regions and enter the hostile
   region on the final hop (they cannot pass through hostile territory, and
-  may cross a strait bridge only if they own both sides — data/straits.json).
+  may cross a strait bridge only if they own both sides — data/straits.json —
+  and neither side was taken this very turn: the bridge opens next turn).
+  The Bering Strait (Alaska - East Russia) is too wide for a bridge: land
+  units never cross it on their own, in either direction, only aboard a ship.
 - Aircraft ignore terrain: they fly over anything (friendly, hostile, sea)
   within their movement range. Fighters and Helicopters may also attack a sea
   zone holding enemy ships (section 26).
@@ -252,6 +255,10 @@ Any attack can be cancelled until Attack Moves is left, including one
 launched straight from a ship (amphibious landing or aircraft). That unit
 goes back on board, wherever the ship is now, with its movement restored.
 It cannot return if another unit has since taken its place on the ship.
+
+A ship that only sailed during Attack Moves can be taken back the same way,
+with everyone aboard. If it or its passengers attacked from the new sea zone,
+those attacks must be cancelled first.
 
 ---
 
@@ -374,7 +381,10 @@ Attacker removes units hit by the defender's roll.
 
 Each side chooses its own losses. A defender no person commands (an AI
 faction, a neutral army or rebels) gives up its cheapest unit automatically;
-the attacker never chooses for it. The same goes for missile hits (section
+the attacker never chooses for it. When such units defend together with a
+human's, the cheapest unit of the whole side goes next: automatically if no
+person commands it, otherwise that human chooses, among their own units only.
+The same goes for missile hits (section
 15) and a Submarine's surprise hits. During an AI faction's own turn its
 battles are played out without stopping, so a human defender's losses are taken
 automatically there too, cheapest unit first.
@@ -481,7 +491,9 @@ hardcoded. There are no nuclear missiles.
 After the Attack Phase resolves, the player may reposition units that did
 NOT participate in an attack this turn ("non-combat move"). Units that
 fought this turn (moved into an enemy region during Attack Moves, section 7)
-cannot move at all during Tactical Moves.
+cannot move at all during Tactical Moves. Neither can a ship that already
+sailed during Attack Moves, even with movement left; units aboard it may still
+land, and others may still board it where it is.
 
 Unlike Attack Moves, destinations here are restricted to territory the
 player already owns — no entering enemy or neutral regions at all. Tactical
@@ -545,9 +557,9 @@ Airborne variant: 3 Movement, can fly (ignores terrain connections like
 Aircraft).
 
 IMPLEMENTED as a directly-purchasable catalog entry ("infantry-airborne" in
-units.json, cost 10 = 5 base + 5 upgrade) rather than a conversion command
+units.json, cost 8 = 5 base + 3 upgrade) rather than a conversion command
 on an already-deployed/reserved Infantry — buying it through the normal
-Buy Units picker achieves the same "spend +5 more to get the airborne
+Buy Units picker achieves the same "spend +3 more to get the airborne
 version" outcome without a separate upgrade action.
 
 ---
@@ -744,6 +756,10 @@ Boarding can be cancelled in the same phase (Attack Moves or Tactical Moves):
 the unit returns to where it boarded from with its movement restored. The ship
 must still be where the unit boarded it, and a ship's own move or attack cannot
 be cancelled while units that boarded afterwards are aboard.
+A peaceful landing (Tactical Moves) can be cancelled too: the unit goes back on
+board, wherever the ship is now, with its movement restored, unless another
+unit has taken its place. A ship's move cannot be cancelled while units that
+landed from it afterwards are ashore.
 Loading is done by DRAGGING a unit onto the transport's sea zone on the map;
 there is no movement panel, only a small utility panel for Deploy (Place
 New Units) and Unload.
@@ -960,6 +976,11 @@ Random Seed
 
 War record (regions taken and units lost per faction, the largest battle) for
 the summary at the end of the war; saves from before it existed start it empty
+
+A save is checked before it replaces the running game. A damaged file, one from
+a newer version, or one that does not match the game's regions, factions and
+units is refused with a message and the running game goes on. The main menu does
+not offer to continue a stored save that no longer matches, and says why.
 
 ---
 

@@ -30,10 +30,9 @@ import { GameCoreStore } from '../../state/core/game-core.store';
 import { AiPlaybackStore } from '../../state/ai-playback/ai-playback.store';
 import { AiPlaybackComponent } from '../../ui/overlays/ai-playback/ai-playback.component';
 import { AiStore } from '../../state/ai/ai.store';
-import { CombatStore } from '../../state/combat/combat.store';
-import { EconomyStore } from '../../state/economy/economy.store';
 import { MapUiStore } from '../../state/map/map-ui.store';
 import { AiTurnService } from '../../services/ai-turn.service';
+import { GameSessionService } from '../../services/game-session.service';
 import { MapPicturesService } from '../../services/map-pictures.service';
 import { SaveGameService } from '../../services/save-game.service';
 import { RulesEngine } from '../../engine/rules-engine';
@@ -80,10 +79,9 @@ export class GameScreenComponent implements OnInit, OnDestroy {
   protected readonly aiStore = inject(AiStore);
   protected readonly aiPlayback = inject(AiPlaybackStore);
   protected readonly victoryStore = inject(VictoryStore);
-  private readonly combatStore = inject(CombatStore);
-  private readonly economyStore = inject(EconomyStore);
   protected readonly mapUiStore = inject(MapUiStore);
   private readonly saveGameService = inject(SaveGameService);
+  private readonly gameSession = inject(GameSessionService);
   /** Injecting also forces AiTurnService's constructor (and its state-watching effect) to run for the lifetime of a game, exactly like GameCoreStore itself is force-instantiated here. */
   private readonly aiTurnService = inject(AiTurnService);
 
@@ -114,27 +112,15 @@ export class GameScreenComponent implements OnInit, OnDestroy {
 
   /** A save handed off from the main menu (Continue / Import) takes priority over building a fresh GameState. */
   async ngOnInit(): Promise<void> {
-    // The feature stores are root-scoped, so UI state from a previous game (an open combat board, a selection, an armed deploy) would otherwise leak into this one.
-    this.combatStore.closeCombat();
-    this.victoryStore.reset();
-    this.aiStore.beginAiTurnLog();
-    this.aiStore.dismissAiTurnSummary();
-    this.economyStore.setWindowOpen(true);
-    this.mapUiStore.setSelected(null);
-    this.mapUiStore.setVictoryStarsShown(false);
-    this.mapUiStore.clearPendingAction();
-    this.mapUiStore.endExternalDrag();
+    this.gameSession.reset();
+    // Taken right away: leaving while the map loads must not keep the save for the next game.
+    const pendingLoad = this.saveGameService.consumePendingLoad();
     // The game starts only once its map can be shown, so nothing happens behind the loading screen.
     await this.mapPictures.load();
     if (this.isDestroyed) {
       return;
     }
-    const pendingLoad = this.saveGameService.consumePendingLoad();
-    const data = pendingLoad ? await this.gameCoreStore.loadGame(pendingLoad) : await this.gameCoreStore.initialize();
-    if (data) {
-      this.aiStore.setStaticAiData(data);
-    }
-    this.mapUiStore.focusActiveCapital();
+    await this.gameSession.start(pendingLoad);
     this.isGameStarted.set(true);
   }
 
