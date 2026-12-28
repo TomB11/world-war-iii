@@ -116,17 +116,8 @@ export class AttackCommand implements Command {
       return reject('This unit has no attack capability');
     }
 
-    // Capture-through (PROJECT_RULES.md section 21) only continues from a region
-    // the unit actually took without a fight — never from one still contested.
-    if (unit.hasFoughtThisTurn) {
-      const stillContested = state.units.some(
-        (candidate) =>
-          candidate.regionId === unit.regionId &&
-          this.rules.isHostileTo(state, candidate.ownerId, this.playerId, this.factions),
-      );
-      if (!unitDef.captureThrough || stillContested) {
-        return reject('This unit has already attacked this turn');
-      }
+    if (!this.rules.canAttackAgain(state, unit, this.unitCatalog, this.factions)) {
+      return reject('This unit has already attacked this turn');
     }
 
     if (unit.movesRemaining <= 0) {

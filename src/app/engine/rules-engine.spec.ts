@@ -236,6 +236,47 @@ describe('RulesEngine movement/attack reach (computeReach)', () => {
     expect(allowedMoves.get('b')).toBe(1);
   });
 
+  it('never lets a land unit walk across a strait only aircraft can cross', () => {
+    const state = testState({
+      regions: {
+        a: region({ id: 'a', ownerId: 'p1', neighbors: [] }),
+        b: region({ id: 'b', ownerId: 'p1', neighbors: [] }),
+      },
+      straits: [{ id: 'wide', regionA: 'a', regionB: 'b', aircraftOnly: true }],
+      units: [
+        unitInstance({ id: 'east', unitId: 'infantry', ownerId: 'p1', regionId: 'a', movesRemaining: 3 }),
+        unitInstance({ id: 'west', unitId: 'infantry', ownerId: 'p1', regionId: 'b', movesRemaining: 3 }),
+        unitInstance({ id: 'plane', unitId: 'plane', ownerId: 'p1', regionId: 'a', movesRemaining: 3 }),
+      ],
+    });
+    const units = { ...catalog, plane: unitDef({ id: 'plane', category: 'air', movement: 3 }) };
+    const reach = state.units.map((unit) => [...rules.getReachableMoves(state, unit, units, {}).keys()]);
+    expect(reach).toEqual([[], [], ['b']]);
+  });
+
+  it('opens a strait to land units only the turn after its far side was captured', () => {
+    const state = (turnNumber: number) =>
+      testState({
+        turnNumber,
+        regions: {
+          a: region({ id: 'a', ownerId: 'p1', neighbors: [] }),
+          b: region({ id: 'b', ownerId: 'p1', neighbors: ['c'], capturedOnTurn: 3 }),
+          c: region({ id: 'c', ownerId: 'p2', neighbors: ['b'] }),
+        },
+        straits: [{ id: 'strait-1', regionA: 'a', regionB: 'b' }],
+        units: [unitInstance({ id: 'u1', unitId: 'infantry', ownerId: 'p1', regionId: 'a', movesRemaining: 2 })],
+      });
+    const reach = (turnNumber: number) => {
+      const current = state(turnNumber);
+      return {
+        moves: [...rules.getReachableMoves(current, current.units[0], catalog, {}).keys()],
+        attacks: [...rules.getReachableAttacks(current, current.units[0], catalog, {}).keys()],
+      };
+    };
+    expect(reach(3)).toEqual({ moves: [], attacks: [] });
+    expect(reach(4)).toEqual({ moves: ['b'], attacks: ['c'] });
+  });
+
   it('treats a region defended by a neutral garrison as hostile (attack target, not a move)', () => {
     const state = testState({
       regions: {

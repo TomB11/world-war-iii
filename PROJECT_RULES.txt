@@ -227,7 +227,10 @@ attack consumes as many movement points as the path is long.
 Pathing rules for reaching a target:
 - Land units path through friendly/empty regions and enter the hostile
   region on the final hop (they cannot pass through hostile territory, and
-  may cross a strait bridge only if they own both sides — data/straits.json).
+  may cross a strait bridge only if they own both sides — data/straits.json —
+  and neither side was taken this very turn: the bridge opens next turn).
+  The Bering Strait (Alaska - East Russia) is too wide for a bridge: land
+  units never cross it on their own, in either direction, only aboard a ship.
 - Aircraft ignore terrain: they fly over anything (friendly, hostile, sea)
   within their movement range. Fighters and Helicopters may also attack a sea
   zone holding enemy ships (section 26).
@@ -252,6 +255,10 @@ Any attack can be cancelled until Attack Moves is left, including one
 launched straight from a ship (amphibious landing or aircraft). That unit
 goes back on board, wherever the ship is now, with its movement restored.
 It cannot return if another unit has since taken its place on the ship.
+
+A ship that only sailed during Attack Moves can be taken back the same way,
+with everyone aboard. If it or its passengers attacked from the new sea zone,
+those attacks must be cancelled first.
 
 ---
 
@@ -484,7 +491,9 @@ hardcoded. There are no nuclear missiles.
 After the Attack Phase resolves, the player may reposition units that did
 NOT participate in an attack this turn ("non-combat move"). Units that
 fought this turn (moved into an enemy region during Attack Moves, section 7)
-cannot move at all during Tactical Moves.
+cannot move at all during Tactical Moves. Neither can a ship that already
+sailed during Attack Moves, even with movement left; units aboard it may still
+land, and others may still board it where it is.
 
 Unlike Attack Moves, destinations here are restricted to territory the
 player already owns — no entering enemy or neutral regions at all. Tactical
@@ -747,6 +756,10 @@ Boarding can be cancelled in the same phase (Attack Moves or Tactical Moves):
 the unit returns to where it boarded from with its movement restored. The ship
 must still be where the unit boarded it, and a ship's own move or attack cannot
 be cancelled while units that boarded afterwards are aboard.
+A peaceful landing (Tactical Moves) can be cancelled too: the unit goes back on
+board, wherever the ship is now, with its movement restored, unless another
+unit has taken its place. A ship's move cannot be cancelled while units that
+landed from it afterwards are ashore.
 Loading is done by DRAGGING a unit onto the transport's sea zone on the map;
 there is no movement panel, only a small utility panel for Deploy (Place
 New Units) and Unload.

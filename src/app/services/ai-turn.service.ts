@@ -719,7 +719,7 @@ export class AiTurnService {
     for (const shipId of ownShipIds) {
       const context = this.context(playerId);
       const ship = context?.state.units.find((unit) => unit.id === shipId);
-      if (!context || !ship || ship.hasFoughtThisTurn || ship.movesRemaining <= 0) {
+      if (!context || !ship || ship.hasFoughtThisTurn) {
         continue;
       }
       if ((context.unitCatalog[ship.unitId]?.transportCapacity ?? 0) > 0) {
@@ -729,7 +729,7 @@ export class AiTurnService {
         }
         continue;
       }
-      const escortZoneId = this.decisionEngine.planEscort(context, ship);
+      const escortZoneId = ship.movesRemaining > 0 ? this.decisionEngine.planEscort(context, ship) : null;
       if (escortZoneId) {
         this.sail(playerId, shipId, escortZoneId);
       }

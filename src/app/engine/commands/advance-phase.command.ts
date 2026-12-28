@@ -2,6 +2,7 @@ import { Command, CommandResult } from '../../interfaces/command';
 import { GameState } from '../../models/game-state.model';
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { TURN_PHASE_ORDER } from '../../core/constants/game.constants';
+import { UnitInstance } from '../../models/unit-instance.model';
 import { UnitDefinition } from '../../models/unit.model';
 import { Faction } from '../../models/faction.model';
 import { RulesEngine } from '../rules-engine';
@@ -15,7 +16,8 @@ import { RulesEngine } from '../rules-engine';
  * refreshes the active player's units back to their catalog movement value
  * (Tactical Moves reuses the same per-turn pool — see MOVEMENT_PHASES) and
  * clears hasFoughtThisTurn, so last turn's combat doesn't block this
- * turn's Tactical Moves. Entering the Cyber Attack Phase clears
+ * turn's Tactical Moves. Entering Tactical Moves ends the movement of ships
+ * that already sailed during Attack Moves (section 17). Entering the Cyber Attack Phase clears
  * hasUsedCyberAttackThisTurn, so last round's Hack/Political Influence
  * doesn't block this round's (PROJECT_RULES.md section 6). Entering the
  * Place New Units Phase clears unitsDeployedThisTurn, so last turn's
@@ -73,7 +75,9 @@ export class AdvancePhaseCommand implements Command {
                 }
               : unit,
           )
-        : state.units;
+        : nextPhase === 'tacticalMoves'
+          ? state.units.map((unit) => (this.hasSailed(state, unit) ? { ...unit, movesRemaining: 0 } : unit))
+          : state.units;
     const nextPlayers =
       nextPhase === 'cyberAttack'
         ? state.players.map((player) =>
@@ -110,5 +114,15 @@ export class AdvancePhaseCommand implements Command {
       },
       events,
     };
+  }
+
+  /** Whether this ship already spent movement in this turn's Attack Moves. */
+  private hasSailed(state: GameState, unit: UnitInstance): boolean {
+    const definition = this.unitCatalog[unit.unitId];
+    return (
+      unit.ownerId === state.activePlayerId &&
+      definition?.category === 'naval' &&
+      unit.movesRemaining < definition.movement
+    );
   }
 }

@@ -19,6 +19,10 @@ export const UNIT_ICON_PLATE_PADDING_X_PX = 5;
 export const UNIT_ICON_PLATE_PADDING_Y_PX = 4;
 export const UNIT_ICON_PLATE_CORNER_RADIUS_PX = 4;
 
+/** While several owners share a plate, each one's rows are tinted in their color, with a solid stripe on the left. */
+export const UNIT_SIDE_TINT_OPACITY = 0.3;
+export const UNIT_SIDE_STRIPE_WIDTH_PX = 3;
+
 /** The small red "×N" marker drawn on an icon when more than one unit of that type is stacked. */
 export const COUNT_BADGE_RADIUS_PX = 6.5;
 export const COUNT_BADGE_FONT_PX = 9;

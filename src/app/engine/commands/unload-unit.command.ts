@@ -14,7 +14,8 @@ import { applyForceCaptureSatisfactionPenalty, citizenSatisfactionDelta } from '
  * land/support unit lands on a coast bordering the transport's sea zone for
  * one movement point; an aircraft takes off and may fly as far as its
  * remaining movement allows, paying the distance flown. Phase-dependent:
- * - Tactical Moves: a peaceful landing onto a friendly or empty coast.
+ * - Tactical Moves: a peaceful landing onto a friendly or empty coast, logged
+ *   in GameState.tacticalMoveRecords, so CancelMoveCommand can undo it.
  * - Attack Moves: an amphibious ASSAULT onto a hostile coast (section 7) —
  *   undefended coast is captured (stamped with capturedOnTurn, same
  *   held-a-full-round-before-producing rule as any other capture, section
@@ -102,7 +103,20 @@ export class UnloadUnitCommand implements Command {
     // PEACEFUL landing (Tactical Moves): friendly/empty coast, no combat.
     if (!isAmphibiousAssault) {
       return {
-        state: { ...state, units: state.units.map(disembark) },
+        state: {
+          ...state,
+          units: state.units.map(disembark),
+          tacticalMoveRecords: [
+            ...(state.tacticalMoveRecords ?? []),
+            {
+              unitInstanceId: this.unitInstanceId,
+              fromRegionId: unit.regionId,
+              toRegionId: this.destinationRegionId,
+              movesBefore: unit.movesRemaining,
+              leftTransportId: unit.transportedBy,
+            },
+          ],
+        },
         events: [{ type: 'UnitUnloaded', unitInstanceId: this.unitInstanceId }],
       };
     }

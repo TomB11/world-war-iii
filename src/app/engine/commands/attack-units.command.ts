@@ -77,6 +77,9 @@ export class AttackUnitsCommand implements Command {
       if (!unit || unit.ownerId !== this.playerId) {
         return reject(`Unknown unit "${unitInstanceId}"`);
       }
+      if (!this.rules.canAttackAgain(state, unit, this.unitCatalog, this.factions)) {
+        return reject('A selected unit has already attacked this turn');
+      }
       const reach = this.rules.getReachableAttacks(state, unit, this.unitCatalog, this.factions);
       const cost = reach.get(this.targetRegionId);
       if (cost === undefined) {

@@ -1,5 +1,5 @@
 {
-  "_comment": "Special movement chokepoints. Not regular neighbors - the two regions listed are separated by water and can only be crossed if both are controlled by the same player. Not yet enforced by any engine (Phase 5 Movement Engine will read this).",
+  "_comment": "Special movement chokepoints. Not regular neighbors - the two regions listed are separated by water and can only be crossed if both are controlled by the same player and neither was captured this turn (RulesEngine). aircraftOnly: too wide for land units, which need a ship to cross.",
   "straits": [
     {
       "id": "gibraltar",
@@ -14,7 +14,8 @@
     {
       "id": "bering",
       "regionA": "alaska-usa",
-      "regionB": "east-russia"
+      "regionB": "east-russia",
+      "aircraftOnly": true
     },
     {
       "id": "panama",

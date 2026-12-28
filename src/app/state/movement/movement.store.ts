@@ -292,9 +292,9 @@ export const MovementStore = signalStore(
           new CancelAttackCommand(playerId, unitInstanceId, gameCoreStore.units(), economyConfig, rules),
         );
       },
-      /** Cancels this unit's latest move or boarding and restores its prior movement points. */
+      /** Cancels this unit's latest move, boarding or landing and restores its prior movement points. */
       cancelMove(playerId: string, unitInstanceId: string): void {
-        dispatchAndHandle(new CancelMoveCommand(playerId, unitInstanceId, rules));
+        dispatchAndHandle(new CancelMoveCommand(playerId, unitInstanceId, gameCoreStore.units(), rules));
       },
       /** Whether this unit's last attack can be cancelled right now, and if not, why (RulesEngine.checkCancelAttack). */
       cancelAttackCheck(unitInstanceId: string): { readonly allowed: boolean; readonly reason: string | null } {
@@ -311,7 +311,7 @@ export const MovementStore = signalStore(
         if (!state) {
           return { allowed: false, reason: null };
         }
-        const check = rules.checkCancelMove(state, unitInstanceId);
+        const check = rules.checkCancelMove(state, unitInstanceId, gameCoreStore.units());
         return { allowed: check.record !== null, reason: check.reason };
       },
       /**

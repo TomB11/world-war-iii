@@ -76,7 +76,11 @@ const moveFields: Readonly<Record<string, Check>> = {
   movesBefore: isNumber,
 };
 
-const isTacticalMoveRecord = has({ ...moveFields, boardedTransportId: orMissing(isString) });
+const isTacticalMoveRecord = has({
+  ...moveFields,
+  boardedTransportId: orMissing(isString),
+  leftTransportId: orMissing(isString),
+});
 
 const isAttackRecord = has({
   ...moveFields,

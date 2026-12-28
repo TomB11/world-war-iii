@@ -102,7 +102,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
         image: 'assets/guide/attack-moves-cancel.jpg',
         alt: 'List of attacks this turn with a Cancel button',
         title: 'Change your mind',
-        text: 'Every declared attack can be cancelled in the list below the map.',
+        text: 'Every declared attack, ship move and boarding can be cancelled in the list on the map.',
       },
     ],
     tip: 'Missiles work alone or alongside an attack. Each destroys one unit at most, and missiles alone never capture a region.',
@@ -152,7 +152,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
   },
   tacticalMoves: {
     title: 'Tactical Moves',
-    summary: 'Move units that did not fight this turn. No attacks in this phase.',
+    summary: 'Move units that did not fight or sail this turn. No attacks in this phase.',
     steps: [
       {
         image: 'assets/guide/tactical-moves-units.jpg',

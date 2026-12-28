@@ -37,7 +37,7 @@ interface CapitalLostNotice {
 }
 
 /**
- * Where things sit on the map and how the sea zones connect is static data that
+ * Where things sit on the map and how sea zones and straits connect is static data that
  * a save merely carries along, so a loaded game takes it from the current JSON:
  * otherwise a correction would never reach games already in progress.
  */
@@ -48,7 +48,7 @@ function withCurrentMapLayout(saved: GameState, current: GameState): GameState {
       return [id, layout ? { ...region, position: layout.position, iconAnchor: layout.iconAnchor } : region];
     }),
   );
-  return { ...saved, regions, seaZones: { ...saved.seaZones, ...current.seaZones } };
+  return { ...saved, regions, straits: current.straits, seaZones: { ...saved.seaZones, ...current.seaZones } };
 }
 
 /** Shared by initialize() and loadGame() — both need a factionId -> Faction lookup built from freshly-loaded static data. */
