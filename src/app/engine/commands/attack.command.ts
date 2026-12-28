@@ -23,9 +23,9 @@ import { applyForceCaptureSatisfactionPenalty, citizenSatisfactionDelta } from '
  * A successful entry consumes one movement point and marks the unit as
  * having fought this turn (PROJECT_RULES.md section 17), which excludes
  * it from Tactical Moves. A capture by force also drops Citizen
- * Satisfaction for both sides (PROJECT_RULES.md section 5): the attacker
- * loses captureSatisfactionPenaltyAttacker, and whoever previously owned
- * the region (if anyone) loses captureSatisfactionPenaltyDefender.
+ * Satisfaction (PROJECT_RULES.md section 5): the attacker loses
+ * captureSatisfactionPenaltyAttacker if the region was neutral, otherwise
+ * its previous owner loses captureSatisfactionPenaltyDefender.
  *
  * Two per-unit exceptions (PROJECT_RULES.md sections 21/22): a unit with
  * canCapture:false (Helicopter) can never complete a capture, even of an

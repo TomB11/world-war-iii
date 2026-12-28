@@ -18,6 +18,7 @@ import { GameEngineEvent } from '../interfaces/game-events';
 import { AiContext } from '../interfaces/ai-context';
 import { AiDecisionEngine } from '../engine/ai/ai-decision-engine';
 import { RulesEngine } from '../engine/rules-engine';
+import { isCaptureUnpopular } from '../engine/commands/shared/capture-penalties';
 
 /**
  * Hard bailout against an AI faction with no legal action anywhere in some
@@ -471,19 +472,21 @@ export class AiTurnService {
    */
   private *runAttackMoves(playerId: string): AiScript {
     const attemptedTargetIds = new Set<string>();
-    let captures = 0;
+    let neutralCaptures = 0;
     for (let attack = 0; ; attack += 1) {
       const context = this.context(playerId);
       if (!context || attack >= this.decisionEngine.attackLimit(context)) {
         break;
       }
-      const plan = this.decisionEngine.planAttack(context, attemptedTargetIds, captures);
+      const plan = this.decisionEngine.planAttack(context, attemptedTargetIds, neutralCaptures);
       if (!plan) {
         break;
       }
       attemptedTargetIds.add(plan.targetId);
-      if (yield* this.executeAttack(playerId, plan)) {
-        captures += 1;
+      const target = context.state.regions[plan.targetId];
+      const isNeutral = target !== undefined && isCaptureUnpopular(target.ownerId);
+      if ((yield* this.executeAttack(playerId, plan)) && isNeutral) {
+        neutralCaptures += 1;
       }
     }
     yield* this.launchStrikes(playerId);

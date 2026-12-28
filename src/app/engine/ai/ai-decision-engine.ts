@@ -62,9 +62,9 @@ export class AiDecisionEngine {
   planAttack(
     context: AiContext,
     excludedTargetIds: ReadonlySet<string>,
-    capturesThisTurn: number,
+    neutralCapturesThisTurn: number,
   ): AiAttackPlan | null {
-    return new AiAttackPlanner(context, capturesThisTurn).bestAttack(excludedTargetIds);
+    return new AiAttackPlanner(context, neutralCapturesThisTurn).bestAttack(excludedTargetIds);
   }
 
   /** The next missile strike worth launching without a ground attack, or null to keep the missiles. */

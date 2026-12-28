@@ -24,7 +24,7 @@ export interface AiAttackTuning {
   readonly minimumScore: number;
   readonly ownLossWeight: number;
   readonly enemyLossWeight: number;
-  /** How much the Citizen Satisfaction cost of a capture grows with each further capture in the same turn. */
+  /** How much the Citizen Satisfaction cost of a neutral capture grows with each further one in the same turn. */
   readonly repeatCapturePenaltyGrowth: number;
   /** Lowers the worth of attacking a neutral region the AI is already winning over peacefully. */
   readonly claimedNeutralWorthFactor: number;

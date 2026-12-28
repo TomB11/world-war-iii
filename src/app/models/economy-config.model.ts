@@ -30,7 +30,7 @@ export interface EconomyConfig {
   readonly rebelArmy: readonly RebelArmyEntry[];
   /** Standing garrison spawned in every neutral (unowned) region at game start (PROJECT_RULES.md section 2). */
   readonly neutralArmy: readonly RebelArmyEntry[];
-  /** Citizen Satisfaction drop for the attacker on a successful forced capture (PROJECT_RULES.md section 5). */
+  /** Citizen Satisfaction drop for the attacker on a successful forced capture of a neutral region (PROJECT_RULES.md section 5). */
   readonly captureSatisfactionPenaltyAttacker: number;
   /** Citizen Satisfaction drop for the previous owner when a region is taken from them by force. */
   readonly captureSatisfactionPenaltyDefender: number;

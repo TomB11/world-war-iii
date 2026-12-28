@@ -63,7 +63,8 @@ describe('CancelAttackCommand', () => {
       unitInstance({ id: 'atk-1', unitId: 'infantry', ownerId: 'attacker', regionId: 'home', movesRemaining: 2 }),
     ] }), 'atk-1', 'front');
     expect(attacked.regions['front'].ownerId).toBe('attacker');
-    expect(must(attacked.players.find((p) => p.id === 'attacker'), 'attacker').citizenSatisfaction).toBe(45);
+    expect(must(attacked.players.find((p) => p.id === 'attacker'), 'attacker').citizenSatisfaction).toBe(50);
+    expect(must(attacked.players.find((p) => p.id === 'defender'), 'defender').citizenSatisfaction).toBe(45);
 
     const result = cancel(attacked, 'atk-1');
     expect(result.state.regions['front'].ownerId).toBe('defender');
