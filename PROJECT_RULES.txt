@@ -831,8 +831,9 @@ Ownership immediately changes.
 
 Income changes next Collect Income Phase.
 
-Capturing by force drops the capturing player's Citizen marker by 5
-(section 5). Capturing by political hacking does not.
+Capturing a neutral region by force drops the capturing player's Citizen
+marker by 5 (section 5). Capturing an enemy or rebel region, or capturing by
+political hacking, does not.
 
 ---
 

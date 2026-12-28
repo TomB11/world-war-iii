@@ -82,7 +82,7 @@ export interface AiMissileTuning {
 }
 
 export interface AiPublicSpendingTuning {
-  /** Satisfaction kept in hand to absorb the penalty of this turn's captures. */
+  /** Satisfaction kept in hand to absorb the penalty of this turn's neutral captures. */
   readonly captureReserve: number;
   readonly maximumTreasuryShare: number;
   readonly surplusTarget: number;

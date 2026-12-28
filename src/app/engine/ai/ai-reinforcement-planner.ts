@@ -179,7 +179,7 @@ export class AiReinforcementPlanner {
 
   /**
    * Keeps the people out of the rebellion zone after next turn's decay, with
-   * some margin for this turn's captures. Getting back out of a rebellion
+   * some margin for this turn's neutral captures. Getting back out of a rebellion
    * may cost any amount; mere upkeep is limited to a share of the treasury.
    */
   private necessaryPublicSpending(player: PlayerState): number {
