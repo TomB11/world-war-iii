@@ -66,6 +66,16 @@
     gap: 2px;
   }
 
+  /* Only a phone puts these into boxes of their own. */
+  &__strip,
+  &__extras {
+    display: contents;
+  }
+
+  &__more {
+    display: none;
+  }
+
   &__map {
     position: relative;
     min-width: 0;
@@ -138,19 +148,98 @@ wwiii-phase-stepper {
   }
 }
 
-@media (max-width: 760px) {
-  .game-screen__status {
-    order: 1;
-    width: 100%;
-    flex-wrap: wrap;
-    gap: 6px 14px;
+/* A phone, upright or on its side: thin bars, and everything else at the bottom, so the map keeps most of the screen. */
+@media (max-width: 760px), (max-height: 500px) {
+  .game-screen {
+    /* Zooming is for the map, not for the page around it. */
+    touch-action: pan-x pan-y;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .game-screen__top {
+    min-height: 44px;
+    flex-wrap: nowrap;
+    gap: 0 12px;
+    padding: 4px 8px;
+  }
+
+  /* One line to swipe through. */
+  .game-screen__strip {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .game-screen__status,
+  wwiii-treasury-overview {
+    width: auto;
+    flex: 0 0 auto;
+    order: 0;
+    margin: 0;
+  }
+
+  button.game-screen__more {
+    display: flex;
+
+    path {
+      stroke-width: 3.5;
+    }
+  }
+
+  .game-screen__tools .game-screen__extras {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 8px;
+    z-index: 40;
+    display: none;
+    padding: 6px;
+    background: var(--wwiii-hud-bg);
+    border: 1px solid var(--wwiii-hud-line);
+    border-radius: 10px;
+  }
+
+  .game-screen__tools .game-screen__extras--open {
+    display: flex;
+    gap: 6px;
   }
 
   .game-screen__bottom {
-    gap: 12px;
+    min-height: 52px;
+    gap: 10px;
+    padding: 0 8px;
   }
 
   .game-screen__overlay {
     inset: 8px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 760px) {
+  .game-screen__top {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .game-screen__strip {
+    order: 1;
+    flex: 0 0 100%;
+  }
+
+  .game-screen__overlay {
+    justify-content: flex-end;
+  }
+
+  .game-screen__tray {
+    margin-top: 0;
   }
 }

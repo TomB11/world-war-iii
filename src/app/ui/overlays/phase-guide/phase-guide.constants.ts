@@ -72,7 +72,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
         image: 'assets/guide/attack-moves-targets.jpg',
         alt: 'Enemy regions marked with orange crosshairs while a tank is dragged',
         title: 'Drag a unit',
-        text: 'Regions it can attack light up with an orange crosshair.',
+        text: 'Regions it can attack light up with an orange crosshair. On a touch screen, tap the unit, then its target.',
       },
       {
         image: 'assets/guide/attack-moves-arrow.jpg',
@@ -164,7 +164,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
         image: 'assets/guide/tactical-moves-drag.jpg',
         alt: 'Friendly regions marked green while a tank is dragged',
         title: 'Drag to a green region',
-        text: 'Green marks every friendly region within reach.',
+        text: 'Green marks every friendly region within reach. On a touch screen, tap the unit, then the region.',
       },
       {
         image: 'assets/guide/tactical-moves-transport.jpg',

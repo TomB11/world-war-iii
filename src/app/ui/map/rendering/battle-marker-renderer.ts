@@ -1,5 +1,6 @@
 import { GameConfig } from '../../../config/game.config';
 import { MapPoint, ViewTransform } from '../../../interfaces/map-types';
+import { pointInCopies } from '../interaction/map-wrap.util';
 import { Region, RegionPoint } from '../../../models/region.model';
 import { SeaZone } from '../../../models/sea-zone.model';
 
@@ -44,7 +45,8 @@ export function drawBattleSpotlight(
   const { mapViewBoxWidth: w, mapViewBoxHeight: h } = config;
   context.save();
   // Clipping to "everything but this circle" once per battle keeps overlapping circles open, which one even-odd fill would not.
-  for (const { position } of locations) {
+  // Near the edge a circle reaches into the next copy of the map, so each copy leaves out its neighbors' circles too.
+  for (const position of locations.flatMap((location) => pointInCopies(location.position))) {
     context.beginPath();
     context.rect(0, 0, w, h);
     context.arc(position.x * w, position.y * h, SPOTLIGHT_RADIUS / scale, 0, Math.PI * 2);

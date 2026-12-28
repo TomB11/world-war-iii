@@ -122,3 +122,41 @@ dd {
     animation: none;
   }
 }
+
+@media (max-width: 760px), (max-height: 500px) {
+  :host {
+    gap: 10px;
+  }
+
+  button.commander {
+    padding: 3px 8px 3px 4px;
+  }
+
+  .commander__flag {
+    width: 34px;
+    height: 24px;
+  }
+
+  .commander__name {
+    font-size: 16px;
+  }
+
+  .resource__value {
+    font-size: 20px;
+  }
+
+  .card {
+    top: calc(100% + 8px);
+    left: 8px;
+    width: 180px;
+  }
+
+  .card__facts {
+    gap: 16px;
+    padding: 8px 10px;
+  }
+
+  dd {
+    font-size: 18px;
+  }
+}

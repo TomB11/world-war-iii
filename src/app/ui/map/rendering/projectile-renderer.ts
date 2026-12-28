@@ -1,5 +1,6 @@
 import { Region } from '../../../models/region.model';
 import { SeaZone } from '../../../models/sea-zone.model';
+import { acrossSeam } from '../interaction/map-wrap.util';
 import { missileArcPoint } from './missile-arc.util';
 
 /** A missile fired via FireMissileCommand — flies from its launcher's region to the battle's region over PROJECTILE_DURATION_MS, timed to land right as the shared explosion+smoke effect (ui/map/rendering/effects-renderer.ts) starts at the target. */
@@ -35,7 +36,7 @@ export function drawProjectiles(
     }
     const t = elapsed / PROJECTILE_DURATION_MS;
     const start = { x: from.x * mapWidth, y: from.y * mapHeight };
-    const end = { x: to.x * mapWidth, y: to.y * mapHeight };
+    const end = acrossSeam(start, { x: to.x * mapWidth, y: to.y * mapHeight }, mapWidth);
     // The same arc the declared strike was previewed along.
     const positionAt = (progress: number): { x: number; y: number } => missileArcPoint(start, end, progress);
 

@@ -1,39 +1,53 @@
 <div class="game-screen" [style.--wwiii-accent]="accent()">
   <header class="game-screen__top" [attr.inert]="isCinematic() ? '' : null" [class.game-screen__top--compact]="aiStore.isThreatTrackEnabled()">
     <wwiii-turn-panel />
-    <div class="game-screen__status" aria-label="Active player indicators">
-      <wwiii-citizen-satisfaction-track />
-      <wwiii-hack-level-indicator />
-      @if (aiStore.isThreatTrackEnabled()) {
-        <wwiii-threat-track />
-      }
+    <div class="game-screen__strip">
+      <div class="game-screen__status" aria-label="Active player indicators">
+        <wwiii-citizen-satisfaction-track />
+        <wwiii-hack-level-indicator />
+        @if (aiStore.isThreatTrackEnabled()) {
+          <wwiii-threat-track />
+        }
+      </div>
+      <wwiii-treasury-overview />
     </div>
-    <wwiii-treasury-overview />
     <div class="game-screen__tools">
       <button
         type="button"
-        class="wwiii-icon-btn"
-        [attr.title]="mapUiStore.unitPanelsVisible() ? 'Hide unit panels on map' : 'Show unit panels on map'"
-        [attr.aria-label]="mapUiStore.unitPanelsVisible() ? 'Hide unit panels on map' : 'Show unit panels on map'"
-        [attr.aria-pressed]="!mapUiStore.unitPanelsVisible()"
-        (click)="mapUiStore.toggleUnitPanels()"
+        class="game-screen__more wwiii-icon-btn"
+        title="Map, sound and help"
+        aria-label="Map, sound and help"
+        [attr.aria-expanded]="areToolsOpen()"
+        (click)="areToolsOpen.set(!areToolsOpen())"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
-          <circle cx="12" cy="12" r="2.8" />
-          @if (!mapUiStore.unitPanelsVisible()) {
-            <path d="m4 4 16 16" />
-          }
-        </svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>
       </button>
-      <wwiii-sound-toggle />
-      <wwiii-sound-toggle channel="units" />
-      <button type="button" class="wwiii-icon-btn" title="How to play this phase" aria-label="How to play this phase" (click)="phaseGuideStore.open()">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 11v5.5M12 7.6v.1" />
-        </svg>
-      </button>
+      <div class="game-screen__extras" [class.game-screen__extras--open]="areToolsOpen()">
+        <button
+          type="button"
+          class="wwiii-icon-btn"
+          [attr.title]="mapUiStore.unitPanelsVisible() ? 'Hide unit panels on map' : 'Show unit panels on map'"
+          [attr.aria-label]="mapUiStore.unitPanelsVisible() ? 'Hide unit panels on map' : 'Show unit panels on map'"
+          [attr.aria-pressed]="!mapUiStore.unitPanelsVisible()"
+          (click)="mapUiStore.toggleUnitPanels()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+            <circle cx="12" cy="12" r="2.8" />
+            @if (!mapUiStore.unitPanelsVisible()) {
+              <path d="m4 4 16 16" />
+            }
+          </svg>
+        </button>
+        <wwiii-sound-toggle />
+        <wwiii-sound-toggle channel="units" />
+        <button type="button" class="wwiii-icon-btn" title="How to play this phase" aria-label="How to play this phase" (click)="phaseGuideStore.open()">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v5.5M12 7.6v.1" />
+          </svg>
+        </button>
+      </div>
       <wwiii-save-load-panel />
     </div>
   </header>
@@ -50,21 +64,25 @@
         <div class="game-screen__overlay">
           <wwiii-region-info-panel />
           <div class="game-screen__tray">
-            @switch (gameCoreStore.state()?.phase) {
-              @case ('buyUnits') {
-                <wwiii-economy-panel />
-              }
-              @case ('cyberAttack') {
-                <wwiii-cyber-attack-panel />
-              }
-              @case ('attackMoves') {
-                <wwiii-movement-panel />
-              }
-              @case ('tacticalMoves') {
-                <wwiii-movement-panel />
-              }
-              @case ('placeNewUnits') {
-                <wwiii-movement-panel />
+            @if (mapUiStore.carriedUnit()) {
+              <wwiii-carried-unit-bar />
+            } @else {
+              @switch (gameCoreStore.state()?.phase) {
+                @case ('buyUnits') {
+                  <wwiii-economy-panel />
+                }
+                @case ('cyberAttack') {
+                  <wwiii-cyber-attack-panel />
+                }
+                @case ('attackMoves') {
+                  <wwiii-movement-panel />
+                }
+                @case ('tacticalMoves') {
+                  <wwiii-movement-panel />
+                }
+                @case ('placeNewUnits') {
+                  <wwiii-movement-panel />
+                }
               }
             }
           </div>

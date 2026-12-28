@@ -1,9 +1,15 @@
 /** False when nothing is stored, or the browser blocks storage. */
 export function readStoredFlag(key: string): boolean {
+  return readStoredChoice(key) ?? false;
+}
+
+/** Null when the player has not chosen yet, or the browser blocks storage. */
+export function readStoredChoice(key: string): boolean | null {
   try {
-    return localStorage.getItem(key) === 'true';
+    const stored = localStorage.getItem(key);
+    return stored === null ? null : stored === 'true';
   } catch {
-    return false;
+    return null;
   }
 }
 

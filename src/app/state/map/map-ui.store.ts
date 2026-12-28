@@ -42,6 +42,8 @@ interface MapUiSlice {
   readonly selectedRegionId: string | null;
   readonly hoveredRegionId: string | null;
   readonly externalDrag: UnitDragState | null;
+  /** A unit picked up with a tap, waiting for a tap on one of its targets: the touch screen's way to move it. */
+  readonly carriedUnit: UnitDragState | null;
   readonly pendingAction: PendingMapAction | null;
   readonly focusRequest: MapFocusRequest | null;
   readonly mapEffectEvents: readonly MapEffectEvent[];
@@ -60,6 +62,7 @@ const initialState: MapUiSlice = {
   selectedRegionId: null,
   hoveredRegionId: null,
   externalDrag: null,
+  carriedUnit: null,
   pendingAction: null,
   focusRequest: null,
   mapEffectEvents: [],
@@ -410,6 +413,7 @@ export const MapUiStore = signalStore(
           case 'PhaseAdvanced':
             patchState(store, {
               pendingAction: null,
+              carriedUnit: null,
               selectedRegionId:
                 event.phase === 'buyUnits' ? null : store.selectedRegionId(),
             });
@@ -424,7 +428,7 @@ export const MapUiStore = signalStore(
             break;
           case 'TurnEnded':
             // EndTurnCommand always begins the next player's Buy Units phase.
-            patchState(store, { pendingAction: null, selectedRegionId: null, turnsPassed: store.turnsPassed() + 1 });
+            patchState(store, { pendingAction: null, carriedUnit: null, selectedRegionId: null, turnsPassed: store.turnsPassed() + 1 });
             focusCapital(event.nextPlayerId);
             break;
         }
@@ -454,16 +458,23 @@ export const MapUiStore = signalStore(
       endExternalDrag(): void {
         patchState(store, { externalDrag: null });
       },
+      /** Closes the location's panel too: the player looks for a target on the map now. */
+      carryUnit(unit: UnitDragState): void {
+        patchState(store, { carriedUnit: unit, pendingAction: null, selectedRegionId: null });
+      },
+      putDownUnit(): void {
+        patchState(store, { carriedUnit: null });
+      },
       /** Centers a freshly started or loaded game on the active player's capital, dropping any request or battle site left over from a previous game. */
       focusActiveCapital(): void {
-        patchState(store, { focusRequest: null, turnsPassed: 0, battleSites: {} });
+        patchState(store, { focusRequest: null, carriedUnit: null, turnsPassed: 0, battleSites: {} });
         const playerId = gameCoreStore.state()?.activePlayerId;
         if (playerId) {
           focusCapital(playerId);
         }
       },
       armPendingAction(action: PendingMapAction): void {
-        patchState(store, { pendingAction: action });
+        patchState(store, { pendingAction: action, carriedUnit: null });
       },
       clearPendingAction(): void {
         patchState(store, { pendingAction: null });

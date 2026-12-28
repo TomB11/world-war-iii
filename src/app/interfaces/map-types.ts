@@ -7,6 +7,29 @@ export interface ViewTransform {
   readonly panY: number;
 }
 
+/**
+ * The part of the screen the map is drawn on, in map units at scale 1. With
+ * the map's own size next to it, so a camera can be kept over the map.
+ */
+export interface MapViewport {
+  readonly width: number;
+  readonly height: number;
+  readonly mapWidth: number;
+  readonly mapHeight: number;
+  /** CSS pixels per map unit at scale 1. Both are the same unless the map is stretched a little to fit. */
+  readonly unitX: number;
+  readonly unitY: number;
+  /** The scale that shows the whole map. */
+  readonly minScale: number;
+}
+
+/** A finger movement for the camera to follow, in client pixels: what was at `from` is now at `to`, `factor` times as large. */
+export interface TouchStep {
+  readonly from: MapPoint;
+  readonly to: MapPoint;
+  readonly factor: number;
+}
+
 /** A one-shot request for the map to pan/zoom to a region or sea zone; `id` grows with each request. */
 export interface MapFocusRequest {
   readonly id: number;

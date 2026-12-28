@@ -5,6 +5,7 @@ import { EconomyPanelComponent } from '../../ui/panels/economy-panel/economy-pan
 import { VictoryProgressComponent } from '../../ui/panels/victory-progress/victory-progress.component';
 import { TurnPanelComponent } from '../../ui/panels/turn-panel/turn-panel.component';
 import { MovementPanelComponent } from '../../ui/panels/movement-panel/movement-panel.component';
+import { CarriedUnitBarComponent } from '../../ui/panels/carried-unit-bar/carried-unit-bar.component';
 import { AdvancePhaseBarComponent } from '../../ui/panels/advance-phase-bar/advance-phase-bar.component';
 import { CitizenSatisfactionTrackComponent } from '../../ui/panels/citizen-satisfaction-track/citizen-satisfaction-track.component';
 import { ThreatTrackComponent } from '../../ui/panels/threat-track/threat-track.component';
@@ -48,6 +49,7 @@ import { FACTION_ACCENTS } from './faction-accents.constants';
     TurnPanelComponent,
     VictoryProgressComponent,
     MovementPanelComponent,
+    CarriedUnitBarComponent,
     AdvancePhaseBarComponent,
     CitizenSatisfactionTrackComponent,
     ThreatTrackComponent,
@@ -90,6 +92,8 @@ export class GameScreenComponent implements OnInit, OnDestroy {
   /** False until this screen's own game is in the store, which may still hold the previous one. */
   protected readonly isGameStarted = signal(false);
   protected readonly isMapPrepared = signal(false);
+  /** On a phone the rarely used buttons of the top bar wait behind one. */
+  protected readonly areToolsOpen = signal(false);
   private isDestroyed = false;
 
   /** The map fills the screen and its panels are away while the camera shows something. */

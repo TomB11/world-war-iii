@@ -1,5 +1,6 @@
 import { Region } from '../../../models/region.model';
 import { SeaZone } from '../../../models/sea-zone.model';
+import { acrossSeam } from '../interaction/map-wrap.util';
 
 /** One unit's plain move/attack move/naval reposition, still sliding from its origin to its new (already-current-in-state) location. */
 export interface ActiveUnitMove {
@@ -28,10 +29,11 @@ export function unitMovePosition(
   now: number,
 ): { x: number; y: number } | null {
   const from = regionsById[move.fromRegionId]?.position ?? seaZonesById[move.fromRegionId]?.position;
-  const to = regionsById[move.toRegionId]?.position ?? seaZonesById[move.toRegionId]?.position;
-  if (!from || !to) {
+  const destination = regionsById[move.toRegionId]?.position ?? seaZonesById[move.toRegionId]?.position;
+  if (!from || !destination) {
     return null;
   }
+  const to = acrossSeam(from, destination, 1);
   const elapsed = now - move.startedAt;
   if (elapsed < 0 || elapsed > UNIT_MOVE_DURATION_MS) {
     return null;

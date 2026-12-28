@@ -57,3 +57,9 @@
     fill: currentColor;
   }
 }
+
+@media (max-width: 760px), (max-height: 500px) {
+  .treasury {
+    flex-wrap: nowrap;
+  }
+}

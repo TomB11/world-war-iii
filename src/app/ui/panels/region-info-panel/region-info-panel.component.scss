@@ -207,3 +207,16 @@ h2 {
     gap: 8px;
   }
 }
+
+/* Along the bottom of an upright phone, so the map above stays free. */
+@media (max-width: 760px) {
+  :host {
+    width: 100%;
+    max-height: 45%;
+  }
+
+  .panel {
+    --unit-card-size: 68px;
+    width: 100%;
+  }
+}

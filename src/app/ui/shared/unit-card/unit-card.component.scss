@@ -25,6 +25,12 @@
   transition: border-color 0.15s ease;
 }
 
+/* The picture follows the size of its frame, which is smaller on small screens. */
+.unit-card__frame wwiii-unit-icon {
+  max-width: calc(100% - 6px);
+  max-height: calc(100% - 6px);
+}
+
 .unit-card:hover .unit-card__frame {
   border-color: var(--wwiii-accent);
 }
