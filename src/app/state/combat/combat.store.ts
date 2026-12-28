@@ -1,6 +1,7 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { chooseCasualtyUnit } from '../../engine/ai/ai-casualty-choice.util';
+import { DEFENDER_CASUALTY_STEPS } from '../../engine/constants/casualty-steps.constants';
 import { RulesEngine } from '../../engine/rules-engine';
 import { RollCombatCommand } from '../../engine/commands/roll-combat.command';
 import { SelectMissileCommand } from '../../engine/commands/select-missile.command';
@@ -8,7 +9,8 @@ import { FireMissileCommand } from '../../engine/commands/fire-missile.command';
 import { RemoveCasualtyCommand } from '../../engine/commands/remove-casualty.command';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
-import { CombatStep, MissileOutcome, MissileResult, RegionCombat } from '../../models/region-combat.model';
+import { MissileOutcome, MissileResult, RegionCombat } from '../../models/region-combat.model';
+import { UnitInstance } from '../../models/unit-instance.model';
 import { GameCoreStore } from '../core/game-core.store';
 import { MapUiStore } from '../map/map-ui.store';
 import { STANDALONE_STRIKE_MESSAGES } from './standalone-strike-messages.constants';
@@ -39,8 +41,6 @@ const initialState: CombatSlice = {
 };
 
 const rules = new RulesEngine();
-
-const DEFENDER_CASUALTY_STEPS: readonly CombatStep[] = ['missileCasualty', 'submarineSurpriseCasualty', 'defenderCasualty'];
 
 /**
  * The Attack Phase combat board (PROJECT_RULES.md sections 9-15): which
@@ -81,26 +81,41 @@ export const CombatStore = signalStore(
   }),
   withComputed((store) => {
     const gameCoreStore = inject(GameCoreStore);
+    /** The defending units one of which has to go now; empty while no defending casualty is due. */
+    const candidates = computed<readonly UnitInstance[]>(() => {
+      const state = gameCoreStore.state();
+      const combat = store.activeCombat();
+      return state && combat && DEFENDER_CASUALTY_STEPS.includes(combat.step)
+        ? rules.getDefenders(state, combat.regionId, state.activePlayerId, gameCoreStore.units(), gameCoreStore.factions())
+        : [];
+    });
+    const isCommandedByPerson = ({ ownerId }: UnitInstance): boolean => {
+      const state = gameCoreStore.state();
+      return state !== null && rules.isHumanControlled(state, ownerId, gameCoreStore.factions());
+    };
+    /**
+     * The cheapest defender goes next, the way the AI picks its losses
+     * everywhere, unless a person commands it: then that person chooses.
+     */
+    const automaticCasualtyId = computed<string | null>(() => {
+      const units = candidates();
+      if (units.length === 0) {
+        return null;
+      }
+      const cheapestId = chooseCasualtyUnit(units, gameCoreStore.units());
+      return units.some((unit) => unit.id === cheapestId && isCommandedByPerson(unit)) ? null : cheapestId;
+    });
     return {
       /**
        * The unit the defender gives up next in the open battle when no person
-       * commands that side (an AI faction, a neutral army or rebels), picked
-       * the way the AI picks its losses everywhere. Null while no defending
-       * casualty is due, or when a human defender has to choose it.
+       * commands it (an AI faction, a neutral army or rebels). Null while no
+       * defending casualty is due, or when a human defender has to choose it.
        */
-      automaticCasualtyId: computed<string | null>(() => {
-        const state = gameCoreStore.state();
-        const combat = store.activeCombat();
-        if (!state || !combat || !DEFENDER_CASUALTY_STEPS.includes(combat.step)) {
-          return null;
-        }
-        const factions = gameCoreStore.factions();
-        const defenders = rules.getDefenders(state, combat.regionId, state.activePlayerId, gameCoreStore.units(), factions);
-        if (defenders.length === 0 || defenders.some(({ ownerId }) => rules.isHumanControlled(state, ownerId, factions))) {
-          return null;
-        }
-        return chooseCasualtyUnit(defenders, gameCoreStore.units());
-      }),
+      automaticCasualtyId,
+      /** The units a human defender may choose from right now: only those a person commands. */
+      selectableDefenderIds: computed<ReadonlySet<string>>(
+        () => new Set(automaticCasualtyId() === null ? candidates().filter(isCommandedByPerson).map(({ id }) => id) : []),
+      ),
     };
   }),
   withMethods((store) => {
@@ -206,6 +221,10 @@ export const CombatStore = signalStore(
           standaloneMissileResult: null,
           combatRejectionReason: null,
         });
+      },
+      /** For a new or loaded game: forgets everything about the previous one. */
+      reset(): void {
+        patchState(store, initialState);
       },
       closeCombat(): void {
         patchState(store, {

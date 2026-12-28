@@ -125,6 +125,29 @@ describe('AiAttackPlanner', () => {
     expect(best?.sealifts[0].landingUnitIds.length).toBe(3);
   });
 
+  it('leaves aircraft out of a landing on an empty region, which they cannot capture', () => {
+    const [ship] = units('p1', 'sea-a', 'land-transport');
+    const [infantry] = units('p1', 'island', 'infantry');
+    const aircraft = units('p1', 'base', 'fighter', 'helicopter');
+    const best = plan({
+      regions: {
+        island: region({ id: 'island', ownerId: 'p1' }),
+        base: region({ id: 'base', ownerId: 'p1', neighbors: ['coast'] }),
+        coast: region({ id: 'coast', ownerId: 'p3', value: 6, neighbors: ['base'] }),
+      },
+      seaZones: {
+        'sea-a': {
+          id: 'sea-a', label: 'A', position: { x: 0, y: 0 }, neighbors: [], adjacentRegionIds: ['island', 'coast'],
+        },
+      },
+      units: [ship, infantry, ...aircraft],
+    });
+
+    expect(best?.targetId).toBe('coast');
+    expect(best?.unitIds).toEqual([]);
+    expect(best?.sealifts[0].landingUnitIds).toEqual([infantry.id]);
+  });
+
   it('flies aircraft out to a carrier to strike a target beyond their own range', () => {
     const zone = (id: string, neighbors: string[], adjacentRegionIds: string[]) => ({
       id, label: id, position: { x: 0, y: 0 }, neighbors, adjacentRegionIds,

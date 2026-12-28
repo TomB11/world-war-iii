@@ -54,6 +54,10 @@ export const EconomyStore = signalStore(
     }
 
     return {
+      /** For a new or loaded game: forgets everything about the previous one. */
+      reset(): void {
+        patchState(store, initialState);
+      },
       setWindowOpen(windowOpen: boolean): void {
         patchState(store, { windowOpen });
       },

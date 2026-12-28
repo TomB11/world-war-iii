@@ -1,39 +1,9 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { fitsGameData, isGameState, isRecord } from '../core/utils/save-game-validation.util';
 import { EMPTY_WAR_RECORD } from '../engine/constants/war-record.constants';
 import { GameState } from '../models/game-state.model';
-import { SAVE_GAME_FILE_NAME_PREFIX, SAVE_GAME_LOCAL_STORAGE_KEY } from './save-game.constants';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-/**
- * Structural check only (PROJECT_RULES.txt section 40's field list) — not a
- * deep validation of every nested unit/region. A file that passes this but
- * is otherwise corrupted surfaces as a normal engine error during play
- * rather than being silently rejected here.
- */
-function isGameState(value: unknown): value is GameState {
-  if (!isRecord(value)) {
-    return false;
-  }
-  return (
-    isRecord(value['regions']) &&
-    isRecord(value['seaZones']) &&
-    Array.isArray(value['straits']) &&
-    Array.isArray(value['players']) &&
-    Array.isArray(value['units']) &&
-    typeof value['activePlayerId'] === 'string' &&
-    typeof value['phase'] === 'string' &&
-    typeof value['turnNumber'] === 'number' &&
-    typeof value['randomSeed'] === 'number' &&
-    typeof value['nextUnitInstanceId'] === 'number' &&
-    isRecord(value['combats']) &&
-    isRecord(value['missileDeclarations']) &&
-    isRecord(value['unitsDeployedThisTurn']) &&
-    Array.isArray(value['sabotagedRegionIds'])
-  );
-}
+import { DataLoaderService } from './data-loader.service';
+import { SAVE_GAME_FILE_NAME_PREFIX, SAVE_GAME_LOCAL_STORAGE_KEY, SAVE_GAME_VERSION } from './save-game.constants';
 
 /**
  * Saves from before several launchers could strike one region hold a single
@@ -54,12 +24,35 @@ function missileDeclarationsOf(state: GameState): GameState['missileDeclarations
 function withDefaults(state: GameState): GameState {
   return {
     ...state,
+    aiConfig: state.aiConfig ?? null,
     attackRecords: Array.isArray(state.attackRecords) ? state.attackRecords : [],
     tacticalMoveRecords: Array.isArray(state.tacticalMoveRecords) ? state.tacticalMoveRecords : [],
     missileDeclarations: missileDeclarationsOf(state),
     teamVictoryOnly: state.teamVictoryOnly === true,
     warRecord: isRecord(state.warRecord) ? state.warRecord : EMPTY_WAR_RECORD,
   };
+}
+
+function serialize(state: GameState, indent?: number): string {
+  return JSON.stringify({ saveVersion: SAVE_GAME_VERSION, ...state }, null, indent);
+}
+
+/** Reads what `serialize` wrote, or a save from before saves had a version. Throws an error the player can be shown. */
+function parse(text: string): GameState {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('Selected file is not valid JSON.');
+  }
+  const { saveVersion, ...state }: Record<string, unknown> = isRecord(parsed) ? parsed : {};
+  if (typeof saveVersion === 'number' && saveVersion > SAVE_GAME_VERSION) {
+    throw new Error('This save comes from a newer version of the game.');
+  }
+  if (!isGameState(state)) {
+    throw new Error('Selected file is not a valid World War III save, or it is damaged.');
+  }
+  return withDefaults(state);
 }
 
 /**
@@ -72,6 +65,8 @@ function withDefaults(state: GameState): GameState {
  */
 @Injectable({ providedIn: 'root' })
 export class SaveGameService {
+  private readonly dataLoader = inject(DataLoaderService);
+
   /**
    * One-shot hand-off from a menu screen (Continue / Import) to
    * GameScreenComponent.ngOnInit. Not a Signal — nothing binds to it in a
@@ -89,18 +84,21 @@ export class SaveGameService {
     return state;
   }
 
-  saveToLocalStorage(state: GameState): void {
-    localStorage.setItem(SAVE_GAME_LOCAL_STORAGE_KEY, JSON.stringify(state));
+  /** Returns false when the browser has no room for the save or blocks storage. */
+  saveToLocalStorage(state: GameState): boolean {
+    try {
+      localStorage.setItem(SAVE_GAME_LOCAL_STORAGE_KEY, serialize(state));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
+  /** Null when there is no save, or none that can be read. */
   loadFromLocalStorage(): GameState | null {
-    const raw = localStorage.getItem(SAVE_GAME_LOCAL_STORAGE_KEY);
-    if (!raw) {
-      return null;
-    }
     try {
-      const parsed: unknown = JSON.parse(raw);
-      return isGameState(parsed) ? withDefaults(parsed) : null;
+      const raw = localStorage.getItem(SAVE_GAME_LOCAL_STORAGE_KEY);
+      return raw ? parse(raw) : null;
     } catch {
       return null;
     }
@@ -108,7 +106,7 @@ export class SaveGameService {
 
   /** Downloads the save as a JSON file — the "save to a folder" path, for backups or moving a save between machines. */
   exportToFile(state: GameState): void {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const blob = new Blob([serialize(state, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -117,17 +115,12 @@ export class SaveGameService {
     URL.revokeObjectURL(url);
   }
 
+  /** Reads a save file completely before anything is replaced; rejects with an error the player can be shown. */
   async importFromFile(file: File): Promise<GameState> {
-    const text = await file.text();
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new Error('Selected file is not valid JSON.');
+    const state = parse(await file.text());
+    if (!fitsGameData(state, await this.dataLoader.loadInitialGameData())) {
+      throw new Error('This save does not match the current version of the game.');
     }
-    if (!isGameState(parsed)) {
-      throw new Error('Selected file is not a valid World War III save.');
-    }
-    return withDefaults(parsed);
+    return state;
   }
 }

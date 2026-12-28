@@ -139,7 +139,12 @@ export class AiAttackPlanner {
     const winChance = (force: readonly UnitInstance[]): number =>
       odds.forecastAfterStrikes([...alreadyThere, ...force], defenders, mustCapture, strikes).winChance;
 
-    const force = this.gatherForce(candidates, defenders.length === 0, defenderIds, winChance);
+    // Aircraft cannot take an empty region, not even alongside a landing that can.
+    const isUndefended = defenders.length === 0;
+    const useful = isUndefended
+      ? candidates.filter((unit) => this.context.unitCatalog[unit.unitId]?.canCapture !== false)
+      : candidates;
+    const force = this.gatherForce(useful, isUndefended, defenderIds, winChance);
     let sealifts: readonly AiSealift[] = [];
     let landing: readonly UnitInstance[] = [];
     if (region && winChance(force) < strategy.attack.comfortableWinChance) {

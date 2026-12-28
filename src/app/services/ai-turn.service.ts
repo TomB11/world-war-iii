@@ -157,7 +157,8 @@ export class AiTurnService {
       }
     }
     const stuckState = this.gameCoreStore.state();
-    if (stuckState) {
+    // The very last dispatch may still have ended the game or reached a person, whose turn must not be taken.
+    if (stuckState && this.gameCoreStore.victoryStatus() === null && this.aiStore.isActivePlayerAiControlled()) {
       this.forceEndTurn(stuckState, `hit the ${MAX_DISPATCHES_PER_TRIGGER}-dispatch cap without reaching a human turn`);
     }
   }

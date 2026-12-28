@@ -11,6 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { DEFENDER_CASUALTY_STEPS } from '../../../engine/constants/casualty-steps.constants';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { CombatStore } from '../../../state/combat/combat.store';
 import { UnitInstance } from '../../../models/unit-instance.model';
@@ -182,16 +183,10 @@ export class CombatBoardComponent {
   protected readonly round = computed(() => this.combat()?.round ?? 1);
   /** Units the side being hit still has to give up in the current step. */
   protected readonly casualtyCount = computed(() => {
-    switch (this.step()) {
-      case 'missileCasualty':
-      case 'submarineSurpriseCasualty':
-      case 'defenderCasualty':
-        return this.combat()?.pendingDefenderCasualties ?? 0;
-      case 'attackerCasualty':
-        return this.combat()?.pendingAttackerCasualties ?? 0;
-      default:
-        return 0;
+    if (DEFENDER_CASUALTY_STEPS.includes(this.step())) {
+      return this.combat()?.pendingDefenderCasualties ?? 0;
     }
+    return this.step() === 'attackerCasualty' ? (this.combat()?.pendingAttackerCasualties ?? 0) : 0;
   });
   protected readonly prompt = computed(() => {
     const units = this.casualtyCount() === 1 ? '1 unit' : `${this.casualtyCount()} units`;
@@ -229,17 +224,17 @@ export class CombatBoardComponent {
     }
     return this.step() === 'defenderRoll' ? 'Roll defender dice' : 'Roll attacker dice';
   });
-  protected readonly attackerClickable = computed(
-    () => !this.resolved() && !this.busy() && this.step() === 'attackerCasualty',
-  );
-  protected readonly defenderClickable = computed(
+  /** The units that may be clicked right now to give them up. */
+  protected readonly selectableAttackerIds = computed<ReadonlySet<string>>(
     () =>
-      !this.resolved() &&
-      !this.busy() &&
-      this.combatStore.automaticCasualtyId() === null &&
-      (this.step() === 'defenderCasualty' ||
-        this.step() === 'missileCasualty' ||
-        this.step() === 'submarineSurpriseCasualty'),
+      new Set(
+        !this.resolved() && !this.busy() && this.step() === 'attackerCasualty'
+          ? this.attackerUnits().map(({ instanceId }) => instanceId)
+          : [],
+      ),
+  );
+  protected readonly selectableDefenderIds = computed<ReadonlySet<string>>(() =>
+    this.resolved() || this.busy() ? new Set() : this.combatStore.selectableDefenderIds(),
   );
 
   protected readonly pendingMissileChoice = computed(() => !this.resolved() && this.step() === 'missileChoice');

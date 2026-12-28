@@ -3,7 +3,7 @@ import { CombatStore } from './combat.store';
 import { GameCoreStore } from '../core/game-core.store';
 import { DataLoaderService, InitialGameData } from '../../services/data-loader.service';
 import { AiConfig } from '../../models/ai-config.model';
-import { NEUTRAL_ARMY_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constants';
+import { NEUTRAL_ARMY_OWNER_ID, REBEL_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constants';
 import { RulesEngine } from '../../engine/rules-engine';
 import { aiConfig, faction, player, region, testState, unitDef, unitInstance, TEST_ECONOMY_CONFIG } from '../../engine/test-fixtures';
 
@@ -85,7 +85,11 @@ describe('CombatStore', () => {
 
   describe('automaticCasualtyId', () => {
     /** A round is rolled and `defenderId` owes one unit, having a tank and a cheaper infantry. */
-    async function pendingCasualty(defenderId: string, ai: AiConfig | null): Promise<string | null> {
+    async function pendingCasualty(
+      defenderId: string,
+      ai: AiConfig | null,
+      tankOwnerId = defenderId,
+    ): Promise<string | null> {
       const base = fakeInitialGameData();
       const state = {
         ...base.gameState,
@@ -93,7 +97,7 @@ describe('CombatStore', () => {
         aiConfig: ai,
         units: [
           unitInstance({ id: 'atk-1', unitId: 'infantry', ownerId: 'p1', regionId: 'front' }),
-          unitInstance({ id: 'def-tank', unitId: 'tank', ownerId: defenderId, regionId: 'front' }),
+          unitInstance({ id: 'def-tank', unitId: 'tank', ownerId: tankOwnerId, regionId: 'front' }),
           unitInstance({ id: 'def-infantry', unitId: 'infantry', ownerId: defenderId, regionId: 'front' }),
         ],
       };
@@ -118,6 +122,17 @@ describe('CombatStore', () => {
 
     it('leaves the choice to a human defender', async () => {
       expect(await pendingCasualty('p2', null)).toBeNull();
+      expect([...TestBed.inject(CombatStore).selectableDefenderIds()]).toEqual(['def-tank', 'def-infantry']);
+    });
+
+    it('takes the cheapest unit of a mixed defense when no person commands it', async () => {
+      expect(await pendingCasualty(REBEL_OWNER_ID, null, 'p2')).toBe('def-infantry');
+      expect(TestBed.inject(CombatStore).selectableDefenderIds().size).toBe(0);
+    });
+
+    it('lets a human in a mixed defense choose only among their own units', async () => {
+      expect(await pendingCasualty('p2', null, REBEL_OWNER_ID)).toBeNull();
+      expect([...TestBed.inject(CombatStore).selectableDefenderIds()]).toEqual(['def-infantry']);
     });
   });
 

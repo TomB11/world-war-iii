@@ -1,13 +1,49 @@
+import { TestBed } from '@angular/core/testing';
 import { GameState } from '../models/game-state.model';
 import { RegionCombat } from '../models/region-combat.model';
-import { testState } from '../engine/test-fixtures';
+import { faction, player, region, testState, unitDef, unitInstance, TEST_ECONOMY_CONFIG } from '../engine/test-fixtures';
+import { DataLoaderService, InitialGameData } from './data-loader.service';
+import { SAVE_GAME_LOCAL_STORAGE_KEY, SAVE_GAME_VERSION } from './save-game.constants';
 import { SaveGameService } from './save-game.service';
 
 describe('SaveGameService', () => {
-  const service = new SaveGameService();
+  const saved = testState({
+    players: [player({ id: 'p1' })],
+    regions: { front: region({ id: 'front' }), flank: region({ id: 'flank' }) },
+    units: [unitInstance({ id: 'u1', unitId: 'infantry', ownerId: 'p1', regionId: 'front' })],
+  });
+  const data: InitialGameData = {
+    gameState: saved,
+    factions: [faction({ id: 'p1', teamId: 'east' })],
+    units: { infantry: unitDef({ id: 'infantry' }) },
+    economyConfig: TEST_ECONOMY_CONFIG,
+    aiStrategy: {} as unknown as InitialGameData['aiStrategy'],
+    aiThreatTrack: {} as unknown as InitialGameData['aiThreatTrack'],
+    aiDifficulty: { presets: {} },
+    aiSabotageEffects: {} as unknown as InitialGameData['aiSabotageEffects'],
+  };
+  let service: SaveGameService;
+  let previousSave: string | null;
+
+  beforeEach(() => {
+    previousSave = localStorage.getItem(SAVE_GAME_LOCAL_STORAGE_KEY);
+    TestBed.configureTestingModule({
+      providers: [{ provide: DataLoaderService, useValue: { loadInitialGameData: () => Promise.resolve(data) } }],
+    });
+    service = TestBed.inject(SaveGameService);
+  });
+
+  afterEach(() => {
+    if (previousSave === null) {
+      localStorage.removeItem(SAVE_GAME_LOCAL_STORAGE_KEY);
+    } else {
+      localStorage.setItem(SAVE_GAME_LOCAL_STORAGE_KEY, previousSave);
+    }
+  });
+
   /** Imports a save whose raw JSON differs from today's GameState shape. */
   const load = (overrides: Readonly<Record<string, unknown>>): Promise<GameState> =>
-    service.importFromFile(new File([JSON.stringify({ ...testState({}), ...overrides })], 'save.json'));
+    service.importFromFile(new File([JSON.stringify({ ...saved, ...overrides })], 'save.json'));
   const combat = (overrides: Partial<RegionCombat>): RegionCombat => ({
     regionId: 'front', round: 1, step: 'missileChoice', pendingDefenderCasualties: 0, pendingAttackerCasualties: 0,
     lastAttackerRolls: [], lastDefenderRolls: [], attackerCasualties: [], defenderCasualties: [],
@@ -46,6 +82,46 @@ describe('SaveGameService', () => {
     expect(state.tacticalMoveRecords).toEqual([]);
     expect(state.teamVictoryOnly).toBeFalse();
     expect(state.warRecord).toEqual({ regionsTaken: {}, unitsLost: {}, largestBattle: null });
+  });
+
+  it('stores a save with its version and reads the same game back', () => {
+    expect(service.saveToLocalStorage(saved)).toBeTrue();
+    expect(JSON.parse(localStorage.getItem(SAVE_GAME_LOCAL_STORAGE_KEY) ?? '{}').saveVersion).toBe(SAVE_GAME_VERSION);
+    expect(service.loadFromLocalStorage()).toEqual(saved);
+  });
+
+  it('reports storage that is full or blocked instead of failing', () => {
+    spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    spyOn(Storage.prototype, 'getItem').and.throwError('SecurityError');
+    expect(service.saveToLocalStorage(saved)).toBeFalse();
+    expect(service.loadFromLocalStorage()).toBeNull();
+  });
+
+  it('rejects a save of a newer version', async () => {
+    await expectAsync(load({ saveVersion: SAVE_GAME_VERSION + 1 })).toBeRejectedWithError(/newer version/);
+  });
+
+  const unit = { ...saved.units[0] };
+  const damaged: readonly (readonly [string, Readonly<Record<string, unknown>>])[] = [
+    ['a unit without a place', { units: [{ ...unit, regionId: undefined }] }],
+    ['a unit in an unknown place', { units: [{ ...unit, regionId: 'atlantis' }] }],
+    ['two units sharing an id', { units: [unit, unit] }],
+    ['an active player who does not play', { activePlayerId: 'nobody' }],
+    ['a player without money', { players: [{ ...saved.players[0], treasury: null }] }],
+    ['an unknown phase', { phase: 'lunch' }],
+    ['a list of regions', { regions: [] }],
+    ['a broken battle', { combats: { front: {} } }],
+  ];
+  for (const [what, overrides] of damaged) {
+    it(`rejects ${what}`, async () => {
+      await expectAsync(load(overrides)).toBeRejectedWithError(/not a valid/);
+    });
+  }
+
+  it('rejects a save with units or regions this game does not have', async () => {
+    const mismatch = /does not match/;
+    await expectAsync(load({ units: [{ ...unit, unitId: 'dragon' }] })).toBeRejectedWithError(mismatch);
+    await expectAsync(load({ regions: { front: saved.regions['front'] } })).toBeRejectedWithError(mismatch);
   });
 
   it('rejects a file that is not a save', async () => {

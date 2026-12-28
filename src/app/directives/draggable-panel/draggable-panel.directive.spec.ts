@@ -32,7 +32,7 @@ describe('DraggablePanelDirective', () => {
     fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
     // Synthetic pointers cannot be captured.
-    spyOn(element('.panel'), 'setPointerCapture');
+    spyOn(element('header'), 'setPointerCapture');
   };
   const place = (): readonly number[] => [element('.panel').offsetLeft, element('.panel').offsetTop];
   const drag = (selector: string, dx: number, dy: number): void => {
@@ -58,6 +58,11 @@ describe('DraggablePanelDirective', () => {
     fixture.destroy();
     create();
     expect(place()).toEqual([120, 60]);
+  });
+
+  it('captures the pointer on the handle, so that double clicks still reach it', () => {
+    drag('header', 0, 0);
+    expect(element('header').setPointerCapture).toHaveBeenCalledOnceWith(1);
   });
 
   it('stays within its area', () => {

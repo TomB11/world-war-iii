@@ -86,6 +86,10 @@ export const MovementStore = signalStore(
     }
 
     return {
+      /** For a new or loaded game: forgets everything about the previous one. */
+      reset(): void {
+        patchState(store, initialState);
+      },
       deployUnit(playerId: string, unitId: string, regionId: string): void {
         dispatchAndHandle(new DeployUnitCommand(playerId, unitId, regionId, gameCoreStore.units(), rules));
       },

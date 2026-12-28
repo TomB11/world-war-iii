@@ -4,6 +4,7 @@ import { GameEngine } from '../../engine/game-engine';
 import { RulesEngine } from '../../engine/rules-engine';
 import { updateWarRecord } from '../../engine/war-record';
 import { getOwnerFlagPath } from '../../core/utils/owner-flag.util';
+import { fitsGameData } from '../../core/utils/save-game-validation.util';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { GameState } from '../../models/game-state.model';
@@ -352,6 +353,9 @@ export const GameCoreStore = signalStore(
       async loadGame(savedState: GameState): Promise<InitialGameData | null> {
         try {
           const data = await dataLoader.loadInitialGameData();
+          if (!fitsGameData(savedState, data)) {
+            throw new Error('This save does not match the current version of the game.');
+          }
 
           patchState(store, {
             state: withCurrentMapLayout(savedState, data.gameState),
@@ -370,14 +374,13 @@ export const GameCoreStore = signalStore(
           return null;
         }
       },
-      /** Quick-saves the current GameState to localStorage. No-op (returns false) before the game has loaded. */
+      /** Quick-saves the current GameState to localStorage. Returns false when it could not be stored, or before the game has loaded. */
       saveGame(): boolean {
         const state = store.state();
         if (!state) {
           return false;
         }
-        saveGameService.saveToLocalStorage(state);
-        return true;
+        return saveGameService.saveToLocalStorage(state);
       },
       /** Downloads the current GameState as a JSON file. No-op (returns false) before the game has loaded. */
       exportSave(): boolean {

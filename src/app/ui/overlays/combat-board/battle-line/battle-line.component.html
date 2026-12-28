@@ -15,7 +15,7 @@
             [size]="42"
             [rollInfo]="rollFor(unit.instanceId)"
             [interactive]="true"
-            [clickable]="clickable()"
+            [clickable]="selectableIds().has(unit.instanceId)"
             (unitClick)="unitClick.emit(unit)"
           />
         }
