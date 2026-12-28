@@ -131,7 +131,8 @@ rebellionLevel escalates by 1 (capped at 3) that turn:
 If the capital already has loyalist units, they immediately become contested
 with the rebel army and must resolve that battle in the Attack Phase. If the
 capital has no defenders, the rebels take ownership immediately and the map
-shows a rebel flag. Rebels are hostile to every faction. The capital's faction
+shows a rebel flag. The same happens when they win that battle and no other
+army is left in the capital; as long as one is, the capital keeps its owner. Rebels are hostile to every faction. The capital's faction
 cannot purchase new units while it does not own its capital; it must defeat the
 rebels or occupying army and recapture it first. Solo Command AI treats recovery
 of its own capital as the highest-priority attack target whenever reachable.
@@ -276,12 +277,14 @@ AttackCommand, dispatched by dragging a unit onto an enemy region or via
 the movement panel's Attack action, both valid only during Attack Moves.
 Land/air and ship-to-ship naval combat share the same Attack Phase. Naval
 battles take place in a sea zone, never change sea-zone ownership, and use
-the same combat board. Two land outcomes plus naval fleet elimination:
+the same combat board. Three land outcomes plus naval fleet elimination:
 
 - UNDEFENDED target: the region is captured immediately, the attacking unit
   occupies it, and the by-force Citizen Satisfaction penalties apply
   (section 5). A Helicopter can't take ground alone (section 22), so it's
   rejected against an empty region.
+- A TEAMMATE'S region with enemies in it: beating them there only frees it.
+  It stays with the teammate and costs no Citizen Satisfaction.
 - DEFENDED target: the attacking unit MOVES IN alongside the defenders and
   the region becomes "contested" — both armies co-locate, ownership does
   NOT change, and no Citizen penalty applies yet. The region detail panel
@@ -368,6 +371,13 @@ After both rolls:
 Defender removes units hit by the attacker's roll.
 
 Attacker removes units hit by the defender's roll.
+
+Each side chooses its own losses. A defender no person commands (an AI
+faction, a neutral army or rebels) gives up its cheapest unit automatically;
+the attacker never chooses for it. The same goes for missile hits (section
+15) and a Submarine's surprise hits. During an AI faction's own turn its
+battles are played out without stopping, so a human defender's losses are taken
+automatically there too, cheapest unit first.
 
 Destroyed units never participate in later rounds.
 
@@ -727,6 +737,13 @@ zones in both). To LOAD, the transport must be in a sea zone that borders
 passenger boards from the coast and then rides in the transport's sea zone,
 MOVING WITH IT when the transport sails (embarked units follow the
 transport's location and don't spend their own movement while carried).
+Boarding from a bordering region is free. An AIRCRAFT the ship accepts
+(Helicopter, Fighter) may also fly out to a ship further away, anywhere within
+its remaining movement, paying the distance flown.
+Boarding can be cancelled in the same phase (Attack Moves or Tactical Moves):
+the unit returns to where it boarded from with its movement restored. The ship
+must still be where the unit boarded it, and a ship's own move or attack cannot
+be cancelled while units that boarded afterwards are aboard.
 Loading is done by DRAGGING a unit onto the transport's sea zone on the map;
 there is no movement panel, only a small utility panel for Deploy (Place
 New Units) and Unload.
@@ -759,7 +776,8 @@ one movement point and an aircraft the distance it flies.
 
 If the transport is destroyed, all transported units are destroyed.
 
-CURRENT IMPLEMENTATION STATUS: loading (from an adjacent coast, typed
+CURRENT IMPLEMENTATION STATUS: loading (from an adjacent coast, or from flying
+range for aircraft; typed
 land/air capacity, Fighters carriers-only), boarding, sea movement carrying
 cargo (embarked units' regionId follows the transport, their own movement
 untouched, and allowed during Attack Moves as well as Tactical Moves),

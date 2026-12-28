@@ -82,6 +82,70 @@ describe('LoadUnitCommand transport rules', () => {
     expect(loaded?.transportedBy).toBe('transport');
   });
 
+  describe('from further away', () => {
+    const land = (id: string, neighbors: readonly string[]) => ({
+      id, name: id, ownerId: 'p1', value: 1, factory: 0, isVictoryStar: false, neighbors, position: { x: 0, y: 0 },
+    });
+    /** inland - coast - sea (borders the coast) - ocean, with the transport in `shipAt`. */
+    function distantState(passengerUnitId: string, shipAt: string, movesRemaining: number, hasFoughtThisTurn = false) {
+      return testState({
+        phase: 'tacticalMoves',
+        activePlayerId: 'p1',
+        players: [player({ id: 'p1' })],
+        regions: { inland: land('inland', ['coast']), coast: land('coast', ['inland']) },
+        seaZones: {
+          sea: { id: 'sea', label: '1', position: { x: 1, y: 0 }, neighbors: ['ocean'], adjacentRegionIds: ['coast'] },
+          ocean: { id: 'ocean', label: '2', position: { x: 2, y: 0 }, neighbors: ['sea'], adjacentRegionIds: [] },
+        },
+        units: [
+          unitInstance({ id: 'transport', unitId: 'land-transport', ownerId: 'p1', regionId: shipAt }),
+          unitInstance({ id: 'passenger', unitId: passengerUnitId, ownerId: 'p1', regionId: 'inland', movesRemaining, hasFoughtThisTurn }),
+        ],
+      });
+    }
+    const load = (state: ReturnType<typeof distantState>) => {
+      const rules = new RulesEngine();
+      const offered = rules.getLoadableTransportTargets(state, state.units[1], catalog).map(({ seaZoneId }) => seaZoneId);
+      const result = new LoadUnitCommand('p1', 'passenger', 'transport', catalog).execute(state);
+      return { offered, event: result.events[0]?.type, unit: result.state.units.find(({ id }) => id === 'passenger') };
+    };
+
+    it('lets an aircraft fly to a ship within its movement and charges the distance', () => {
+      const { offered, unit } = load(distantState('helicopter', 'ocean', 3));
+
+      expect(offered).toEqual(['ocean']);
+      expect(unit).toEqual(jasmine.objectContaining({ transportedBy: 'transport', regionId: 'ocean', movesRemaining: 0 }));
+    });
+
+    it('refuses a ship beyond the aircraft\'s remaining movement', () => {
+      const { offered, event } = load(distantState('helicopter', 'ocean', 2));
+
+      expect(offered).toEqual([]);
+      expect(event).toBe('MovementRejected');
+    });
+
+    it('refuses an aircraft that already fought', () => {
+      const { offered, event } = load(distantState('helicopter', 'sea', 3, true));
+
+      expect(offered).toEqual([]);
+      expect(event).toBe('MovementRejected');
+    });
+
+    it('still makes land units board from the coast', () => {
+      const { offered, event } = load(distantState('infantry', 'sea', 3));
+
+      expect(offered).toEqual([]);
+      expect(event).toBe('MovementRejected');
+    });
+
+    it('keeps boarding from the bordering coast free', () => {
+      const state = distantState('helicopter', 'sea', 3);
+      const { unit } = load({ ...state, units: [state.units[0], { ...state.units[1], regionId: 'coast' }] });
+
+      expect(unit).toEqual(jasmine.objectContaining({ transportedBy: 'transport', movesRemaining: 3 }));
+    });
+  });
+
   it('does not treat a friendly naval ship as a transport target for another naval ship', () => {
     const state = testState({
       activePlayerId: 'p1',

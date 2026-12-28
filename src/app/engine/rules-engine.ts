@@ -6,8 +6,10 @@ import { Region } from '../models/region.model';
 import { UnitDefinition } from '../models/unit.model';
 import { UnitInstance } from '../models/unit-instance.model';
 import { AttackRecord } from '../models/attack-record.model';
+import { TacticalMoveRecord } from '../models/tactical-move-record.model';
 import { RegionCombat } from '../models/region-combat.model';
 import { Faction } from '../models/faction.model';
+import { MOVEMENT_PHASES } from '../core/constants/game.constants';
 import { NEUTRAL_ARMY_OWNER_ID } from '../core/constants/synthetic-owner-ids.constants';
 
 /**
@@ -33,6 +35,11 @@ export class RulesEngine {
 
   getPlayer(state: GameState, playerId: string): PlayerState | null {
     return state.players.find((player) => player.id === playerId) ?? null;
+  }
+
+  /** Whether a person decides for this owner: a real player not driven by the AI, so never the neutral armies or the rebels. */
+  isHumanControlled(state: GameState, ownerId: string, factions: Readonly<Record<string, Faction>>): boolean {
+    return this.getPlayer(state, ownerId) !== null && !this.isAiControlled(state, ownerId, factions);
   }
 
   /** Whether this player is driven by the AI in Solo Command Mode. */
@@ -108,6 +115,20 @@ export class RulesEngine {
     return state.units.filter((unit) => unit.regionId === regionId);
   }
 
+  /** The units fighting against `attackerId` at a region or sea zone. A teammate sharing the zone and embarked cargo take no part. */
+  getDefenders(
+    state: GameState,
+    locationId: string,
+    attackerId: string,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    factions: Readonly<Record<string, Faction>>,
+  ): readonly UnitInstance[] {
+    return this.getUnitsInRegion(state, locationId).filter(
+      (unit) =>
+        this.isHostileTo(state, unit.ownerId, attackerId, factions) && this.isCombatParticipant(unit, unitCatalog),
+    );
+  }
+
   /**
    * Everyone hostile to `playerId` at a region or sea zone: the region's owner
    * first (an unowned region counts as the neutral owner), then the owners of
@@ -169,6 +190,9 @@ export class RulesEngine {
         candidate.id !== unitInstanceId &&
         candidate.transportedBy !== unitInstanceId,
     );
+    if (this.hasBoardedSince(state, unitInstanceId, state.tacticalMoveRecords.filter((move) => move.toRegionId === target))) {
+      return refuse('Units boarded this ship after it attacked — cancel their boarding first');
+    }
     if (record.kind === 'capture' && othersOfSameOwner.length > 0) {
       return refuse('Other units of yours moved into the captured region — move them out first');
     }
@@ -185,9 +209,54 @@ export class RulesEngine {
   }
 
   /**
+   * Whether this unit's latest move or boarding can still be undone (see
+   * CancelMoveCommand), as the record to undo or the reason it can't. Shared
+   * by the command and the UI, like checkCancelAttack.
+   */
+  checkCancelMove(
+    state: GameState,
+    unitInstanceId: string,
+  ): { readonly record: TacticalMoveRecord; readonly reason: null } | { readonly record: null; readonly reason: string } {
+    const refuse = (reason: string) => ({ record: null, reason }) as const;
+    if (!MOVEMENT_PHASES.includes(state.phase)) {
+      return refuse('Moves can only be cancelled during the phase they were made in');
+    }
+    const records = state.tacticalMoveRecords ?? [];
+    const index = records.map((entry) => entry.unitInstanceId).lastIndexOf(unitInstanceId);
+    const unit = this.getUnitInstance(state, unitInstanceId);
+    if (index === -1 || !unit) {
+      return refuse('This unit has no move to cancel');
+    }
+    const record = records[index];
+    if (record.boardedTransportId !== undefined && unit.transportedBy !== record.boardedTransportId) {
+      return refuse('This unit has already left the ship');
+    }
+    if (unit.regionId !== record.toRegionId) {
+      return refuse(
+        record.boardedTransportId !== undefined
+          ? 'The ship has sailed since this unit boarded — bring it back first'
+          : 'This unit has moved again or is no longer at its destination',
+      );
+    }
+    if (this.hasBoardedSince(state, unitInstanceId, records.slice(index + 1))) {
+      return refuse('Units boarded this ship after it moved — cancel their boarding first');
+    }
+    return { record, reason: null };
+  }
+
+  /** Whether any of these later records put a passenger on this ship who is still aboard: taking the ship back would carry them along for free. */
+  private hasBoardedSince(state: GameState, shipId: string, laterRecords: readonly TacticalMoveRecord[]): boolean {
+    return laterRecords.some(
+      (record) =>
+        record.boardedTransportId === shipId &&
+        this.getUnitInstance(state, record.unitInstanceId)?.transportedBy === shipId,
+    );
+  }
+
+  /**
    * Transports this unit could board right now (PROJECT_RULES.md section 30):
-   * friendly transports sitting in a sea zone that borders the unit's region
-   * (or its exact location) and still have a free slot of the right type
+   * friendly transports sitting in a sea zone the unit can board in (see
+   * getBoardingCosts) and still have a free slot of the right type
    * (air units need air slots, land/support units need land slots). Returns
    * the sea zone + transport id for each, so the UI can offer/drag-to-load.
    */
@@ -196,7 +265,7 @@ export class RulesEngine {
     unit: UnitInstance,
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
   ): readonly { seaZoneId: string; transportId: string }[] {
-    if (unit.transportedBy !== null) {
+    if (unit.transportedBy !== null || unit.hasFoughtThisTurn) {
       return [];
     }
     const unitDef = unitCatalog[unit.unitId];
@@ -209,9 +278,10 @@ export class RulesEngine {
       return [];
     }
 
+    const boardingCosts = this.getBoardingCosts(state, unit, unitCatalog);
     const targets: { seaZoneId: string; transportId: string }[] = [];
     for (const seaZone of Object.values(state.seaZones)) {
-      if (seaZone.id !== unit.regionId && !seaZone.adjacentRegionIds.includes(unit.regionId)) {
+      if (!boardingCosts.has(seaZone.id)) {
         continue;
       }
       const transport = state.units.find((candidate) => {
@@ -231,6 +301,34 @@ export class RulesEngine {
       }
     }
     return targets;
+  }
+
+  /**
+   * Sea zones where this unit could board a ship, sea zone id -> movement
+   * points it costs (PROJECT_RULES.md section 30). Boarding from the bordering
+   * coast is free for everyone; aircraft also fly out to a ship further away,
+   * paying the distance flown.
+   */
+  getBoardingCosts(
+    state: GameState,
+    unit: UnitInstance,
+    unitCatalog: Readonly<Record<string, UnitDefinition>>,
+  ): ReadonlyMap<string, number> {
+    const costs = new Map<string, number>();
+    if (unitCatalog[unit.unitId]?.category === 'air') {
+      // Aircraft fly over everyone, so who is allied with whom plays no part in the distance.
+      for (const [id, hops] of this.computeReach(state, unit, unitCatalog, {}).distance) {
+        if (id in state.seaZones) {
+          costs.set(id, hops);
+        }
+      }
+    }
+    for (const seaZone of Object.values(state.seaZones)) {
+      if (seaZone.id === unit.regionId || seaZone.adjacentRegionIds.includes(unit.regionId)) {
+        costs.set(seaZone.id, 0);
+      }
+    }
+    return costs;
   }
 
   /** Whether one exact passenger can use a free, correctly typed slot on this transport. */
@@ -927,9 +1025,10 @@ export class RulesEngine {
 
   /**
    * Breadth-first movement reachability up to the unit's movesRemaining.
-   * Produces two maps keyed by region/sea-zone id: `moves` (standable
-   * locations the unit can reach, id -> hop cost) and `attacks` (hostile
-   * regions it can enter, id -> hop cost of the entering move). Shared by
+   * Produces three maps keyed by region/sea-zone id: `moves` (standable
+   * locations the unit can reach, id -> hop cost), `attacks` (hostile
+   * regions it can enter, id -> hop cost of the entering move) and `distance`
+   * (every location it can pass, whether or not it may stop there). Shared by
    * every movement/attack query so legality and movement-point cost can
    * never drift apart.
    */
@@ -940,7 +1039,7 @@ export class RulesEngine {
     factions: Readonly<Record<string, Faction>>,
     maxMovesOverride?: number,
     categoryOverride?: string,
-  ): { moves: Map<string, number>; attacks: Map<string, number> } {
+  ): { moves: Map<string, number>; attacks: Map<string, number>; distance: Map<string, number> } {
     const category = categoryOverride ?? unitCatalog[unit.unitId]?.category;
     const unitDef = unitCatalog[unit.unitId];
     const maxMoves = maxMovesOverride ?? unit.movesRemaining;
@@ -988,6 +1087,6 @@ export class RulesEngine {
         }
       }
     }
-    return { moves, attacks };
+    return { moves, attacks, distance };
   }
 }

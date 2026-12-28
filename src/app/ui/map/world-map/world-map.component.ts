@@ -462,7 +462,13 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     this.redrawCurrentState();
   }
 
+  /** Only the primary button or the first finger grabs anything: another one must neither start nor finish a move. */
   protected onPointerDown(event: PointerEvent): void {
+    if (!event.isPrimary || event.button !== 0) {
+      return;
+    }
+    // A click swallowed after a drag may never have come, e.g. when the drag ended over a panel.
+    this.suppressNextClick = false;
     this.viewFlight = null;
     const point = this.toWorldPoint(event.clientX, event.clientY);
     this.pointerDownX = event.clientX;
@@ -490,6 +496,9 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   }
 
   protected onPointerMove(event: PointerEvent): void {
+    if (!event.isPrimary) {
+      return;
+    }
     if (this.draggingUnit) {
       const point = this.toWorldPoint(event.clientX, event.clientY);
       this.dragPointerPoint = { x: point.x * this.config.mapViewBoxWidth, y: point.y * this.config.mapViewBoxHeight };
@@ -528,11 +537,13 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
   }
 
   protected onPointerUp(event: PointerEvent): void {
+    if (!event.isPrimary) {
+      return;
+    }
     if (this.draggingUnit) {
-      const point = this.toWorldPoint(event.clientX, event.clientY);
       const moved = Math.hypot(event.clientX - this.pointerDownX, event.clientY - this.pointerDownY);
       if (moved > CLICK_DRAG_THRESHOLD_PX) {
-        this.movementStore.resolveUnitDrop(this.draggingUnit, this.locationAt(point));
+        this.movementStore.resolveUnitDrop(this.draggingUnit, this.dropTargetAt(event));
       } else {
         // A plain click on a unit is a click on its location, not a drag.
         this.mapUiStore.selectRegion(this.draggingUnit.originId);
@@ -553,14 +564,33 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     this.releasePointerCaptureSafely(event.pointerId);
   }
 
-  protected onPointerLeave(): void {
+  /** The browser took the pointer over (a system gesture, a lost touch): whatever was being dragged stays where it was. */
+  protected onPointerCancel(event: PointerEvent): void {
+    if (!event.isPrimary) {
+      return;
+    }
+    this.isPointerDown = false;
+    this.isDragging = false;
+    this.canvasRef().nativeElement.classList.remove('is-panning');
+    this.dropDraggedUnit();
+  }
+
+  protected onPointerLeave(event: PointerEvent): void {
+    if (!event.isPrimary) {
+      return;
+    }
+    this.dropDraggedUnit();
+    this.mapUiStore.setHovered(null);
+  }
+
+  /** Lets go of a unit picked up on the map without moving it. */
+  private dropDraggedUnit(): void {
     if (this.draggingUnit) {
       this.draggingUnit = null;
       this.dragPointerPoint = null;
       this.canvasRef().nativeElement.classList.remove('unit-dragging');
       this.redrawCurrentState();
     }
-    this.mapUiStore.setHovered(null);
   }
 
   /**
@@ -648,10 +678,14 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     );
   }
 
-  /** Whether a client-space point currently falls within the canvas's on-screen bounds. */
-  private isPointWithinCanvas(clientX: number, clientY: number): boolean {
-    const rect = this.canvasRef().nativeElement.getBoundingClientRect();
-    return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+  /** Whether the map itself is what the player sees at this client-space point, not a panel lying over it. */
+  private isMapVisibleAt(clientX: number, clientY: number): boolean {
+    return document.elementFromPoint(clientX, clientY) === this.canvasRef().nativeElement;
+  }
+
+  /** Where a unit let go here lands. Null over a panel or off the map, so dropping it there cancels the move. */
+  private dropTargetAt({ clientX, clientY }: PointerEvent): string | null {
+    return this.isMapVisibleAt(clientX, clientY) ? this.hitTestAt(clientX, clientY) : null;
   }
 
   /** Resolves a client-space point to whichever region or sea zone (if any) is under it. */
@@ -700,7 +734,10 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       return;
     }
     this.windowPointerMoveHandler = (event: PointerEvent): void => {
-      if (this.isPointWithinCanvas(event.clientX, event.clientY)) {
+      if (!event.isPrimary) {
+        return;
+      }
+      if (this.isMapVisibleAt(event.clientX, event.clientY)) {
         const point = this.toWorldPoint(event.clientX, event.clientY);
         this.externalDragPointerPoint = {
           x: point.x * this.config.mapViewBoxWidth,
@@ -714,14 +751,15 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
       this.redrawCurrentState();
     };
     this.windowPointerUpHandler = (event: PointerEvent): void => {
-      const dropTarget = this.isPointWithinCanvas(event.clientX, event.clientY)
-        ? this.hitTestAt(event.clientX, event.clientY)
-        : null;
-      this.movementStore.resolveExternalDrop(dropTarget);
+      if (!event.isPrimary) {
+        return;
+      }
+      this.movementStore.resolveExternalDrop(event.type === 'pointercancel' ? null : this.dropTargetAt(event));
       this.mapUiStore.setHovered(null);
     };
     window.addEventListener('pointermove', this.windowPointerMoveHandler);
     window.addEventListener('pointerup', this.windowPointerUpHandler);
+    window.addEventListener('pointercancel', this.windowPointerUpHandler);
   }
 
   private detachExternalDragListeners(): void {
@@ -731,6 +769,7 @@ export class WorldMapComponent implements AfterViewInit, OnDestroy {
     }
     if (this.windowPointerUpHandler) {
       window.removeEventListener('pointerup', this.windowPointerUpHandler);
+      window.removeEventListener('pointercancel', this.windowPointerUpHandler);
       this.windowPointerUpHandler = null;
     }
     this.externalDragPointerPoint = null;

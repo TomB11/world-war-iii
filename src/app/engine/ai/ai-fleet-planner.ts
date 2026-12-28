@@ -4,6 +4,7 @@ import { UnitInstance } from '../../models/unit-instance.model';
 import { AiPositionBoard } from './ai-position-board';
 import { regionWorth } from './ai-region-worth.util';
 import {
+  boardingZones,
   defencePower,
   defendersAt,
   garrisonAt,
@@ -29,17 +30,21 @@ export function seaDistances(context: AiContext, fromIds: readonly string[]): Re
   return distances;
 }
 
-/** Own land units standing where they neither defend nor threaten anything, and which some ship could carry. */
-export function strandedUnits(context: AiContext, board: AiPositionBoard): readonly UnitInstance[] {
-  const { state, playerId, unitCatalog, strategy } = context;
-  const allowed = unitCatalog[strategy.purchase.transportUnitId]?.transportAllowedUnitIds ?? [];
+/** Own land and air units standing where they neither defend nor threaten anything, and which such a ship could come and collect. */
+export function strandedUnits(
+  context: AiContext,
+  board: AiPositionBoard,
+  shipUnitId: string = context.strategy.purchase.transportUnitId,
+): readonly UnitInstance[] {
+  const { state, playerId, unitCatalog } = context;
+  const allowed = unitCatalog[shipUnitId]?.transportAllowedUnitIds ?? [];
   return state.units.filter(
     (unit) =>
       unit.ownerId === playerId &&
       unit.transportedBy === null &&
       (unitCatalog[unit.unitId]?.attack ?? 0) > 0 &&
       allowed.includes(unit.unitId) &&
-      isOnCoast(context, unit.regionId) &&
+      boardingZones(context, unit).size > 0 &&
       board.isIdle(unit),
   );
 }
@@ -79,11 +84,10 @@ export function planTransportOrder(
     return { transportId: ship.id, landings, pickupZoneId: null, boardingUnitIds: [], sailToZoneId: null };
   }
 
-  const waiting = strandedUnits(context, board).filter((unit) => !unit.hasFoughtThisTurn);
+  const waiting = strandedUnits(context, board, ship.unitId).filter((unit) => !unit.hasFoughtThisTurn);
   let pickup: { zoneId: string; units: readonly UnitInstance[]; cost: number } | null = null;
   for (const [zoneId, cost] of sailingRange(context, ship)) {
-    const coast = state.seaZones[zoneId]?.adjacentRegionIds ?? [];
-    const units = pickPassengers(context, ship, waiting.filter((unit) => coast.includes(unit.regionId)));
+    const units = pickPassengers(context, ship, waiting.filter((unit) => boardingZones(context, unit).has(zoneId)));
     if (units.length > 0 && (!pickup || units.length > pickup.units.length || (units.length === pickup.units.length && cost < pickup.cost))) {
       pickup = { zoneId, units, cost };
     }
@@ -95,7 +99,7 @@ export function planTransportOrder(
   const goalZoneIds = hasPassengers
     ? bestLandingZones(context, startZoneId)
     : Object.values(state.seaZones)
-        .filter((zone) => waiting.some((unit) => zone.adjacentRegionIds.includes(unit.regionId)))
+        .filter((zone) => waiting.some((unit) => boardingZones(context, unit).has(zone.id)))
         .map((zone) => zone.id);
   const sailToZoneId = stepTowards(context, { ...ship, regionId: startZoneId, movesRemaining: movesLeft }, goalZoneIds);
   if (!pickup && !sailToZoneId) {

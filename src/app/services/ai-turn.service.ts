@@ -11,8 +11,10 @@ import { AI_BEAT_MS, MAX_WATCHED_CASUALTIES, WHOLE_MAP } from '../state/ai-playb
 import { routeTurnCycleEvents } from '../state/shared/route-turn-cycle-events';
 import { AiActionUnits, AiTurnAction } from '../models/ai-turn-summary.model';
 import { GamePhase, GameState } from '../models/game-state.model';
+import { UnitInstance } from '../models/unit-instance.model';
 import { AiAttackPlan, AiSealift, AiStrikePlan, AiTransportOrder } from '../models/ai-plan.model';
 import { AiBeat, AiScript } from '../interfaces/ai-beat';
+import { GameEngineEvent } from '../interfaces/game-events';
 import { AiContext } from '../interfaces/ai-context';
 import { AiDecisionEngine } from '../engine/ai/ai-decision-engine';
 import { RulesEngine } from '../engine/rules-engine';
@@ -149,15 +151,23 @@ export class AiTurnService {
       }
       yield* this.runPhaseStep(state.activePlayerId, state.phase);
       dispatches += 1;
+      // Repeating a phase that changed nothing would change nothing again.
+      if (this.gameCoreStore.state() === state && !this.forceEndTurn(state, 'made no progress')) {
+        return;
+      }
     }
     const stuckState = this.gameCoreStore.state();
     if (stuckState) {
-      // eslint-disable-next-line no-console
-      console.error(
-        `[AiTurnService] Hit the ${MAX_DISPATCHES_PER_TRIGGER}-dispatch cap for player "${stuckState.activePlayerId}" without reaching a human turn — forcing endTurn.`,
-      );
-      this.endTurn(stuckState.activePlayerId);
+      this.forceEndTurn(stuckState, `hit the ${MAX_DISPATCHES_PER_TRIGGER}-dispatch cap without reaching a human turn`);
     }
+  }
+
+  /** Ends a turn that cannot go on, so the game never freezes. Returns whether the turn passed to someone else. */
+  private forceEndTurn({ activePlayerId, phase }: GameState, reason: string): boolean {
+    // eslint-disable-next-line no-console
+    console.error(`[AiTurnService] Player "${activePlayerId}" ${reason} in phase "${phase}" — forcing the end of the turn.`);
+    this.routeTurnCycle(this.gameCoreStore.forceEndTurn(activePlayerId));
+    return this.gameCoreStore.state()?.activePlayerId !== activePlayerId;
   }
 
   /** Records an action for the summary and shows it as the caption for `holdMs`. */
@@ -180,18 +190,16 @@ export class AiTurnService {
 
   /** Runs `playerId` through GameCoreStore.advancePhase() and forwards the resulting events to every store whose reactToEvents cares — mirrors what a UI-driven AdvancePhaseBarComponent click does. */
   private advancePhase(playerId: string): void {
-    routeTurnCycleEvents(this.gameCoreStore.advancePhase(playerId), {
-      mapUiStore: this.mapUiStore,
-      combatStore: this.combatStore,
-      movementStore: this.movementStore,
-      economyStore: this.economyStore,
-      cyberAttackStore: this.cyberAttackStore,
-    });
+    this.routeTurnCycle(this.gameCoreStore.advancePhase(playerId));
   }
 
   /** Runs `playerId` through GameCoreStore.endTurn() and forwards the resulting events — see advancePhase. */
   private endTurn(playerId: string): void {
-    routeTurnCycleEvents(this.gameCoreStore.endTurn(playerId), {
+    this.routeTurnCycle(this.gameCoreStore.endTurn(playerId));
+  }
+
+  private routeTurnCycle(events: readonly GameEngineEvent[]): void {
+    routeTurnCycleEvents(events, {
       mapUiStore: this.mapUiStore,
       combatStore: this.combatStore,
       movementStore: this.movementStore,
@@ -610,9 +618,7 @@ export class AiTurnService {
     const isStandaloneStrike =
       stateBefore !== null &&
       this.rules.isStandaloneStrikePending(stateBefore, regionId, playerId, unitCatalog, factions);
-    const defendersBefore = (stateBefore?.units ?? []).filter(
-      (unit) => unit.regionId === regionId && unit.ownerId !== playerId && this.rules.isCombatParticipant(unit, unitCatalog),
-    ).length;
+    const defendersBefore = stateBefore ? this.defendersIn(stateBefore, regionId, playerId).length : 0;
     let watchedCasualties = 0;
     for (let step = 0; step < MAX_COMBAT_STEPS_PER_REGION; step += 1) {
       const state = this.gameCoreStore.state();
@@ -644,9 +650,7 @@ export class AiTurnService {
       const attackers = state.units.filter(
         (unit) => unit.regionId === regionId && unit.ownerId === playerId && this.rules.isCombatParticipant(unit, unitCatalog),
       );
-      const defenders = state.units.filter(
-        (unit) => unit.regionId === regionId && unit.ownerId !== playerId && this.rules.isCombatParticipant(unit, unitCatalog),
-      );
+      const defenders = this.defendersIn(state, regionId, playerId);
       // A missile strike with no ground attack has no attackers in the region, yet still has to be fired.
       const isStrikePending = this.rules.isStandaloneStrikePending(state, regionId, playerId, unitCatalog, factions);
       if ((attackers.length === 0 || defenders.length === 0) && !state.combats[regionId] && !isStrikePending) {
@@ -808,6 +812,10 @@ export class AiTurnService {
     return this.rules.getHostileOwnerIds(state, locationId, playerId, this.gameCoreStore.factions());
   }
 
+  private defendersIn(state: GameState, locationId: string, playerId: string): readonly UnitInstance[] {
+    return this.rules.getDefenders(state, locationId, playerId, this.gameCoreStore.units(), this.gameCoreStore.factions());
+  }
+
   private locationName(locationId: string): string {
     const seaZone = this.gameCoreStore.seaZones()[locationId];
     return seaZone ? `Sea Zone ${seaZone.label}` : (this.gameCoreStore.regions()[locationId]?.name ?? locationId);
@@ -871,12 +879,7 @@ export class AiTurnService {
   ): AiScript {
     const locationName = this.locationName(regionId);
     if (state.seaZones[regionId] !== undefined) {
-      const enemyShipsRemain = state.units.some(
-        (unit) =>
-          unit.regionId === regionId &&
-          unit.ownerId !== playerId &&
-          this.rules.isCombatParticipant(unit, this.gameCoreStore.units()),
-      );
+      const enemyShipsRemain = this.defendersIn(state, regionId, playerId).length > 0;
       yield* this.tell(playerId, {
         kind: enemyShipsRemain ? 'defeat' : 'victory',
         message: enemyShipsRemain
@@ -886,7 +889,18 @@ export class AiTurnService {
       }, AI_BEAT_MS.battleOutcome);
       return;
     }
-    const captured = state.regions[regionId]?.ownerId === playerId;
+    const ownerId = state.regions[regionId]?.ownerId ?? null;
+    const captured = ownerId === playerId;
+    const isHeldByTeammate =
+      ownerId !== null && !captured && !this.rules.isHostileTo(state, ownerId, playerId, this.gameCoreStore.factions());
+    if (isHeldByTeammate && this.defendersIn(state, regionId, playerId).length === 0) {
+      yield* this.tell(playerId, {
+        kind: 'victory',
+        message: `Drove the enemy out of ${locationName}, which stays with ${this.playerName(ownerId)}.`,
+        targetOwnerIds,
+      }, AI_BEAT_MS.battleOutcome);
+      return;
+    }
     yield* this.tell(playerId, {
       kind: captured ? 'victory' : 'defeat',
       message: captured

@@ -1,5 +1,6 @@
 import { computed, inject } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
+import { chooseCasualtyUnit } from '../../engine/ai/ai-casualty-choice.util';
 import { RulesEngine } from '../../engine/rules-engine';
 import { RollCombatCommand } from '../../engine/commands/roll-combat.command';
 import { SelectMissileCommand } from '../../engine/commands/select-missile.command';
@@ -7,7 +8,7 @@ import { FireMissileCommand } from '../../engine/commands/fire-missile.command';
 import { RemoveCasualtyCommand } from '../../engine/commands/remove-casualty.command';
 import { Command } from '../../interfaces/command';
 import { GameEngineEvent } from '../../interfaces/game-events';
-import { MissileOutcome, MissileResult, RegionCombat } from '../../models/region-combat.model';
+import { CombatStep, MissileOutcome, MissileResult, RegionCombat } from '../../models/region-combat.model';
 import { GameCoreStore } from '../core/game-core.store';
 import { MapUiStore } from '../map/map-ui.store';
 import { STANDALONE_STRIKE_MESSAGES } from './standalone-strike-messages.constants';
@@ -38,6 +39,8 @@ const initialState: CombatSlice = {
 };
 
 const rules = new RulesEngine();
+
+const DEFENDER_CASUALTY_STEPS: readonly CombatStep[] = ['missileCasualty', 'submarineSurpriseCasualty', 'defenderCasualty'];
 
 /**
  * The Attack Phase combat board (PROJECT_RULES.md sections 9-15): which
@@ -73,6 +76,30 @@ export const CombatStore = signalStore(
           state.combats[regionId] ??
           rules.createInitialCombat(state, regionId, playerId, gameCoreStore.units(), gameCoreStore.factions())
         );
+      }),
+    };
+  }),
+  withComputed((store) => {
+    const gameCoreStore = inject(GameCoreStore);
+    return {
+      /**
+       * The unit the defender gives up next in the open battle when no person
+       * commands that side (an AI faction, a neutral army or rebels), picked
+       * the way the AI picks its losses everywhere. Null while no defending
+       * casualty is due, or when a human defender has to choose it.
+       */
+      automaticCasualtyId: computed<string | null>(() => {
+        const state = gameCoreStore.state();
+        const combat = store.activeCombat();
+        if (!state || !combat || !DEFENDER_CASUALTY_STEPS.includes(combat.step)) {
+          return null;
+        }
+        const factions = gameCoreStore.factions();
+        const defenders = rules.getDefenders(state, combat.regionId, state.activePlayerId, gameCoreStore.units(), factions);
+        if (defenders.length === 0 || defenders.some(({ ownerId }) => rules.isHumanControlled(state, ownerId, factions))) {
+          return null;
+        }
+        return chooseCasualtyUnit(defenders, gameCoreStore.units());
       }),
     };
   }),
@@ -137,7 +164,9 @@ export const CombatStore = signalStore(
                   ? 'Enemy fleet destroyed!'
                   : 'Your attacking force was destroyed.'
                 : event.captured
-                  ? 'Region captured!'
+                  ? events.some((other) => other.type === 'RegionCaptured' && other.regionId === event.regionId)
+                    ? 'Region captured!'
+                    : 'Enemy force destroyed! The region stays with its owner.'
                   : event.attackerWon
                     ? 'Enemy force destroyed! No surviving capture-capable unit remained, so ownership did not change.'
                     : 'Attack failed — the region stays with its current owner.';

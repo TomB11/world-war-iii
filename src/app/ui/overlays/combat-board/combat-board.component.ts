@@ -27,6 +27,8 @@ import { BattlefieldComponent } from './battlefield/battlefield.component';
 import { MissileResultComponent } from './missile-result/missile-result.component';
 import {
   ARMED_MISSILE_SLOT_ID,
+  AUTOMATIC_CASUALTY_MS,
+  AUTOMATIC_MISSILE_CASUALTY_MS,
   FINAL_BLOW_MS,
   HOLD_MAX_RECHECKS,
   HOLD_RECHECK_MS,
@@ -41,7 +43,8 @@ import {
  * The Attack Phase "battle mat" (PROJECT_RULES.md sections 9-15): units are
  * grouped by their Attack/Defense value into columns 1-5, one d6 per unit
  * rolled a round at a time via the Roll button, and the losing side clicks
- * which of their own units to remove as each round's casualties. Combat is
+ * which of their own units to remove as each round's casualties; a defender no
+ * person commands (AI, neutral, rebels) gives them up on its own. Combat is
  * a simultaneous exchange (section 10): both sides roll before either
  * side's casualties are removed, so a unit due to die this round still
  * shows its own roll first. Always fights to a wipeout — no retreat (future
@@ -85,6 +88,15 @@ export class CombatBoardComponent {
         // Read even while the board is closed, so the next battle in this region chooses its ground anew.
         this.isNaval();
       });
+    });
+    effect((onCleanup) => {
+      const unitId = this.busy() || this.resolved() ? null : this.combatStore.automaticCasualtyId();
+      if (unitId === null) {
+        return;
+      }
+      const delayMs = this.step() === 'missileCasualty' ? AUTOMATIC_MISSILE_CASUALTY_MS : AUTOMATIC_CASUALTY_MS;
+      const timer = setTimeout(() => this.removeCasualty(unitId), delayMs);
+      onCleanup(() => clearTimeout(timer));
     });
   }
 
@@ -183,15 +195,16 @@ export class CombatBoardComponent {
   });
   protected readonly prompt = computed(() => {
     const units = this.casualtyCount() === 1 ? '1 unit' : `${this.casualtyCount()} units`;
+    const isAutomatic = this.combatStore.automaticCasualtyId() !== null;
     switch (this.step()) {
       case 'submarineSurpriseRoll':
         return 'Surprise attack: only submarines roll, and whatever they hit cannot return fire.';
       case 'submarineSurpriseCasualty':
-        return `Surprise hit. The defender loses ${units} without returning fire: click a defending unit.`;
+        return `Surprise hit. The defender loses ${units} without returning fire${isAutomatic ? '.' : ': click a defending unit.'}`;
       case 'missileCasualty':
-        return 'Choose the defending unit the missile destroys.';
+        return isAutomatic ? 'The missile destroys 1 defending unit.' : 'Choose the defending unit the missile destroys.';
       case 'defenderCasualty':
-        return `The defender loses ${units}: click a defending unit.`;
+        return `The defender loses ${units}${isAutomatic ? '.' : ': click a defending unit.'}`;
       case 'attackerCasualty':
         return `The attacker loses ${units}: click an attacking unit.`;
       case 'defenderRoll':
@@ -223,6 +236,7 @@ export class CombatBoardComponent {
     () =>
       !this.resolved() &&
       !this.busy() &&
+      this.combatStore.automaticCasualtyId() === null &&
       (this.step() === 'defenderCasualty' ||
         this.step() === 'missileCasualty' ||
         this.step() === 'submarineSurpriseCasualty'),
@@ -274,7 +288,7 @@ export class CombatBoardComponent {
   protected readonly defenderOwnerId = linkedSignal<{ regionId: string | null; ownerId: string | null }, string | null>({
     source: () => ({
       regionId: this.combatStore.combatRegionId(),
-      ownerId: this.regionUnits().find((unit) => unit.ownerId !== this.attackerId())?.ownerId ?? null,
+      ownerId: this.regionUnits().find((unit) => this.isDefender(unit))?.ownerId ?? null,
     }),
     computation: ({ regionId, ownerId }, previous) =>
       ownerId ?? (previous?.source.regionId === regionId ? previous.value : null),
@@ -288,9 +302,8 @@ export class CombatBoardComponent {
   });
 
   protected readonly defenderUnits = computed<readonly CombatUnit[]>(() => {
-    const attackerId = this.attackerId();
     return this.regionUnits()
-      .filter((unit) => unit.ownerId !== attackerId)
+      .filter((unit) => this.isDefender(unit))
       .map((unit) => this.toCombatUnit(unit));
   });
 
@@ -308,6 +321,12 @@ export class CombatBoardComponent {
       this.toCombatUnitFromCasualty(casualty, defenderId),
     );
   });
+
+  /** A teammate's ship sharing the sea zone takes no part in the battle. */
+  private isDefender(unit: UnitInstance): boolean {
+    const attackerId = this.attackerId();
+    return attackerId !== null && this.gameCoreStore.isHostileTo(unit.ownerId, attackerId);
+  }
 
   protected roll(): void {
     const playerId = this.attackerId();
@@ -364,25 +383,26 @@ export class CombatBoardComponent {
     });
   }
 
-  protected removeCasualty(unit: CombatUnit): void {
+  protected removeCasualty(instanceId: string): void {
     const playerId = this.attackerId();
     const regionId = this.combatStore.combatRegionId();
     if (!playerId || !regionId || this.busy()) {
       return;
     }
-    const at = this.slotPoint(unit.instanceId);
+    const unitId = this.regionUnits().find(({ id }) => id === instanceId)?.unitId;
+    const at = this.slotPoint(instanceId);
     const side = this.step() === 'attackerCasualty' ? 'attackerCasualties' : 'defenderCasualties';
     this.recentMissileResult.set(null);
-    this.combatStore.removeCasualty(playerId, regionId, unit.instanceId);
+    this.combatStore.removeCasualty(playerId, regionId, instanceId);
     if (this.combatStore.combatRejectionReason() !== null) {
       return;
     }
     if (at && !prefersReducedMotion()) {
       this.battlefield()?.destroyAt(at);
     }
-    if (this.resolved()) {
+    if (this.resolved() && unitId) {
       // The engine drops a finished battle, so the last loss has to be added to the remembered one.
-      this.combat.update((combat) => combat && { ...combat, [side]: [...combat[side], { instanceId: unit.instanceId, unitId: unit.unitId }] });
+      this.combat.update((combat) => combat && { ...combat, [side]: [...combat[side], { instanceId, unitId }] });
       this.hold('The guns fall silent', FINAL_BLOW_MS);
     }
   }

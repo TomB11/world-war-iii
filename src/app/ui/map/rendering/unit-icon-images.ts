@@ -4,6 +4,7 @@ import { UNIT_ICON_CACHE_WIDTH_PX, UNIT_ICON_CROP, UNIT_ICON_MAP_FILTER } from '
 
 export const UNIT_ICON_IMAGE_PATHS: Readonly<Record<string, string>> = {
   infantry: 'assets/units/infantry.png',
+  'infantry-airborne': 'assets/units/infantry-airborne.png',
   tank: 'assets/units/tank.png',
   helicopter: 'assets/units/helicopter.png',
   submarine: 'assets/units/submarine.png',

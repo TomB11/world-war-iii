@@ -1,10 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { MapUiStore } from '../../../state/map/map-ui.store';
 import { MovementStore } from '../../../state/movement/movement.store';
 import { UnitInstance } from '../../../models/unit-instance.model';
 import { UnitIconComponent } from '../../shared/unit-icon/unit-icon.component';
 import { UnitSoundService } from '../../../services/unit-sound.service';
+import { MOVEMENT_PHASES } from '../../../core/constants/game.constants';
+import { DraggablePanelDirective } from '../../../directives/draggable-panel/draggable-panel.directive';
+import { readStoredFlag, storeFlag } from '../../../core/utils/stored-flag.util';
+import { MOVEMENT_PANEL_COLLAPSED_STORAGE_KEY, MOVEMENT_PANEL_POSITION_STORAGE_KEY } from './movement-panel.constants';
 
 /**
  * Utility panel for the two things drag-and-drop on the map can't do:
@@ -17,11 +21,14 @@ import { UnitSoundService } from '../../../services/unit-sound.service';
  * than a region selector — clicking a Reserve unit or an "Unload" button
  * arms the action, and WorldMapComponent highlights every legal destination
  * and resolves the next canvas click against it.
+ *
+ * The panel floats over the map, so the player can drag it elsewhere or fold
+ * it to its title bar; both choices are remembered.
  */
 @Component({
   selector: 'wwiii-movement-panel',
   standalone: true,
-  imports: [UnitIconComponent],
+  imports: [UnitIconComponent, DraggablePanelDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './movement-panel.component.html',
   styleUrl: './movement-panel.component.scss',
@@ -31,6 +38,20 @@ export class MovementPanelComponent {
   private readonly unitSoundService = inject(UnitSoundService);
   protected readonly mapUiStore = inject(MapUiStore);
   protected readonly movementStore = inject(MovementStore);
+
+  protected readonly positionStorageKey = MOVEMENT_PANEL_POSITION_STORAGE_KEY;
+  protected readonly isCollapsed = signal(readStoredFlag(MOVEMENT_PANEL_COLLAPSED_STORAGE_KEY));
+
+  /** Counts the orders, so a folded panel still tells how many there are. */
+  protected readonly title = computed(() => {
+    if (this.isDeployPhase()) {
+      return 'Deploy units';
+    }
+    const isAttacking = this.gameCoreStore.state()?.phase === 'attackMoves';
+    const count = this.declaredAttacks().length + this.tacticalMoves().length;
+    const name = isAttacking ? 'Attack moves' : 'Moves';
+    return count > 0 ? `${name} (${count})` : name;
+  });
 
   protected readonly isDeployPhase = computed(() => this.gameCoreStore.state()?.phase === 'placeNewUnits');
 
@@ -123,6 +144,11 @@ export class MovementPanelComponent {
     return rows.reverse();
   });
 
+  protected toggleCollapsed(): void {
+    this.isCollapsed.update((isCollapsed) => !isCollapsed);
+    storeFlag(MOVEMENT_PANEL_COLLAPSED_STORAGE_KEY, this.isCollapsed());
+  }
+
   protected cancelAttack(unitInstanceId: string): void {
     const playerId = this.gameCoreStore.state()?.activePlayerId;
     if (playerId) {
@@ -130,11 +156,12 @@ export class MovementPanelComponent {
     }
   }
 
+  /** This phase's moves that can be taken back, one row per unit. During Attack Moves these are only the boardings. */
   protected readonly tacticalMoves = computed<
     readonly { unitInstanceId: string; unitId: string; label: string; canCancel: boolean; reason: string | null }[]
   >(() => {
     const state = this.gameCoreStore.state();
-    if (!state || state.phase !== 'tacticalMoves') {
+    if (!state || !MOVEMENT_PHASES.includes(state.phase)) {
       return [];
     }
     const seen = new Set<string>();
@@ -149,10 +176,12 @@ export class MovementPanelComponent {
         continue;
       }
       const check = this.movementStore.cancelMoveCheck(record.unitInstanceId);
+      const ship = state.units.find((candidate) => candidate.id === record.boardedTransportId);
+      const target = this.regionName(record.toRegionId);
       rows.push({
         unitInstanceId: record.unitInstanceId,
         unitId: unit.unitId,
-        label: `${this.unitName(unit.unitId)}: ${this.regionName(record.fromRegionId)} → ${this.regionName(record.toRegionId)}`,
+        label: `${this.unitName(unit.unitId)}: ${this.regionName(record.fromRegionId)} → ${ship ? `${this.unitName(ship.unitId)}, ${target}` : target}`,
         canCancel: check.allowed,
         reason: check.reason,
       });
