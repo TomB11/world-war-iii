@@ -7,6 +7,7 @@ import { UnitInstance } from '../../models/unit-instance.model';
 import { EconomyConfig } from '../../models/economy-config.model';
 import { Faction } from '../../models/faction.model';
 import { RulesEngine } from '../rules-engine';
+import { ownerAfterCapture } from './shared/capture-owner';
 import { applyForceCaptureSatisfactionPenalty, citizenSatisfactionDelta } from './shared/capture-penalties';
 
 /**
@@ -176,7 +177,7 @@ export class UnloadUnitCommand implements Command {
           ...state.regions,
           [this.destinationRegionId]: {
             ...targetRegion,
-            ownerId: this.playerId,
+            ownerId: ownerAfterCapture(state, targetRegion, this.playerId, this.factions, this.rules),
             capturedOnTurn: state.turnNumber,
           },
         },

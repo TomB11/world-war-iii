@@ -37,7 +37,7 @@ interface CapitalLostNotice {
 }
 
 /**
- * Where things sit on the map and how sea zones and straits connect is static data that
+ * Where things sit on the map, how sea zones and straits connect and who owned what at the start is static data that
  * a save merely carries along, so a loaded game takes it from the current JSON:
  * otherwise a correction would never reach games already in progress.
  */
@@ -45,7 +45,7 @@ function withCurrentMapLayout(saved: GameState, current: GameState): GameState {
   const regions = Object.fromEntries(
     Object.entries(saved.regions).map(([id, region]) => {
       const layout = current.regions[id];
-      return [id, layout ? { ...region, position: layout.position, iconAnchor: layout.iconAnchor } : region];
+      return [id, layout ? { ...region, position: layout.position, iconAnchor: layout.iconAnchor, homeOwnerId: layout.homeOwnerId } : region];
     }),
   );
   return { ...saved, regions, straits: current.straits, seaZones: { ...saved.seaZones, ...current.seaZones } };

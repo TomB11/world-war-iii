@@ -1,6 +1,6 @@
 import { UnloadUnitCommand } from './unload-unit.command';
 import { UnitDefinition } from '../../models/unit.model';
-import { player, region, testState, TEST_ECONOMY_CONFIG, unitDef, unitInstance } from '../test-fixtures';
+import { faction, player, region, testState, TEST_ECONOMY_CONFIG, unitDef, unitInstance } from '../test-fixtures';
 
 describe('UnloadUnitCommand', () => {
   const catalog: Readonly<Record<string, UnitDefinition>> = {
@@ -37,6 +37,15 @@ describe('UnloadUnitCommand', () => {
     expect(cargo?.transportedBy).toBeNull();
     expect(cargo?.regionId).toBe('coast');
     expect(cargo?.movesRemaining).toBe(0);
+
+    const factions = { attacker: faction({ id: 'attacker', teamId: 'west' }), ally: faction({ id: 'ally', teamId: 'west' }) };
+    const occupied = {
+      ...state,
+      players: [...state.players, player({ id: 'ally' })],
+      regions: { coast: region({ id: 'coast', ownerId: 'defender', homeOwnerId: 'ally' }) },
+    };
+    const liberated = new UnloadUnitCommand('attacker', 'cargo-1', 'coast', catalog, TEST_ECONOMY_CONFIG, factions).execute(occupied);
+    expect(liberated.state.regions['coast'].ownerId).toBe('ally');
   });
 
   describe('range', () => {

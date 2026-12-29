@@ -9,7 +9,7 @@ import { RulesEngine } from '../../rules-engine';
  * Sends aircraft home after a won sea battle (PROJECT_RULES.md section 26):
  * they cannot stay over open water. Each one returns to where it attacked
  * from: the ship it took off from, or its own region. If that is no longer
- * possible it boards a friendly ship with room in the same sea zone, else it
+ * possible it boards an own or a teammate's ship with room in the same sea zone, else it
  * flies to the nearest own region, and is lost when there is none. A home ship
  * with an unresolved battle of its own is only the last resort, so the
  * aircraft is not dragged into a second fight.
@@ -66,7 +66,8 @@ function landingFor(
     .reverse()
     .find((entry) => entry.unitInstanceId === aircraft.id && entry.toRegionId === aircraft.regionId);
   const canBoard = (ship: UnitInstance): boolean =>
-    ship.ownerId === aircraft.ownerId && rules.canLoadUnitOntoTransport(state, aircraft, ship, unitCatalog);
+    !rules.isHostileTo(state, ship.ownerId, aircraft.ownerId, factions) &&
+    rules.canLoadUnitOntoTransport(state, aircraft, ship, unitCatalog);
 
   const homeShip = state.units.find((unit) => unit.id === record?.launchedFromTransportId);
   const onHomeShip: UnitInstance | null =
@@ -78,7 +79,7 @@ function landingFor(
   if (record && state.regions[record.fromRegionId]?.ownerId === aircraft.ownerId) {
     return { ...aircraft, regionId: record.fromRegionId };
   }
-  const nearbyShip = state.units.find((unit) => unit.regionId === aircraft.regionId && canBoard(unit));
+  const nearbyShip = rules.boardableShipsIn(state, aircraft.regionId, aircraft.ownerId, factions).find(canBoard);
   if (nearbyShip) {
     return { ...aircraft, transportedBy: nearbyShip.id };
   }

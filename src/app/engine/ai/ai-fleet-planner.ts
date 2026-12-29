@@ -71,6 +71,7 @@ function isOnCoast(context: AiContext, regionId: string): boolean {
  * collect units that are idle where they stand, then carry them towards the
  * most attractive foreign coast. An empty ship heads back to where units are
  * waiting; cargo that would do more good defending a nearby own coast lands.
+ * A teammate's troops aboard are carried along; when to land is their owner's call.
  */
 export function planTransportOrder(
   context: AiContext,
@@ -145,7 +146,7 @@ function planLandings(
 ): AiTransportOrder['landings'] {
   const { idleGain } = context.strategy.positioning;
   const landings: { unitId: string; regionId: string }[] = [];
-  for (const unit of cargo.filter((passenger) => passenger.movesRemaining > 0)) {
+  for (const unit of cargo.filter((passenger) => passenger.ownerId === context.playerId && passenger.movesRemaining > 0)) {
     let best: { regionId: string; gain: number } | null = null;
     for (const regionId of context.state.seaZones[ship.regionId]?.adjacentRegionIds ?? []) {
       if (context.state.regions[regionId]?.ownerId !== context.playerId || !board.isConnectedToFront(regionId)) {

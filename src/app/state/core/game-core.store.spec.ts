@@ -18,7 +18,7 @@ function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialG
   return {
     gameState: testState({
       players: [player({ id: 'p1' }), player({ id: 'p2' })],
-      regions: { home: region({ id: 'home', ownerId: 'p1', neighbors: [] }) },
+      regions: { home: region({ id: 'home', ownerId: 'p1', homeOwnerId: 'p1', neighbors: [] }) },
     }),
     factions: [faction({ id: 'p1', teamId: 'team-east' }), faction({ id: 'p2', teamId: 'team-west' })],
     units: { infantry: unitDef({ id: 'infantry' }) },
@@ -87,7 +87,7 @@ describe('GameCoreStore', () => {
 
   it('loadGame() keeps the saved gameplay but takes map positions from the current data', async () => {
     const store = setup();
-    const current = must(fakeInitialGameData().gameState.regions['home'], 'home');
+    const { homeOwnerId, ...current } = must(fakeInitialGameData().gameState.regions['home'], 'home');
     const saved = testState({
       regions: { home: { ...current, ownerId: 'p2', position: { x: 0.9, y: 0.9 }, iconAnchor: { x: 0.8, y: 0.8 } } },
     });
@@ -98,6 +98,7 @@ describe('GameCoreStore', () => {
     expect(home.ownerId).toBe('p2');
     expect(home.position).toEqual(current.position);
     expect(home.iconAnchor).toBeUndefined();
+    expect(home.homeOwnerId).toBe(must(homeOwnerId ?? undefined, 'home owner'));
   });
 
   it('initialize() sets loadError and returns null when the data loader rejects', async () => {

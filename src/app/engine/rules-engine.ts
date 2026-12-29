@@ -301,6 +301,7 @@ export class RulesEngine {
     state: GameState,
     unit: UnitInstance,
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    factions: Readonly<Record<string, Faction>>,
   ): readonly { seaZoneId: string; transportId: string }[] {
     if (unit.transportedBy !== null || unit.hasFoughtThisTurn) {
       return [];
@@ -321,18 +322,9 @@ export class RulesEngine {
       if (!boardingCosts.has(seaZone.id)) {
         continue;
       }
-      const transport = state.units.find((candidate) => {
-        const candidateDef = unitCatalog[candidate.unitId];
-        if (
-          candidate.regionId !== seaZone.id ||
-          candidate.ownerId !== unit.ownerId ||
-          (candidateDef?.transportCapacity ?? 0) <= 0 ||
-          !this.canLoadUnitOntoTransport(state, unit, candidate, unitCatalog)
-        ) {
-          return false;
-        }
-        return true;
-      });
+      const transport = this.boardableShipsIn(state, seaZone.id, unit.ownerId, factions).find((candidate) =>
+        this.canLoadUnitOntoTransport(state, unit, candidate, unitCatalog),
+      );
       if (transport) {
         targets.push({ seaZoneId: seaZone.id, transportId: transport.id });
       }
@@ -368,6 +360,20 @@ export class RulesEngine {
     return costs;
   }
 
+  /** Units in a sea zone whose ships would take this player's troops (PROJECT_RULES.md section 30): the player's own first, then teammates'. */
+  boardableShipsIn(
+    state: GameState,
+    seaZoneId: string,
+    playerId: string,
+    factions: Readonly<Record<string, Faction>>,
+  ): readonly UnitInstance[] {
+    const here = state.units.filter((unit) => unit.regionId === seaZoneId);
+    return [
+      ...here.filter((unit) => unit.ownerId === playerId),
+      ...here.filter((unit) => unit.ownerId !== playerId && this.isAllied(state, unit.ownerId, playerId, factions)),
+    ];
+  }
+
   /** Whether one exact passenger can use a free, correctly typed slot on this transport. */
   canLoadUnitOntoTransport(
     state: GameState,
@@ -396,12 +402,13 @@ export class RulesEngine {
     return this.transportHasFreeSlotForUnit(state, transport, passenger, isAirPassenger, unitCatalog);
   }
 
-  /** A same-owner naval unit at a sea-zone drop location, used to turn even invalid load drops into an informative command rejection. */
+  /** An own (or else a teammate's) naval unit at a sea-zone drop location, used to turn even invalid load drops into an informative command rejection. */
   getTransportDropTarget(
     state: GameState,
     passenger: UnitInstance,
     seaZoneId: string,
     unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    factions: Readonly<Record<string, Faction>>,
   ): string | null {
     if (!state.seaZones[seaZoneId]) {
       return null;
@@ -415,11 +422,8 @@ export class RulesEngine {
     ) {
       return null;
     }
-    const navalUnits = state.units.filter(
-      (candidate) =>
-        candidate.regionId === seaZoneId &&
-        candidate.ownerId === passenger.ownerId &&
-        unitCatalog[candidate.unitId]?.category === 'naval',
+    const navalUnits = this.boardableShipsIn(state, seaZoneId, passenger.ownerId, factions).filter(
+      (candidate) => unitCatalog[candidate.unitId]?.category === 'naval',
     );
     const transport =
       navalUnits.find((candidate) => (unitCatalog[candidate.unitId]?.transportCapacity ?? 0) > 0) ??

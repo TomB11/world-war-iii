@@ -183,7 +183,7 @@ describe('RemoveCasualtyCommand', () => {
       enemy: faction({ id: 'enemy', teamId: 'east' }),
     };
     /** The active player's last hit decides a battle with these units in `ownerId`'s region. */
-    const finish = (ownerId: string, unitOwnerIds: readonly string[], step: 'defenderCasualty' | 'attackerCasualty', fallenId: string) =>
+    const finish = (ownerId: string, unitOwnerIds: readonly string[], step: 'defenderCasualty' | 'attackerCasualty', fallenId: string, homeOwnerId?: string) =>
       new RemoveCasualtyCommand(
         'attacker',
         'battleground',
@@ -196,7 +196,7 @@ describe('RemoveCasualtyCommand', () => {
         testState({
           phase: 'attack',
           activePlayerId: 'attacker',
-          regions: { battleground: region({ id: 'battleground', ownerId }) },
+          regions: { battleground: region({ id: 'battleground', ownerId, homeOwnerId }) },
           players: ['attacker', 'ally', 'enemy'].map((id) => player({ id, citizenSatisfaction: 50 })),
           units: unitOwnerIds.map((id) => unitInstance({ id, unitId: 'infantry', ownerId: id, regionId: 'battleground' })),
           combats: {
@@ -216,6 +216,20 @@ describe('RemoveCasualtyCommand', () => {
       expect(state.combats).toEqual({});
       expect(events.some(({ type }) => type === 'RegionCaptured')).toBe(false);
       expect(events.some((event) => event.type === 'RegionCombatResolved' && event.attackerWon)).toBe(true);
+    });
+
+    it("gives a teammate's home region back after beating the enemy who held it", () => {
+      const { state, events } = finish('enemy', ['attacker', 'enemy'], 'defenderCasualty', 'enemy', 'ally');
+      expect(state.regions['battleground'].ownerId).toBe('ally');
+      expect(state.units.map(({ id }) => id)).toEqual(['attacker']);
+      expect(events).toContain({ type: 'RegionCaptured', playerId: 'attacker', regionId: 'battleground', previousOwnerId: 'enemy' });
+    });
+
+    it("keeps a region that was the enemy's or neutral at the start", () => {
+      for (const homeOwnerId of ['enemy', undefined]) {
+        const { state } = finish('enemy', ['attacker', 'enemy'], 'defenderCasualty', 'enemy', homeOwnerId);
+        expect(state.regions['battleground'].ownerId).toBe('attacker');
+      }
     });
 
     it("keeps the region its owner's while the owner's units survive next to the rebels", () => {

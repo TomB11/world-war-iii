@@ -103,6 +103,7 @@ export interface MovementRejectedEvent {
 
 export interface RegionCapturedEvent {
   readonly type: 'RegionCaptured';
+  /** Who took it; the region itself may have gone back to a teammate (engine/commands/shared/capture-owner.ts). */
   readonly playerId: string;
   readonly regionId: string;
   readonly previousOwnerId: string | null;

@@ -77,6 +77,16 @@ describe('updateWarRecord', () => {
     expect(undone.regionsTaken).toEqual({ p1: 1 });
   });
 
+  it('credits the liberator of a region that went back to a teammate, and takes it off when undone', () => {
+    const freed = { ...won, regions: { field: region({ id: 'field', ownerId: 'ally' }) } };
+    const record = update(battle, freed, wonEvents);
+    expect(record.regionsTaken).toEqual({ p1: 1 });
+    const undone = update({ ...freed, warRecord: record }, { ...freed, regions: battle.regions }, [
+      { type: 'AttackCancelled', playerId: 'p1', unitInstanceId: 'a1', kind: 'capture', fromRegionId: 'home', toRegionId: 'field' },
+    ]);
+    expect(undone.regionsTaken).toEqual({ p1: 0 });
+  });
+
   it('is no battle when only a missile struck, but its victim counts', () => {
     const struck = update(battle, { ...won, regions: battle.regions }, [
       { type: 'CasualtyRemoved', regionId: 'field', unitInstanceId: 'd1' },

@@ -120,7 +120,7 @@ export const MovementStore = signalStore(
       },
       loadUnit(playerId: string, unitInstanceId: string, transportInstanceId: string): void {
         dispatchAndHandle(
-          new LoadUnitCommand(playerId, unitInstanceId, transportInstanceId, gameCoreStore.units(), rules),
+          new LoadUnitCommand(playerId, unitInstanceId, transportInstanceId, gameCoreStore.units(), gameCoreStore.factions(), rules),
         );
       },
       unloadUnit(playerId: string, unitInstanceId: string, destinationRegionId: string): void {
@@ -374,14 +374,14 @@ export const MovementStore = signalStore(
         if (!state || !unit) {
           return [];
         }
-        return rules.getLoadableTransportTargets(state, unit, gameCoreStore.units());
+        return rules.getLoadableTransportTargets(state, unit, gameCoreStore.units(), gameCoreStore.factions());
       },
-      /** Resolves a sea-zone drop to a same-owner naval unit even when loading is invalid, so the engine can explain the exact capacity rule. */
+      /** Resolves a sea-zone drop to an own or a teammate's naval unit even when loading is invalid, so the engine can explain the exact capacity rule. */
       transportDropTarget(unitInstanceId: string, seaZoneId: string): string | null {
         const state = gameCoreStore.state();
         const unit = state ? rules.getUnitInstance(state, unitInstanceId) : null;
         return state && unit
-          ? rules.getTransportDropTarget(state, unit, seaZoneId, gameCoreStore.units())
+          ? rules.getTransportDropTarget(state, unit, seaZoneId, gameCoreStore.units(), gameCoreStore.factions())
           : null;
       },
       /** Regions an embarked unit could leave its transport for: adjacent coasts, or anywhere in flying range for aircraft (PROJECT_RULES.md section 30). */

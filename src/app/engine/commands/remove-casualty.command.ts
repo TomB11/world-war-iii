@@ -7,6 +7,7 @@ import { Faction } from '../../models/faction.model';
 import { CombatCasualty, CombatStep, RegionCombat } from '../../models/region-combat.model';
 import { DEFENDER_CASUALTY_STEPS } from '../constants/casualty-steps.constants';
 import { RulesEngine } from '../rules-engine';
+import { ownerAfterCapture } from './shared/capture-owner';
 import { applyForceCaptureSatisfactionPenalty } from './shared/capture-penalties';
 import { returnAircraftFromSea } from './shared/aircraft-return';
 import { endStandaloneStrike } from './shared/standalone-strike';
@@ -379,7 +380,11 @@ export class RemoveCasualtyCommand implements Command {
     const nextRegions = targetRegion
       ? {
           ...state.regions,
-          [this.regionId]: { ...targetRegion, ownerId: this.playerId, capturedOnTurn: state.turnNumber },
+          [this.regionId]: {
+            ...targetRegion,
+            ownerId: ownerAfterCapture(state, targetRegion, this.playerId, this.factions, this.rules),
+            capturedOnTurn: state.turnNumber,
+          },
         }
       : state.regions;
 

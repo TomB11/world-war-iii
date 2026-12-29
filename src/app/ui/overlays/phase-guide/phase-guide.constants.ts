@@ -96,7 +96,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
         image: 'assets/guide/attack-moves-landing.jpg',
         alt: 'Red attack arrow from a transport at sea to a coastal region',
         title: 'Land from the sea',
-        text: 'Drag a unit from a transport onto an enemy coast.',
+        text: 'Drag a unit from a transport onto an enemy coast. Your units can also board and land from the ships of your allies.',
       },
       {
         image: 'assets/guide/attack-moves-cancel.jpg',
@@ -139,7 +139,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
         image: 'assets/guide/attack-result.jpg',
         alt: 'Victory report saying the region was captured',
         title: 'Win the region',
-        text: 'Beat every defender with a ground unit left to capture the region.',
+        text: 'Beat every defender with a ground unit left to capture the region. A region taken from a teammate goes back to that teammate.',
       },
       {
         image: 'assets/guide/attack-advance.jpg',

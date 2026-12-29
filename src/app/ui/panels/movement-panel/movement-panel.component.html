@@ -55,7 +55,7 @@
                 <ul class="unit-list">
                   @for (transport of loadedTransports(); track transport.id) {
                     <li class="unit-row">
-                      <div class="unit-summary">{{ unitName(transport.unitId) }} @ {{ regionName(transport.regionId) }}</div>
+                      <div class="unit-summary">{{ shipName(transport) }} @ {{ regionName(transport.regionId) }}</div>
                       @for (embarked of embarkedUnits(transport.id); track embarked.id) {
                         <div class="embarked-row">
                           {{ unitName(embarked.unitId) }}

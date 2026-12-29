@@ -7,6 +7,7 @@ import { AttackRecord, AttackRecordKind } from '../../models/attack-record.model
 import { EconomyConfig } from '../../models/economy-config.model';
 import { Faction } from '../../models/faction.model';
 import { RulesEngine } from '../rules-engine';
+import { ownerAfterCapture } from './shared/capture-owner';
 import { applyForceCaptureSatisfactionPenalty, citizenSatisfactionDelta } from './shared/capture-penalties';
 
 /**
@@ -287,7 +288,11 @@ export class AttackCommand implements Command {
     const previousOwnerId = targetRegion.ownerId;
     const nextRegions = {
       ...state.regions,
-      [this.targetRegionId]: { ...targetRegion, ownerId: this.playerId, capturedOnTurn: state.turnNumber },
+      [this.targetRegionId]: {
+        ...targetRegion,
+        ownerId: ownerAfterCapture(state, targetRegion, this.playerId, this.factions, this.rules),
+        capturedOnTurn: state.turnNumber,
+      },
     };
     const nextUnits = state.units.map(movedAttacker);
 

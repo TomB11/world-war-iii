@@ -133,7 +133,7 @@ export const MapUiStore = signalStore(
             continue;
           }
           // A unit that can board an adjacent transport can act in either phase.
-          const canLoad = rules.getLoadableTransportTargets(state, unit, catalog).length > 0;
+          const canLoad = rules.getLoadableTransportTargets(state, unit, catalog, factions).length > 0;
           if (state.phase === 'tacticalMoves') {
             if (unit.hasFoughtThisTurn) {
               continue;

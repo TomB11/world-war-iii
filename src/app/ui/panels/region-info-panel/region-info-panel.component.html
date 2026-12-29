@@ -144,7 +144,7 @@
           </div>
           <span class="transport__arrow" title="carries">⮕</span>
           <div class="unit-group">
-            @for (cargo of transport.cargo; track cargo.unitId) {
+            @for (cargo of transport.cargo; track cargo.ownerId + cargo.unitId) {
               <wwiii-unit-card
                 [unitId]="cargo.unitId"
                 [unitName]="cargo.unitName"
