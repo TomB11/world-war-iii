@@ -1,6 +1,7 @@
 import { AiContext } from '../../interfaces/ai-context';
 import { AiAttackPlan, AiSealift } from '../../models/ai-plan.model';
 import { UnitInstance } from '../../models/unit-instance.model';
+import { isCaptureUnpopular } from '../commands/shared/capture-penalties';
 import { AiThreatMap } from './ai-threat-map';
 import { capitalOf, regionWorth } from './ai-region-worth.util';
 import { declaredStrikeChances, freeMissiles, launcherTargets, strikeHitChances } from './ai-missile.util';
@@ -27,7 +28,7 @@ export class AiAttackPlanner {
 
   constructor(
     private readonly context: AiContext,
-    private readonly capturesThisTurn: number,
+    private readonly neutralCapturesThisTurn: number,
   ) {
     this.threats = new AiThreatMap(context);
     this.capitalId = capitalOf(context);
@@ -169,9 +170,9 @@ export class AiAttackPlanner {
     }
 
     const captureAnger =
-      region && region.ownerId !== playerId
+      region && isCaptureUnpopular(region.ownerId)
         ? this.context.economyConfig.captureSatisfactionPenaltyAttacker *
-          (1 + this.capturesThisTurn * strategy.attack.repeatCapturePenaltyGrowth)
+          (1 + this.neutralCapturesThisTurn * strategy.attack.repeatCapturePenaltyGrowth)
         : 0;
     const isBeingWonOver = region?.ownerId === null && (region.influenceTokens?.[playerId] ?? 0) > 0;
     const worth = region

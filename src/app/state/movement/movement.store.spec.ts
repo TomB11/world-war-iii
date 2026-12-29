@@ -409,6 +409,7 @@ describe('MovementStore', () => {
     const { movementStore, gameCoreStore, mapUiStore } = setup(data);
     await gameCoreStore.initialize();
 
+    expect(movementStore.leadUnitOf(gameCoreStore.state()?.units.filter(({ transportedBy }) => transportedBy) ?? [])?.id).toBe('cargo-1');
     movementStore.startExternalUnitDrag('cargo-1');
 
     expect(mapUiStore.externalDrag()?.moveDestinations).toEqual(['coast']);

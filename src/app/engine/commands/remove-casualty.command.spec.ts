@@ -3,6 +3,7 @@ import { RegionCombat } from '../../models/region-combat.model';
 import { UnitDefinition } from '../../models/unit.model';
 import { faction, must, player, region, testState, TEST_ECONOMY_CONFIG, unitDef, unitInstance } from '../test-fixtures';
 import { SeaZone } from '../../models/sea-zone.model';
+import { NEUTRAL_ARMY_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constants';
 
 describe('RemoveCasualtyCommand', () => {
   const catalog: Readonly<Record<string, UnitDefinition>> = {
@@ -38,7 +39,26 @@ describe('RemoveCasualtyCommand', () => {
     };
   }
 
-  it('captures the region by force and applies Citizen Satisfaction penalties once the last defender falls', () => {
+  it("angers the attacker's own people when the captured region was neutral", () => {
+    const state = testState({
+      phase: 'attack',
+      activePlayerId: 'attacker',
+      regions: { battleground: region({ id: 'battleground', ownerId: null }) },
+      players: [player({ id: 'attacker', citizenSatisfaction: 50 }), player({ id: 'defender', citizenSatisfaction: 50 })],
+      units: [
+        unitInstance({ id: 'atk-1', unitId: 'infantry', ownerId: 'attacker', regionId: 'battleground' }),
+        unitInstance({ id: 'def-1', unitId: 'infantry', ownerId: NEUTRAL_ARMY_OWNER_ID, regionId: 'battleground' }),
+      ],
+      combats: { battleground: baseCombat() },
+    });
+
+    const result = new RemoveCasualtyCommand('attacker', 'battleground', 'def-1', catalog, TEST_ECONOMY_CONFIG).execute(state);
+
+    expect(result.state.regions['battleground'].ownerId).toBe('attacker');
+    expect(result.state.players.map((candidate) => candidate.citizenSatisfaction)).toEqual([45, 50]);
+  });
+
+  it('captures the region by force and angers only the people who lost it once the last defender falls', () => {
     const state = testState({
       phase: 'attack',
       activePlayerId: 'attacker',
@@ -84,7 +104,7 @@ describe('RemoveCasualtyCommand', () => {
 
     const attacker = must(result.state.players.find((p) => p.id === 'attacker'), 'expected attacker in players');
     const defender = must(result.state.players.find((p) => p.id === 'defender'), 'expected defender in players');
-    expect(attacker.citizenSatisfaction).toBe(45);
+    expect(attacker.citizenSatisfaction).toBe(50);
     expect(defender.citizenSatisfaction).toBe(45);
 
     expect(result.events.some((e) => e.type === 'RegionCaptured')).toBe(true);

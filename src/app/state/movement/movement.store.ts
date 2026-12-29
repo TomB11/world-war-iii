@@ -351,7 +351,8 @@ export const MovementStore = signalStore(
       /**
        * Which unit of a stack leads a drag, since the map shows that unit's
        * targets: the first that can still attack (or, in Tactical Moves,
-       * still move), so one that already acted never hides what the others can do.
+       * still move; aboard a ship, go ashore), so one that already acted never
+       * hides what the others can do.
        */
       leadUnitOf(stack: readonly UnitInstance[]): UnitInstance | null {
         const state = gameCoreStore.state();
@@ -359,9 +360,11 @@ export const MovementStore = signalStore(
         const factions = gameCoreStore.factions();
         const canAct = (unit: UnitInstance): boolean =>
           state !== null &&
-          (state.phase === 'attackMoves'
-            ? rules.getLegalAttackTargets(state, unit, units, factions).length > 0
-            : !unit.hasFoughtThisTurn && rules.getTacticalMoveDestinations(state, unit, units, factions).length > 0);
+          (unit.transportedBy !== null
+            ? rules.getReachableUnloads(state, unit, units, factions).size > 0
+            : state.phase === 'attackMoves'
+              ? rules.getLegalAttackTargets(state, unit, units, factions).length > 0
+              : !unit.hasFoughtThisTurn && rules.getTacticalMoveDestinations(state, unit, units, factions).length > 0);
         return stack.find(canAct) ?? stack.find((unit) => !unit.hasFoughtThisTurn) ?? stack[0] ?? null;
       },
       /** Sea-zone drop targets that would load this unit onto a transport there (PROJECT_RULES.md section 30). */
@@ -491,6 +494,62 @@ export const MovementStore = signalStore(
         },
       });
     }
+
+    /**
+     * Everything one unit, with its like next to it, can be dragged to right
+     * now. Embarked units resolve the coasts they can land on as unloads and
+     * form a stack only with cargo of the same ship. Null for a unit that
+     * isn't the active player's, has no moves left, or outside a movement phase.
+     */
+    function dragOf(unitInstanceId: string): UnitDragState | null {
+      const state = gameCoreStore.state();
+      if (!state || !MOVEMENT_PHASES.includes(state.phase)) {
+        return null;
+      }
+      const unit = rules.getUnitInstance(state, unitInstanceId);
+      if (!unit || unit.ownerId !== state.activePlayerId || unit.movesRemaining <= 0) {
+        return null;
+      }
+      const embarked = unit.transportedBy !== null;
+      const unloadTargets = embarked ? store.unloadDestinations(unitInstanceId) : [];
+      const moveDestinations = embarked
+        ? state.phase === 'tacticalMoves'
+          ? unloadTargets
+          : []
+        : store.legalMoveDestinations(unitInstanceId);
+      const attackTargets =
+        state.phase === 'attackMoves'
+          ? embarked
+            ? unloadTargets
+            : store.legalAttackTargets(unitInstanceId)
+          : [];
+      const loadTargets = new Map<string, string>();
+      if (!embarked) {
+        for (const target of store.loadableTransportTargets(unitInstanceId)) {
+          loadTargets.set(target.seaZoneId, target.transportId);
+        }
+      }
+      return {
+        unitInstanceId,
+        unitInstanceIds: state.units
+          .filter(
+            (candidate) =>
+              candidate.regionId === unit.regionId &&
+              candidate.ownerId === unit.ownerId &&
+              candidate.unitId === unit.unitId &&
+              candidate.transportedBy === unit.transportedBy &&
+              candidate.movesRemaining > 0,
+          )
+          .map((candidate) => candidate.id),
+        unitId: unit.unitId,
+        originId: unit.regionId,
+        moveDestinations,
+        attackTargets,
+        unloadTargets,
+        loadTargets,
+      };
+    }
+
     return {
     /**
      * Arms a click-to-place deploy: the map highlights every legal
@@ -536,64 +595,22 @@ export const MovementStore = signalStore(
       mapUiStoreForActions.clearPendingAction();
       return true;
     },
+    /** What picking this unit up on the map allows (see dragOf). */
+    unitDragOf(unitInstanceId: string): UnitDragState | null {
+      return dragOf(unitInstanceId);
+    },
     /**
      * Starts a unit drag that originates outside the map canvas (e.g. a
      * unit card in RegionInfoPanelComponent) so it can be dropped onto a
      * region the same way a canvas-originated drag is — see
      * WorldMapComponent, which owns the actual region hit-testing once
-     * this is armed. Embarked units use the same drag but resolve legal
-     * coastal destinations as unloads. No-op for a unit that isn't the
-     * active player's, has no moves left, or if it's not currently a
-     * movement phase.
+     * this is armed. No-op for a unit that can't be dragged (see dragOf).
      */
     startExternalUnitDrag(unitInstanceId: string): void {
-      const state = gameCoreStore.state();
-      if (!state || !MOVEMENT_PHASES.includes(state.phase)) {
-        return;
+      const drag = dragOf(unitInstanceId);
+      if (drag) {
+        mapUiStoreForActions.startExternalDrag(drag);
       }
-      const unit = rules.getUnitInstance(state, unitInstanceId);
-      if (!unit || unit.ownerId !== state.activePlayerId || unit.movesRemaining <= 0) {
-        return;
-      }
-      const embarked = unit.transportedBy !== null;
-      const unloadTargets = embarked ? store.unloadDestinations(unitInstanceId) : [];
-      const moveDestinations = embarked
-        ? state.phase === 'tacticalMoves'
-          ? unloadTargets
-          : []
-        : store.legalMoveDestinations(unitInstanceId);
-      const attackTargets =
-        state.phase === 'attackMoves'
-          ? embarked
-            ? unloadTargets
-            : store.legalAttackTargets(unitInstanceId)
-          : [];
-      const loadTargets = new Map<string, string>();
-      if (!embarked) {
-        for (const target of store.loadableTransportTargets(unitInstanceId)) {
-          loadTargets.set(target.seaZoneId, target.transportId);
-        }
-      }
-      const drag: UnitDragState = {
-        unitInstanceId,
-        unitInstanceIds: state.units
-          .filter(
-            (candidate) =>
-              candidate.regionId === unit.regionId &&
-              candidate.ownerId === unit.ownerId &&
-              candidate.unitId === unit.unitId &&
-              candidate.transportedBy === unit.transportedBy &&
-              candidate.movesRemaining > 0,
-          )
-          .map((candidate) => candidate.id),
-        unitId: unit.unitId,
-        originId: unit.regionId,
-        moveDestinations,
-        attackTargets,
-        unloadTargets,
-        loadTargets,
-      };
-      mapUiStoreForActions.startExternalDrag(drag);
     },
     /**
      * Resolves a dropped stack. Non-stack actions stay immediate; grouped

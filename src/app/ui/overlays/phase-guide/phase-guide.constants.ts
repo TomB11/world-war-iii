@@ -148,7 +148,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
         text: 'The bottom bar shows how many battles are left.',
       },
     ],
-    tip: 'Capturing a region by force lowers your Citizen Satisfaction.',
+    tip: 'Capturing a neutral region by force lowers your Citizen Satisfaction. So does losing a region of your own.',
   },
   tacticalMoves: {
     title: 'Tactical Moves',

@@ -56,7 +56,7 @@ If a neutral region is captured politically (Political Influence, section
 
 If a neutral region is captured by force, the capturing player's Citizen
 marker immediately drops by 5 places (captureSatisfactionPenaltyAttacker,
-section 5) — same penalty as capturing an enemy region by force.
+section 5). Capturing an enemy region by force carries no such penalty.
 
 ---
 
@@ -150,11 +150,12 @@ crosses back above 20 this way, rebellionLevel resets to 0.
 
 Whenever a region is captured by force (not by political hacking):
 
-- The capturing player's Citizen marker drops by 5
-  (captureSatisfactionPenaltyAttacker, data/economy.json).
-- The previous owner's Citizen marker drops by 2
-  (captureSatisfactionPenaltyDefender, data/economy.json) — losing a home
-  region also hurts morale, not just conquering one.
+- If the region was NEUTRAL, the capturing player's Citizen marker drops by 5
+  (captureSatisfactionPenaltyAttacker, data/economy.json). Taking a region
+  from an enemy or from rebels costs the capturing player nothing.
+- The previous owner's Citizen marker, if there was one, drops by 2
+  (captureSatisfactionPenaltyDefender, data/economy.json) — losing a
+  region hurts morale.
 
 ---
 
@@ -772,7 +773,8 @@ unit has taken its place. A ship's move cannot be cancelled while units that
 landed from it afterwards are ashore.
 Loading is done by DRAGGING a unit onto the transport's sea zone on the map;
 there is no movement panel, only a small utility panel for Deploy (Place
-New Units) and Unload.
+New Units) and Unload. Cargo can also be DRAGGED from the ship to a
+highlighted coast, by its icon on the map or its card in the region panel.
 
 UNLOADING is phase-dependent. A land/support unit lands on a coast bordering
 the transport's sea zone for one movement point (the landing is its move for
@@ -830,8 +832,9 @@ Ownership immediately changes.
 
 Income changes next Collect Income Phase.
 
-Capturing by force drops the capturing player's Citizen marker by 5
-(section 5). Capturing by political hacking does not.
+Capturing a neutral region by force drops the capturing player's Citizen
+marker by 5 (section 5). Capturing an enemy or rebel region, or capturing by
+political hacking, does not.
 
 ---
 

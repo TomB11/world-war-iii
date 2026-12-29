@@ -1,6 +1,7 @@
 import { GameState } from '../../models/game-state.model';
 import { UnitInstance } from '../../models/unit-instance.model';
 import { player, region, testState, unitInstance } from '../test-fixtures';
+import { NEUTRAL_ARMY_OWNER_ID } from '../../core/constants/synthetic-owner-ids.constants';
 import { AiAttackPlanner } from './ai-attack-planner';
 import { AI_TEST_UNITS, aiContext } from './ai-test-fixtures';
 
@@ -37,6 +38,18 @@ describe('AiAttackPlanner', () => {
     };
     expect(plan(state)?.targetId).toBe('rich');
     expect(plan(state, new Set(['rich']))?.targetId).toBe('poor');
+  });
+
+  it('counts public anger against a neutral target only', () => {
+    const scoreAgainst = (ownerId: string | null): number =>
+      plan({
+        regions: { home: { ...border.home, neighbors: ['rich'] }, rich: { ...border.rich, ownerId } },
+        units: [
+          ...units('p1', 'home', 'tank', 'tank', 'tank', 'tank'),
+          ...units(ownerId ?? NEUTRAL_ARMY_OWNER_ID, 'rich', 'infantry'),
+        ],
+      })?.score ?? 0;
+    expect(scoreAgainst('p3')).toBeGreaterThan(scoreAgainst(null));
   });
 
   it('attacks nothing when the odds are bad everywhere', () => {
