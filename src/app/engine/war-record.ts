@@ -36,14 +36,17 @@ function countRegionsTaken(taken: WarRecord['regionsTaken'], { before, after, ev
   if (before.regions === after.regions) {
     return taken;
   }
-  const isUndone = events.some((event) => event.type === 'AttackCancelled');
+  const undoneBy = events.find((event) => event.type === 'AttackCancelled')?.playerId;
+  const isUndone = undoneBy !== undefined;
+  // Whoever took a region gets the credit, even if it went back to a teammate.
+  const captors = new Map(events.filter((event) => event.type === 'RegionCaptured').map((event) => [event.regionId, event.playerId]));
   return Object.values(after.regions).reduce((counts, region) => {
     const previousOwnerId = before.regions[region.id]?.ownerId ?? null;
     if (previousOwnerId === region.ownerId) {
       return counts;
     }
     // An undone attack gives the region back: it was never taken.
-    const takerId = isUndone ? previousOwnerId : region.ownerId;
+    const takerId = undoneBy ?? captors.get(region.id) ?? region.ownerId;
     return takerId === null ? counts : addTo(counts, takerId, isUndone ? -1 : 1);
   }, taken);
 }

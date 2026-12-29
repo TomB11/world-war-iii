@@ -3,7 +3,7 @@ import { CancelAttackCommand } from './cancel-attack.command';
 import { UnloadUnitCommand } from './unload-unit.command';
 import { UnitDefinition } from '../../models/unit.model';
 import { GameState } from '../../models/game-state.model';
-import { must, player, region, testState, TEST_ECONOMY_CONFIG, unitDef, unitInstance } from '../test-fixtures';
+import { faction, must, player, region, testState, TEST_ECONOMY_CONFIG, unitDef, unitInstance } from '../test-fixtures';
 
 describe('CancelAttackCommand', () => {
   const catalog: Readonly<Record<string, UnitDefinition>> = {
@@ -71,6 +71,21 @@ describe('CancelAttackCommand', () => {
     expect(result.state.regions['front'].capturedOnTurn).toBeUndefined();
     expect(must(result.state.players.find((p) => p.id === 'attacker'), 'attacker').citizenSatisfaction).toBe(50);
     expect(must(result.state.players.find((p) => p.id === 'defender'), 'defender').citizenSatisfaction).toBe(50);
+  });
+
+  it("liberates a teammate's undefended home region for the teammate, and can undo it", () => {
+    const factions = { attacker: faction({ id: 'attacker', teamId: 'west' }), ally: faction({ id: 'ally', teamId: 'west' }) };
+    const state = baseState({
+      players: [player({ id: 'attacker' }), player({ id: 'defender' }), player({ id: 'ally' })],
+      regions: {
+        home: region({ id: 'home', ownerId: 'attacker', neighbors: ['empty'] }),
+        empty: region({ id: 'empty', ownerId: 'defender', homeOwnerId: 'ally', neighbors: ['home'] }),
+      },
+    });
+    const attacked = new AttackCommand('attacker', 'atk-1', 'empty', catalog, TEST_ECONOMY_CONFIG, factions).execute(state).state;
+    expect(attacked.regions['empty'].ownerId).toBe('ally');
+    expect(must(attacked.units.find((u) => u.id === 'atk-1'), 'unit').regionId).toBe('empty');
+    expect(cancel(attacked, 'atk-1').state.regions['empty'].ownerId).toBe('defender');
   });
 
   it('refuses to cancel a capture once other units of the player stand in the captured region', () => {

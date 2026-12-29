@@ -59,15 +59,10 @@ export class MovementPanelComponent {
 
   protected readonly isDeployPhase = computed(() => this.gameCoreStore.state()?.phase === 'placeNewUnits');
 
-  /** The active player's transports (in a sea zone) that currently carry cargo, for the Unload list. */
+  /** Ships carrying units of the active player, their own or a teammate's, for the Unload list. */
   protected readonly loadedTransports = computed<readonly UnitInstance[]>(() => {
-    const units = this.gameCoreStore.activePlayerUnits();
-    const catalog = this.gameCoreStore.units();
-    return units.filter(
-      (unit) =>
-        (catalog[unit.unitId]?.transportCapacity ?? 0) > 0 &&
-        units.some((u) => u.transportedBy === unit.id),
-    );
+    const shipIds = new Set(this.gameCoreStore.activePlayerUnits().map((unit) => unit.transportedBy));
+    return (this.gameCoreStore.state()?.units ?? []).filter((unit) => shipIds.has(unit.id));
   });
 
   /**
@@ -282,9 +277,17 @@ export class MovementPanelComponent {
 
   /** A region or sea zone, with the ship there when the unit was aboard one. */
   private placeName(regionId: string, shipId: string | undefined): string {
-    const ship = this.gameCoreStore.activePlayerUnits().find((unit) => unit.id === shipId);
+    const ship = this.gameCoreStore.state()?.units.find((unit) => unit.id === shipId);
     const place = this.regionName(regionId);
-    return ship ? `${this.unitName(ship.unitId)}, ${place}` : place;
+    return ship ? `${this.shipName(ship)}, ${place}` : place;
+  }
+
+  /** A teammate's ship is named together with its faction. */
+  protected shipName(ship: UnitInstance): string {
+    const name = this.unitName(ship.unitId);
+    return ship.ownerId === this.gameCoreStore.state()?.activePlayerId
+      ? name
+      : `${name} (${this.gameCoreStore.factions()[ship.ownerId]?.name ?? ship.ownerId})`;
   }
 
   protected embarkedUnits(transportInstanceId: string): readonly UnitInstance[] {

@@ -172,6 +172,8 @@ export const CombatStore = signalStore(
             // A sea zone isn't ownable — "captured" there means "won the naval
             // battle" (the enemy fleet was destroyed), not a territory flip.
             const isNaval = gameCoreStore.seaZones()[event.regionId] !== undefined;
+            const ownerId = gameCoreStore.regions()[event.regionId]?.ownerId;
+            const isTaken = events.some((other) => other.type === 'RegionCaptured' && other.regionId === event.regionId);
             const message = event.standaloneStrikeOutcome
               ? STANDALONE_STRIKE_MESSAGES[event.standaloneStrikeOutcome]
               : isNaval
@@ -179,8 +181,10 @@ export const CombatStore = signalStore(
                   ? 'Enemy fleet destroyed!'
                   : 'Your attacking force was destroyed.'
                 : event.captured
-                  ? events.some((other) => other.type === 'RegionCaptured' && other.regionId === event.regionId)
-                    ? 'Region captured!'
+                  ? isTaken
+                    ? ownerId === event.attackerId
+                      ? 'Region captured!'
+                      : `Region liberated! It returns to ${gameCoreStore.state()?.players.find(({ id }) => id === ownerId)?.displayName ?? 'its owner'}.`
                     : 'Enemy force destroyed! The region stays with its owner.'
                   : event.attackerWon
                     ? 'Enemy force destroyed! No surviving capture-capable unit remained, so ownership did not change.'

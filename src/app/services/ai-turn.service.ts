@@ -582,12 +582,18 @@ export class AiTurnService {
     committedUnitIds: readonly string[],
     bySea: boolean,
   ): AiScript {
-    const captured = this.gameCoreStore.regions()[targetId]?.ownerId === playerId;
+    const ownerId = this.gameCoreStore.regions()[targetId]?.ownerId ?? null;
+    const captured = ownerId !== null && ownerId !== stateBefore.regions[targetId]?.ownerId;
+    const isReturned = captured && ownerId !== playerId;
     const unitCount = committedUnitIds.length;
     yield* this.tell(playerId, {
       kind: captured ? 'victory' : 'attack',
       message: `Attacked ${this.locationName(targetId)}${bySea ? ' from the sea' : ''} with ${unitCount} unit${unitCount === 1 ? '' : 's'}; ${
-        captured ? 'captured it immediately' : 'combat is pending'
+        isReturned
+          ? `liberated it for ${this.playerName(ownerId)}`
+          : captured
+            ? 'captured it immediately'
+            : 'combat is pending'
       }.`,
       targetOwnerIds: this.hostileOwnerIds(stateBefore, targetId, playerId),
       units: this.countUnits(committedUnitIds),
@@ -900,7 +906,7 @@ export class AiTurnService {
     if (isHeldByTeammate && this.defendersIn(state, regionId, playerId).length === 0) {
       yield* this.tell(playerId, {
         kind: 'victory',
-        message: `Drove the enemy out of ${locationName}, which stays with ${this.playerName(ownerId)}.`,
+        message: `Drove the enemy out of ${locationName}, which belongs to ${this.playerName(ownerId)}.`,
         targetOwnerIds,
       }, AI_BEAT_MS.battleOutcome);
       return;

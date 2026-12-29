@@ -82,7 +82,7 @@ describe('CancelMoveCommand', () => {
           unitInstance({ id: 'ship', unitId: 'carrier', ownerId: 'p1', regionId: 'far', movesRemaining: 2 }),
         ],
       });
-    const board = (state: GameState) => new LoadUnitCommand('p1', 'heli', 'ship', ships).execute(state).state;
+    const board = (state: GameState) => new LoadUnitCommand('p1', 'heli', 'ship', ships, {}).execute(state).state;
     const sail = (state: GameState, to: string) => new MoveUnitCommand('p1', 'ship', to, ships, {}).execute(state).state;
     const cancel = (state: GameState, id: string) => new CancelMoveCommand('p1', id, ships).execute(state);
 

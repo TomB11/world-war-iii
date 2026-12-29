@@ -154,7 +154,7 @@ export class DataLoaderService {
 
     const regions: Record<string, Region> = {};
     for (const region of countries.regions) {
-      regions[region.id] = region;
+      regions[region.id] = { ...region, homeOwnerId: region.ownerId };
     }
 
     const seaZones: Record<string, SeaZone> = {};

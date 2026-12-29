@@ -12,6 +12,8 @@ export interface Region {
   readonly id: string;
   readonly name: string;
   readonly ownerId: string | null;
+  /** Who owned this region when the war began (null = neutral); its teammates give it back when they retake it. */
+  readonly homeOwnerId?: string | null;
   /** Income contributed to its owner's treasury each Income Phase. */
   readonly value: number;
   /** Production capacity (units buildable here). 0 = no factory. */

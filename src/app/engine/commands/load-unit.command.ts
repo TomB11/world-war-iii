@@ -2,11 +2,12 @@ import { Command, CommandResult } from '../../interfaces/command';
 import { GameState } from '../../models/game-state.model';
 import { GameEngineEvent } from '../../interfaces/game-events';
 import { UnitDefinition } from '../../models/unit.model';
+import { Faction } from '../../models/faction.model';
 import { RulesEngine } from '../rules-engine';
 import { MOVEMENT_PHASES } from '../../core/constants/game.constants';
 
 /**
- * Embarks a unit onto a transport off its coast, or for aircraft anywhere
+ * Embarks a unit onto an own or a teammate's transport off its coast, or for aircraft anywhere
  * within flying range (PROJECT_RULES.md sections 24/28-30). Every ship declares exact passenger ids and weighted
  * slot costs in units.json, so both command validation and UI targeting use
  * the same data-driven capacity rules.
@@ -19,6 +20,7 @@ export class LoadUnitCommand implements Command {
     private readonly unitInstanceId: string,
     private readonly transportInstanceId: string,
     private readonly unitCatalog: Readonly<Record<string, UnitDefinition>>,
+    private readonly factions: Readonly<Record<string, Faction>>,
     private readonly rules: RulesEngine = new RulesEngine(),
   ) {}
 
@@ -38,8 +40,11 @@ export class LoadUnitCommand implements Command {
 
     const unit = this.rules.getUnitInstance(state, this.unitInstanceId);
     const transport = this.rules.getUnitInstance(state, this.transportInstanceId);
-    if (!unit || unit.ownerId !== this.playerId || !transport || transport.ownerId !== this.playerId) {
+    if (!unit || unit.ownerId !== this.playerId || !transport) {
       return reject('Unknown unit or transport');
+    }
+    if (this.rules.isHostileTo(state, transport.ownerId, this.playerId, this.factions)) {
+      return reject('Units can only board your own ships and those of your allies');
     }
 
     if (unit.transportedBy !== null) {

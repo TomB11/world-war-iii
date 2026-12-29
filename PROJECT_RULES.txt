@@ -303,6 +303,12 @@ the same combat board. Three land outcomes plus naval fleet elimination:
   rejected against an empty region.
 - A TEAMMATE'S region with enemies in it: beating them there only frees it.
   It stays with the teammate and costs no Citizen Satisfaction.
+- A TEAMMATE'S HOME region held by an enemy or rebels: retaking it by force
+  (by land, from the sea, or in a battle) liberates it. It goes back to the
+  faction that owned it when the war began, not to the liberator, whose units
+  stay there. The enemy who lost it still pays the section-5 penalty, and the
+  final summary credits the liberator. Neutral regions and regions the enemy
+  owned from the start go to whoever takes them.
 - DEFENDED target: the attacking unit MOVES IN alongside the defenders and
   the region becomes "contested" — both armies co-locate, ownership does
   NOT change, and no Citizen penalty applies yet. The region detail panel
@@ -763,6 +769,12 @@ transport's location and don't spend their own movement while carried).
 Boarding from a bordering region is free. An AIRCRAFT the ship accepts
 (Helicopter, Fighter) may also fly out to a ship further away, anywhere within
 its remaining movement, paying the distance flown.
+Units may board a TEAMMATE'S ship exactly like an own one, within the same slots
+(an own ship in the zone is offered first). Boarding and landing happen on the
+passenger's own turn; the ship only sails or fights on its owner's turn, with
+everyone aboard, and only the passenger's owner decides when to land. If the
+ship sinks, they are lost with it. An AI ship carries a teammate's troops
+towards the coast it wants to attack; the AI itself boards only its own ships.
 Boarding can be cancelled in the same phase (Attack Moves or Tactical Moves):
 the unit returns to where it boarded from with its movement restored. The ship
 must still be where the unit boarded it, and a ship's own move or attack cannot
