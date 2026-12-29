@@ -40,6 +40,7 @@ import { ShipRenderer } from './ambience/ship-renderer';
 import { RegionShapes } from './ambience/region-shapes';
 import { TerritoryRenderer } from './ambience/territory-renderer';
 import { drawWavingFlag } from './ambient-map-animation';
+import { wideFlagOf } from './flag-picture';
 import { BorderRenderer } from './borders/border-renderer';
 import { drawVictoryStarOverview, drawVictoryStars } from './victory-stars/victory-star-renderer';
 import { battleFront } from './figures/battle-front.util';
@@ -933,6 +934,9 @@ export class MapRenderer {
     // captured region visibly shows its new owner's flag — crossfading from
     // the previous owner's flag for FLAG_TRANSITION_DURATION_MS right after
     // a capture, instead of swapping instantly.
+    // The card is wider than the square flag pictures.
+    const pictureOf = (path: string, image: HTMLImageElement): HTMLImageElement | HTMLCanvasElement =>
+      asCard ? wideFlagOf(path, image, boxWidth / boxHeight) : image;
     const elapsed = flagTransition ? now - flagTransition.startedAt : Infinity;
     if (flagTransition && elapsed >= 0 && elapsed < FLAG_TRANSITION_DURATION_MS) {
       const t = elapsed / FLAG_TRANSITION_DURATION_MS;
@@ -942,7 +946,7 @@ export class MapRenderer {
       if (previousImage.complete && previousImage.naturalWidth > 0) {
         drawWavingFlag(
           context,
-          previousImage,
+          pictureOf(previousPath, previousImage),
           left,
           top,
           boxWidth,
@@ -956,7 +960,7 @@ export class MapRenderer {
       if (currentImage.complete && currentImage.naturalWidth > 0) {
         drawWavingFlag(
           context,
-          currentImage,
+          pictureOf(flagPath, currentImage),
           left,
           top,
           boxWidth,
@@ -975,7 +979,7 @@ export class MapRenderer {
       if (flagImage.complete && flagImage.naturalWidth > 0) {
         drawWavingFlag(
           context,
-          flagImage,
+          pictureOf(flagPath, flagImage),
           left,
           top,
           boxWidth,

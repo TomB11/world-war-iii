@@ -1,6 +1,6 @@
 export function drawWavingFlag(
   context: CanvasRenderingContext2D,
-  image: HTMLImageElement,
+  image: HTMLImageElement | HTMLCanvasElement,
   left: number,
   top: number,
   width: number,
@@ -19,7 +19,9 @@ export function drawWavingFlag(
   }
 
   const sliceCount = 14;
-  const sourceSliceWidth = image.naturalWidth / sliceCount;
+  const sourceWidth = image instanceof HTMLImageElement ? image.naturalWidth : image.width;
+  const sourceHeight = image instanceof HTMLImageElement ? image.naturalHeight : image.height;
+  const sourceSliceWidth = sourceWidth / sliceCount;
   const destinationSliceWidth = width / sliceCount;
   let phase = 0;
   for (let index = 0; index < regionId.length; index += 1) {
@@ -39,7 +41,7 @@ export function drawWavingFlag(
       slice * sourceSliceWidth,
       0,
       sourceSliceWidth,
-      image.naturalHeight,
+      sourceHeight,
       destinationLeft - 0.35,
       top + wave + flutter,
       destinationSliceWidth + 0.7,
