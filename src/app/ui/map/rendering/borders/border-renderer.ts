@@ -86,12 +86,22 @@ export class BorderRenderer {
     const owners = new Map(regions.map(({ id, ownerId }) => [id, ownerId]));
     const fences = fencesOf(REGION_BORDERS, (id) => owners.get(id) ?? null, factions);
     const obstacles = this.obstacles(regions);
-    const towers = watchtowersOf(fences, (point) => obstacles.every((covers) => !covers(point)));
+    // The map goes on across its sides, so what stands at one side also reaches in from the other.
+    const sides = [0, -this.mapWidth, this.mapWidth];
+    const towers = watchtowersOf(fences, ({ x, y }) =>
+      sides.every((side) => obstacles.every((covers) => !covers({ x: x + side, y }))),
+    );
     context.scale(BORDER_SHARPNESS, BORDER_SHARPNESS);
     context.imageSmoothingQuality = 'high';
-    fences.forEach(({ points }) => paintFence(context, points));
     // The nearer ones in front.
-    [...towers].sort((a, b) => a.y - b.y).forEach((tower) => this.paintTower(context, tower));
+    const towersByDepth = [...towers].sort((a, b) => a.y - b.y);
+    for (const side of sides) {
+      context.save();
+      context.translate(side, 0);
+      fences.forEach(({ points }) => paintFence(context, points));
+      towersByDepth.forEach((tower) => this.paintTower(context, tower));
+      context.restore();
+    }
     this.searchlights = towers.map((tower) => ({
       lamp: {
         x: tower.x + (WATCHTOWER.lamp.x - WATCHTOWER.foot.x) * WATCHTOWER.size,
