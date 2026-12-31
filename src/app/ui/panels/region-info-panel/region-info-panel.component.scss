@@ -58,6 +58,28 @@ h2 {
   padding-right: 30px;
 }
 
+.capital {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 10px;
+  color: #f0cf85;
+  font-family: var(--wwiii-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: linear-gradient(#20273a, #0b0e14);
+  border: 1px solid #c08f3c;
+  border-radius: 5px;
+
+  svg {
+    width: 17px;
+    fill: currentColor;
+  }
+}
+
 .meta-row {
   display: flex;
   flex-direction: row;
@@ -208,15 +230,102 @@ h2 {
   }
 }
 
-/* Along the bottom of an upright phone, so the map above stays free. */
-@media (max-width: 760px) {
+/* A phone: only as large as its content, the facts on one line and the units in small rows. */
+@media (max-width: 760px), (max-height: 500px) {
   :host {
-    width: 100%;
     max-height: 45%;
   }
 
   .panel {
-    --unit-card-size: 68px;
-    width: 100%;
+    --unit-card-size: 40px;
+    width: auto;
+    min-width: 190px;
+    padding: 8px 10px;
+  }
+
+  .panel__close {
+    top: 4px;
+    right: 4px;
+    width: 32px;
+    height: 32px;
+  }
+
+  .panel__body {
+    gap: 6px;
+  }
+
+  .panel__meta {
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    padding-right: 30px;
+  }
+
+  h2 {
+    padding-right: 0;
+    font-size: 18px;
+  }
+
+  .meta-row {
+    gap: 4px;
+  }
+
+  .meta-label {
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .meta-row--owner .meta-label,
+  .panel__units-title:not(.panel__units-title--combat) {
+    display: none;
+  }
+
+  .panel__units-title {
+    margin-bottom: 4px;
+  }
+
+  .meta-value {
+    font-size: 13px;
+  }
+
+  .token-list {
+    flex-flow: row wrap;
+    gap: 0 8px;
+    margin: 0;
+  }
+
+  .unit-row,
+  .unit-group {
+    gap: 6px 10px;
+  }
+
+  .transport-list {
+    gap: 6px;
+  }
+
+  .unit-row + .panel__units-title--cargo + .transport-list {
+    margin-top: 6px;
+  }
+
+  .transport {
+    gap: 6px;
+    padding: 4px 6px;
+    border-width: 1px;
+  }
+
+  .transport__arrow {
+    font-size: 16px;
+  }
+
+  .combat-symbol {
+    padding: 0;
+    font-size: 18px;
+  }
+}
+
+/* On its side: beside the victory progress, not over it. */
+@media (min-width: 761px) and (max-height: 500px) {
+  .panel {
+    max-width: 310px;
   }
 }

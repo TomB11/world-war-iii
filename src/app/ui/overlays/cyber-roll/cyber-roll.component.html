@@ -1,0 +1,17 @@
+@for (roll of rolls(); track roll.id) {
+  <section class="cyber-roll wwiii-hud" role="status">
+    <h2 class="cyber-roll__title">{{ roll.title }}</h2>
+    <wwiii-die-cube [value]="roll.roll" [tumbleMs]="tumbleMs()" />
+    @if (roll.needed) {
+      <p class="cyber-roll__needed">Needs {{ roll.needed }}</p>
+    }
+    <div class="cyber-roll__result">
+      @if (!cyberAttackStore.isCyberDieTumbling()) {
+        <p class="cyber-roll__verdict" [class.cyber-roll__verdict--success]="roll.succeeded">
+          Rolled {{ roll.roll }}: {{ roll.succeeded ? 'success' : 'failed' }}
+        </p>
+        <p class="cyber-roll__outcome">{{ roll.outcome }}</p>
+      }
+    </div>
+  </section>
+}

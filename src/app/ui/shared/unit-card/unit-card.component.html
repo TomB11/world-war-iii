@@ -16,7 +16,7 @@
       <img class="unit-card__flag" [src]="flag" [alt]="ownerName()" />
     }
   </span>
-  <span class="unit-card__label">{{ unitName() }} × {{ quantity() }}</span>
+  <span class="unit-card__label">{{ unitName() }} ×&nbsp;{{ quantity() }}</span>
   <span class="unit-card__faction" [style.color]="color()">{{ ownerName() }}</span>
   @if (unitDefinition(); as unit) {
     <span

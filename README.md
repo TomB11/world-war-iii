@@ -75,7 +75,7 @@ https://tomb11.github.io/world-war-iii/.
   their associated regions without affecting gameplay, unit placement, or
   deterministic state.
 - **End of the war**: a skippable camera tour with fireworks over the
-  victor's cities, then a summary of every faction's regions and losses and
+  victor's cities, then a summary of every faction's final place, regions, money and losses and
   the largest battle (`GameState.warRecord`).
 - **Unit sounds**: clicking or dragging a unit type plays its sound
   (`src/assets/sounds/units/<unit id>.mp3`), with its own on/off button.

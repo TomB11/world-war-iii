@@ -24,7 +24,7 @@
             <button type="button" aria-label="Spend more" (click)="setSpendAmount(spendAmount() + 1)">+</button>
           </div>
           <button type="button" class="spending__btn" (click)="spendOnSatisfaction(player.id)">
-            Raise satisfaction by {{ spendAmount() }} for <wwiii-bitcoin-icon /> {{ spendAmount() }}
+            Raise satisfaction <span class="spending__amount">by {{ spendAmount() }}</span> for <wwiii-bitcoin-icon /> {{ spendAmount() }}
           </button>
         </div>
       </header>

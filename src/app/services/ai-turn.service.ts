@@ -433,6 +433,7 @@ export class AiTurnService {
   private *performHack(playerId: string, targetPlayerId: string): AiScript {
     yield this.beat(playerId, `Hacks ${this.playerName(targetPlayerId)}.`, AI_BEAT_MS.look, this.capitalOf(targetPlayerId));
     this.cyberAttackStore.hack(playerId, targetPlayerId);
+    yield this.cyberDieBeat(playerId);
     const outcome = this.cyberAttackStore.cyberAttackResultMessage() ?? 'Hack result unavailable.';
     yield* this.tell(playerId, {
       kind: 'hack',
@@ -446,12 +447,18 @@ export class AiTurnService {
     const targetOwnerIds = state ? this.hostileOwnerIds(state, targetRegionId, playerId) : [];
     yield this.beat(playerId, `Seeks influence in ${this.locationName(targetRegionId)}.`, AI_BEAT_MS.look, targetRegionId);
     this.cyberAttackStore.politicalInfluence(playerId, targetRegionId);
+    yield this.cyberDieBeat(playerId);
     const outcome = this.cyberAttackStore.cyberAttackResultMessage() ?? 'Influence result unavailable.';
     yield* this.tell(playerId, {
       kind: 'influence',
       message: `Political Influence in ${this.locationName(targetRegionId)}: ${outcome}`,
       targetOwnerIds,
     }, AI_BEAT_MS.cyber);
+  }
+
+  /** Waits for the die on screen (CyberRollComponent) before its result is told. */
+  private cyberDieBeat(playerId: string): AiBeat {
+    return this.beat(playerId, 'Rolls the die…', AI_BEAT_MS.cyberDie);
   }
 
   private *performSabotage(playerId: string, targetPlayerId: string, targetRegionId: string): AiScript {
@@ -856,6 +863,7 @@ export class AiTurnService {
       state?.players.find((candidate) => candidate.id === targetPlayerId)?.treasury ?? targetTreasuryBefore;
     const targetName = state?.players.find((candidate) => candidate.id === targetPlayerId)?.displayName ?? targetPlayerId;
     const stolen = targetTreasuryBefore - targetTreasuryAfter;
+    yield this.cyberDieBeat(playerId);
     const outcome = stolen > 0 ? `succeeded and stole ${stolen} treasury` : 'failed';
     yield* this.tell(playerId, {
       kind: 'hack',

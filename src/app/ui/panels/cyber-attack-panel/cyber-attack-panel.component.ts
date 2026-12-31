@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { BitcoinIconComponent } from '../../shared/bitcoin-icon/bitcoin-icon.component';
+import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
+import { winChancePercent, winningRolls } from '../../../core/utils/winning-rolls.util';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { CyberAttackStore } from '../../../state/cyber/cyber-attack.store';
 import { MapUiStore } from '../../../state/map/map-ui.store';
@@ -31,6 +33,34 @@ export class CyberAttackPanelComponent {
   protected readonly armedKind = computed(() => {
     const kind = this.mapUiStore.pendingAction()?.kind;
     return kind === 'hack' || kind === 'influence' ? kind : null;
+  });
+
+  protected readonly winningRolls = winningRolls;
+  protected readonly winChancePercent = winChancePercent;
+
+  protected readonly influenceThreshold = computed(() => this.gameCoreStore.economyConfig()?.politicalInfluenceThreshold ?? 0);
+  protected readonly influenceMajority = computed(() => this.gameCoreStore.economyConfig()?.politicalInfluenceMajority ?? 0);
+
+  /** Every faction that can be hacked, with its Hack Level: the highest roll that still succeeds against it. */
+  protected readonly hackTargets = computed(() => {
+    const state = this.gameCoreStore.state();
+    if (!state) {
+      return [];
+    }
+    return state.players
+      .filter(({ id, isEliminated }) => !isEliminated && this.gameCoreStore.isHostileTo(id, state.activePlayerId))
+      .map(({ id, factionId, hackLevel }) => ({
+        id,
+        name: this.gameCoreStore.factions()[factionId]?.name ?? id,
+        flagPath: getOwnerFlagPath(id),
+        hackLevel,
+      }));
+  });
+
+  /** The roll a Hack needs, when it is the same against every rival. */
+  protected readonly commonHackLevel = computed<number | null>(() => {
+    const levels = new Set(this.hackTargets().map(({ hackLevel }) => hackLevel));
+    return levels.size === 1 ? [...levels][0] : null;
   });
 
   /** Hint shown while a Hack/Influence is armed — what to click next, or why nothing is highlighted. */

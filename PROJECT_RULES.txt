@@ -32,6 +32,11 @@ playing on, further single-faction wins no longer count and only an alliance
 (TEAM) victory ends the game. The choice is stored in the save. If both
 conditions are met at once, the alliance victory applies.
 
+The summary at the end of the war ranks every faction, overall and within its
+alliance. Score = regions held with a white star + regions held without one +
+money in the treasury; the highest score is first and equal scores share a
+place. The ranking does not decide who won the war.
+
 Which regions carry a white star is data-driven (see data/countries.json,
 Region.isVictoryStar) — never hardcoded.
 
@@ -177,6 +182,12 @@ to the target's Hack Level (tracked per player, starts at 1), the attempt
 succeeds: the target rolls a d6 too, and that many money transfers
 straight from their treasury to the attacker's (clamped to whatever the
 target actually has — you can never take more than they own).
+
+The cyber attack panel shows, before anything is paid, which rolls succeed and
+how likely they are: against every rival for Hacking, and the one threshold for
+Political Influence. The result message repeats the roll and what was needed.
+The die itself is thrown on screen, for the player and for every AI faction whose
+turn is being watched, and its result is told only once it has landed.
 
 ## UPGRADE HACK LEVEL
 
@@ -853,6 +864,10 @@ political hacking, does not.
 # 32. CAPITALS
 
 Every faction owns one Capital.
+
+On the map a Capital has a gold frame around its flag and a crowned "CAPITAL"
+plaque, whoever holds it. The white star is something else: it marks the regions
+that count towards victory (section 2), and Capitals are only some of them.
 
 Loss of Capital does not immediately eliminate a player.
 

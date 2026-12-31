@@ -30,7 +30,10 @@
           (click)="armHack(player.id)"
         >
           <span class="action-btn__icon">&gt;_</span>
-          <span class="action-btn__label">Hack</span>
+          <span class="action-btn__label">
+            Hack
+            <small>{{ commonHackLevel() === null ? 'Roll depends on target' : 'Roll ' + winningRolls(commonHackLevel() ?? 0) }}</small>
+          </span>
           <span class="action-btn__cost"><wwiii-bitcoin-icon /> {{ cost() }}</span>
         </button>
         <button
@@ -41,7 +44,10 @@
           (click)="armInfluence(player.id)"
         >
           <span class="action-btn__icon">◈</span>
-          <span class="action-btn__label">Influence</span>
+          <span class="action-btn__label">
+            Influence
+            <small>Roll {{ winningRolls(influenceThreshold()) }}</small>
+          </span>
           <span class="action-btn__cost"><wwiii-bitcoin-icon /> {{ cost() }}</span>
         </button>
         <button
@@ -59,6 +65,24 @@
       @if (armedHint(); as hint) {
         <p class="armed-hint">{{ hint }}</p>
       }
+      @if (armedKind() === 'hack' && hackTargets().length > 0) {
+        <p class="odds">To succeed, roll the target's hack level or less:</p>
+        <ul class="odds-list">
+          @for (target of hackTargets(); track target.id) {
+            <li>
+              <img [src]="target.flagPath" alt="" />
+              {{ target.name }}
+              <strong>{{ winningRolls(target.hackLevel) }}</strong>
+              ({{ winChancePercent(target.hackLevel) }}%)
+            </li>
+          }
+        </ul>
+      } @else if (armedKind() === 'influence') {
+        <p class="odds">
+          Roll <strong>{{ winningRolls(influenceThreshold()) }}</strong> ({{ winChancePercent(influenceThreshold()) }}%) to place a token.
+          The region is yours once you lead by {{ influenceMajority() }} tokens.
+        </p>
+      }
     } @else {
       <p class="hint">Available during the Cyber Attack Phase.</p>
     }
@@ -66,7 +90,7 @@
     @if (cyberAttackStore.cyberAttackRejectionReason(); as reason) {
       <p class="rejection">{{ reason }}</p>
     }
-    @if (cyberAttackStore.cyberAttackResultMessage(); as message) {
+    @if (!cyberAttackStore.isCyberDieTumbling() && cyberAttackStore.cyberAttackResultMessage(); as message) {
       <p class="result">{{ message }}</p>
     }
   </div>
