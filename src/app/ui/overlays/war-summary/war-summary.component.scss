@@ -3,6 +3,10 @@
   margin: 20px 0;
 }
 
+.war-summary__scroll {
+  overflow-x: auto;
+}
+
 .war-summary__table {
   width: 100%;
   border-collapse: collapse;
@@ -36,6 +40,7 @@
 
   tbody th {
     font-weight: 500;
+    white-space: nowrap;
   }
 
   img {
@@ -44,6 +49,10 @@
     margin-right: 10px;
     object-fit: cover;
     vertical-align: -3px;
+  }
+
+  .war-summary__place {
+    font-weight: 700;
   }
 
   .is-winner {

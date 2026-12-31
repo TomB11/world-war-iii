@@ -40,7 +40,14 @@ export const AiPlaybackStore = signalStore(
   })),
   withMethods((store) => {
     const mapUiStore = inject(MapUiStore);
+
+    function isSkipped(playerId: string): boolean {
+      return store.isAllSkipped() || store.skippedPlayerId() === playerId;
+    }
+
     return {
+      /** Whether this player's moves are being played without showing them. */
+      isSkipped,
       setMapReady(isMapReady: boolean): void {
         patchState(store, { isMapReady });
       },
@@ -52,7 +59,7 @@ export const AiPlaybackStore = signalStore(
       },
       /** Shows a beat and returns how long to stay on it; 0 when the player skipped it. */
       show(beat: AiBeat): number {
-        if (store.isAllSkipped() || store.skippedPlayerId() === beat.playerId) {
+        if (isSkipped(beat.playerId)) {
           return 0;
         }
         patchState(store, { playerId: beat.playerId, caption: beat.caption });

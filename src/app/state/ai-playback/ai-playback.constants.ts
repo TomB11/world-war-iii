@@ -1,3 +1,5 @@
+import { CYBER_DIE_TUMBLE_MS } from '../cyber/cyber-roll.constants';
+
 /** How long each kind of moment of an AI turn stays on screen at normal speed. */
 export const AI_BEAT_MS = {
   /** The camera is on its way; nothing has happened yet. */
@@ -5,6 +7,7 @@ export const AI_BEAT_MS = {
   turnStart: 700,
   purchase: 1300,
   bonus: 1200,
+  cyberDie: CYBER_DIE_TUMBLE_MS,
   cyber: 1700,
   /** Long enough for the attackers to walk the whole arrow. */
   attack: 2000,

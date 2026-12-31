@@ -30,6 +30,7 @@ import { SoundToggleComponent } from '../../ui/shared/sound-toggle/sound-toggle.
 import { GameCoreStore } from '../../state/core/game-core.store';
 import { AiPlaybackStore } from '../../state/ai-playback/ai-playback.store';
 import { AiPlaybackComponent } from '../../ui/overlays/ai-playback/ai-playback.component';
+import { CyberRollComponent } from '../../ui/overlays/cyber-roll/cyber-roll.component';
 import { AiStore } from '../../state/ai/ai.store';
 import { MapUiStore } from '../../state/map/map-ui.store';
 import { AiTurnService } from '../../services/ai-turn.service';
@@ -62,6 +63,7 @@ import { FACTION_ACCENTS } from './faction-accents.constants';
     CombatBoardComponent,
     ToastHostComponent,
     AiPlaybackComponent,
+    CyberRollComponent,
     AiTurnSummaryComponent,
     RebelCapitalAlertComponent,
     SubmarineEncounterComponent,

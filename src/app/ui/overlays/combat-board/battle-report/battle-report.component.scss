@@ -32,9 +32,9 @@
 }
 
 .battle-report__flag {
-  width: 108px;
-  height: 70px;
-  object-fit: cover;
+  /* The flags differ in shape: only the height is given, so none is cut off. */
+  width: auto;
+  height: 96px;
   border-radius: 8px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
 }

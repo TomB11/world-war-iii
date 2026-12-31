@@ -1,5 +1,5 @@
 <div class="missile-result" role="status">
-  <p class="missile-result__text" [class]="'missile-result__text missile-result__text--' + result().outcome">
+  <p class="missile-result__text" [class]="'missile-result__text missile-result__text--' + result().outcome" [class.missile-result__text--waiting]="tumbling()">
     @switch (result().outcome) {
       @case ('intercepted') {
         {{ missileName() }} was on target, but the defender shot it down.
@@ -14,13 +14,25 @@
   </p>
   <div class="missile-result__dice">
     @if (result().attackRoll; as roll) {
-      <span class="missile-result__die" [class.missile-result__die--success]="roll <= needed()">{{ roll }}</span>
+      @for (missile of [result()]; track missile) {
+        <wwiii-die-cube
+          class="missile-result__die"
+          [class.missile-result__die--success]="!tumbling() && roll <= needed()"
+          [value]="roll"
+          [tumbleMs]="tumbleMs"
+        />
+      }
       <span class="missile-result__label">Missile die, needs {{ needed() }} or less</span>
     }
     @if (result().interceptRoll; as roll) {
-      <span class="missile-result__die" [class.missile-result__die--intercept]="result().outcome === 'intercepted'">{{
-        roll
-      }}</span>
+      @for (missile of [result()]; track missile) {
+        <wwiii-die-cube
+          class="missile-result__die"
+          [class.missile-result__die--intercept]="!tumbling() && result().outcome === 'intercepted'"
+          [value]="roll"
+          [tumbleMs]="tumbleMs"
+        />
+      }
       <span class="missile-result__label">Interception die</span>
     }
   </div>

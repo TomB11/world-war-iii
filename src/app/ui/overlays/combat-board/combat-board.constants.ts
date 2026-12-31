@@ -1,8 +1,8 @@
 /** Attack/Defense values a unit can have (PROJECT_RULES.md sections 9-14) — the fixed 5 columns of the combat board. */
 export const COMBAT_COLUMNS: readonly number[] = [1, 2, 3, 4, 5];
 
-/** How long a die tumbles through random faces before it lands. */
-export const TUMBLE_DURATION_MS = 650;
+/** How long a die tumbles before it lands. */
+export const TUMBLE_DURATION_MS = 850;
 
 /** Time for the shots of one volley to cross the field and land, once the dice are down. */
 export const VOLLEY_DURATION_MS = 850;
@@ -20,7 +20,7 @@ export const FINAL_BLOW_MS = 900;
 export const AUTOMATIC_CASUALTY_MS = 700;
 
 /** The same pause after a missile hit: long enough to read its dice, which disappear with the casualty. */
-export const AUTOMATIC_MISSILE_CASUALTY_MS = 2000;
+export const AUTOMATIC_MISSILE_CASUALTY_MS = 2800;
 
 /** How long the result of a finished missile strike stays up before the board returns to the battle. */
 export const MISSILE_RESULT_MS = 4500;

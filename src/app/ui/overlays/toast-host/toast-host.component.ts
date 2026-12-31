@@ -54,7 +54,9 @@ export class ToastHostComponent {
     let previousCyberResult: string | null = null;
     effect(() => {
       const value = this.cyberAttackStore.cyberAttackResultMessage();
-      if (value !== null && value !== previousCyberResult) {
+      // A roll's result is shown with its die (CyberRollComponent) and must not be given away before it lands.
+      const hasDie = untracked(this.cyberAttackStore.cyberRoll) !== null;
+      if (value !== null && value !== previousCyberResult && !hasDie) {
         this.push(value, this.cyberAttackStore.cyberAttackResultTone());
       }
       previousCyberResult = value;

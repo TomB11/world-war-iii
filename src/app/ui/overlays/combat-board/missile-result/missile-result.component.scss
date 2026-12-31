@@ -16,6 +16,10 @@
   font-size: 16px;
   font-weight: 700;
 
+  &--waiting {
+    visibility: hidden;
+  }
+
   &--hit {
     color: color-mix(in srgb, var(--wwiii-success) 60%, white);
   }
@@ -34,28 +38,19 @@
 }
 
 .missile-result__die {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  color: var(--wwiii-text);
-  font-size: 18px;
-  font-weight: 800;
-  background: var(--wwiii-bg);
-  border: 2px solid var(--wwiii-text-dim);
-  border-radius: 7px;
+  --size: 34px;
 
-  &--success {
-    background: var(--wwiii-success);
-    border-color: var(--wwiii-success);
-  }
+  margin: 5px;
+}
 
-  &--intercept {
-    color: var(--wwiii-bg);
-    background: var(--wwiii-accent);
-    border-color: var(--wwiii-accent);
-  }
+.missile-result__die--success {
+  --face: color-mix(in srgb, var(--wwiii-success) 55%, white);
+  --face-edge: var(--wwiii-success);
+}
+
+.missile-result__die--intercept {
+  --face: color-mix(in srgb, var(--wwiii-accent) 55%, white);
+  --face-edge: var(--wwiii-accent);
 }
 
 .missile-result__label {

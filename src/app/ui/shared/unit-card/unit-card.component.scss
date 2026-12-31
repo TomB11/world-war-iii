@@ -131,3 +131,32 @@
   color: var(--wwiii-text-dim);
   border-top: 1px solid var(--wwiii-border);
 }
+
+/* A phone: the name beside a small picture, whose flag already tells the faction. */
+@media (max-width: 760px), (max-height: 500px) {
+  .unit-card {
+    flex-direction: row;
+    width: auto;
+  }
+
+  .unit-card__frame {
+    flex: 0 0 auto;
+  }
+
+  .unit-card__flag {
+    right: 1px;
+    bottom: 1px;
+    width: 17px;
+    height: 11px;
+    border-radius: 2px;
+  }
+
+  .unit-card__label {
+    max-width: 60px;
+    text-align: left;
+  }
+
+  .unit-card__faction {
+    display: none;
+  }
+}

@@ -4,7 +4,13 @@
     <div class="panel__body">
       <div class="panel__meta">
         <h2>{{ r.name }}</h2>
-        <div class="meta-row">
+        @if (capitalOf(); as faction) {
+          <p class="capital">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 3 8l6 5 3-8 3 8 6-5-2 12Z" /><circle cx="3" cy="7" r="2" /><circle cx="12" cy="4.5" r="2" /><circle cx="21" cy="7" r="2" /></svg>
+            Capital of {{ faction.name }}
+          </p>
+        }
+        <div class="meta-row meta-row--owner">
           <span class="meta-label">Owner</span>
           <span class="meta-value">{{ ownerName() }}</span>
         </div>

@@ -1,0 +1,9 @@
+<div class="die" [style.--x.deg]="turn().x" [style.--y.deg]="turn().y" [style.animation-duration.ms]="tumbleMs()">
+  @for (side of sides; track side.value) {
+    <div [class]="'die__side die__side--' + side.value">
+      @for (pip of side.pips; track pip) {
+        <span [class]="'die__pip die__pip--' + pip"></span>
+      }
+    </div>
+  }
+</div>

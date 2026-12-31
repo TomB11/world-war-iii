@@ -42,6 +42,12 @@ export class RegionInfoPanelComponent {
   protected readonly region = this.mapUiStore.selectedRegion;
   protected readonly seaZone = this.mapUiStore.selectedSeaZone;
 
+  /** The faction that has its capital here, whoever holds it now. */
+  protected readonly capitalOf = computed(() => {
+    const regionId = this.region()?.id;
+    return Object.values(this.gameCoreStore.factions()).find(({ capitalRegionId }) => capitalRegionId === regionId) ?? null;
+  });
+
   protected close(): void {
     this.mapUiStore.setSelected(null);
   }

@@ -210,3 +210,53 @@ button.unit__buy {
     box-shadow: none;
   }
 }
+
+/* A phone: the title and the satisfaction on one line, smaller cards below. */
+@media (max-width: 760px), (max-height: 500px) {
+  .shop__header {
+    gap: 6px 10px;
+    margin-bottom: 6px;
+  }
+
+  .reserve {
+    order: 1;
+    width: 100%;
+  }
+
+  .spending {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .spending__hint,
+  .spending__amount {
+    display: none;
+  }
+
+  button.spending__btn {
+    padding: 0 8px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  button.unit__select {
+    width: 72px;
+    gap: 2px;
+    padding: 4px 2px;
+  }
+
+  .unit__select wwiii-unit-icon {
+    max-width: 40px;
+    max-height: 40px;
+  }
+
+  .unit__name {
+    min-height: 24px;
+    font-size: 11px;
+    line-height: 12px;
+  }
+
+  .unit__cost {
+    font-size: 15px;
+  }
+}

@@ -6,18 +6,19 @@
     [class.combat-board__unit--fx-hit]="outcomeFx() === 'hit'"
     [class.combat-board__unit--fx-miss]="outcomeFx() === 'miss'"
     [disabled]="!clickable()"
-    [title]="unitName()"
+    [title]="title()"
     (click)="unitClick.emit()"
   >
     <wwiii-unit-icon [unitId]="unitId()" [ownerId]="ownerId()" [color]="color()" [size]="size()" />
-    @if (rollInfo(); as roll) {
-      <span
+    @for (roll of rolls(); track roll) {
+      <wwiii-die-cube
         class="combat-board__roll"
         [class.combat-board__roll--hit]="!rolling() && roll.hit"
-        [class.combat-board__roll--rolling]="rolling()"
+        [class.combat-board__roll--miss]="!rolling() && !roll.hit"
         [class.combat-board__roll--pop]="rollJustLanded()"
-        >{{ rolling() ? shownValue() : roll.roll }}</span
-      >
+        [value]="roll.roll"
+        [tumbleMs]="tumbleMs"
+      />
     }
     @if (outcomeFx() === 'hit') {
       <span class="combat-board__burst" aria-hidden="true"></span>
@@ -32,14 +33,5 @@
 } @else {
   <span class="combat-board__casualty" [title]="unitName() + ' (casualty)'">
     <wwiii-unit-icon [unitId]="unitId()" [ownerId]="ownerId()" [color]="color()" [size]="size()" />
-    @if (rollInfo(); as roll) {
-      <span
-        class="combat-board__roll"
-        [class.combat-board__roll--hit]="!rolling() && roll.hit"
-        [class.combat-board__roll--rolling]="rolling()"
-        [class.combat-board__roll--pop]="rollJustLanded()"
-        >{{ rolling() ? shownValue() : roll.roll }}</span
-      >
-    }
   </span>
 }

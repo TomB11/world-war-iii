@@ -42,6 +42,7 @@ import { TerritoryRenderer } from './ambience/territory-renderer';
 import { drawWavingFlag } from './ambient-map-animation';
 import { wideFlagOf } from './flag-picture';
 import { BorderRenderer } from './borders/border-renderer';
+import { drawCapitalMarker } from './capitals/capital-marker-renderer';
 import { drawVictoryStarOverview, drawVictoryStars } from './victory-stars/victory-star-renderer';
 import { battleFront } from './figures/battle-front.util';
 import { ColumnRenderer } from './figures/column-renderer';
@@ -364,10 +365,13 @@ export class MapRenderer {
     const moveTargets = params.draggingUnit?.moveDestinations ?? [];
     const attackTargets = params.draggingUnit?.attackTargets ?? [];
     const detail = unitDetailAt(view.scale);
+    const capitalIds = new Set(Object.values(params.factions).map(({ capitalRegionId }) => capitalRegionId));
+    const isCard = ({ id }: Region): boolean =>
+      detail === 'token' && params.unitPanelsVisible && id !== params.expandedLocationId;
     const standingUnits = (locationId: string): readonly UnitInstance[] =>
       (params.unitsByRegion[locationId] ?? []).filter((unit) => !movingUnitIds.has(unit.id));
     for (const region of params.regions.filter(({ position }) => isInSight(position))) {
-      const asCard = detail === 'token' && params.unitPanelsVisible && region.id !== params.expandedLocationId;
+      const asCard = isCard(region);
       const isSelected = region.id === params.selectedId;
       const isNeighbor = params.neighborIds.includes(region.id);
       const isHovered = region.id === params.hoveredId;
@@ -405,6 +409,10 @@ export class MapRenderer {
       } else {
         this.drawUnits(params, region.id, standingUnits(region.id), detail);
       }
+    }
+    // On top of the neighbors' flags, which stand close together from afar.
+    for (const region of params.regions.filter(({ id, position }) => capitalIds.has(id) && isInSight(position))) {
+      drawCapitalMarker(context, this.geometry.flagRect(region, isCard(region)), view.scale);
     }
 
     const loadTargets = params.draggingUnit?.loadTargets;

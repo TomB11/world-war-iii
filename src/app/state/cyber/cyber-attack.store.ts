@@ -5,7 +5,9 @@ import { HackCommand } from '../../engine/commands/hack.command';
 import { PoliticalInfluenceCommand } from '../../engine/commands/political-influence.command';
 import { UpgradeHackLevelCommand } from '../../engine/commands/upgrade-hack-level.command';
 import { Command } from '../../interfaces/command';
-import { GameEngineEvent } from '../../interfaces/game-events';
+import { CyberRoll } from '../../interfaces/cyber-roll';
+import { AiFreeCyberAttackResolvedEvent, GameEngineEvent, HackResolvedEvent } from '../../interfaces/game-events';
+import { winningRolls } from '../../core/utils/winning-rolls.util';
 import { GameCoreStore } from '../core/game-core.store';
 import { MapUiStore } from '../map/map-ui.store';
 import { clearsAllRejectionBanners } from '../shared/rejection-event-routing';
@@ -14,12 +16,18 @@ interface CyberAttackSlice {
   readonly cyberAttackRejectionReason: string | null;
   readonly cyberAttackResultMessage: string | null;
   readonly cyberAttackResultTone: 'info' | 'warning';
+  /** The die of the latest Hack or Political Influence this phase. */
+  readonly cyberRoll: CyberRoll | null;
+  /** That die is still tumbling on screen, so its result must not be given away yet. */
+  readonly isCyberDieTumbling: boolean;
 }
 
 const initialState: CyberAttackSlice = {
   cyberAttackRejectionReason: null,
   cyberAttackResultMessage: null,
   cyberAttackResultTone: 'info',
+  cyberRoll: null,
+  isCyberDieTumbling: false,
 };
 
 const rules = new RulesEngine();
@@ -50,42 +58,96 @@ export const CyberAttackStore = signalStore(
       handleEvents(events);
     }
 
+    /** "rolled 4, needed 1–3": what the die showed and what would have been enough. */
+    function describeRoll(roll: number, highestWinning: number | undefined): string {
+      return highestWinning === undefined ? `rolled ${roll}` : `rolled ${roll}, needed ${winningRolls(highestWinning)}`;
+    }
+
+    let rollCount = 0;
+
+    function showRoll(playerId: string, action: string, roll: number, highestWinning: number | undefined, succeeded: boolean, outcome: string): void {
+      const cyberRoll: CyberRoll = {
+        id: ++rollCount,
+        playerId,
+        title: `${playerName(playerId)} ${action}`,
+        roll,
+        needed: highestWinning === undefined ? null : winningRolls(highestWinning),
+        succeeded,
+        outcome,
+      };
+      patchState(store, { cyberRoll, isCyberDieTumbling: true });
+    }
+
+    function showHackRoll(event: HackResolvedEvent | AiFreeCyberAttackResolvedEvent): void {
+      const target = gameCoreStore.state()?.players.find(({ id }) => id === event.targetPlayerId);
+      const outcome = event.succeeded ? `Stole ${event.moneyStolen} money.` : 'Nothing was stolen.';
+      showRoll(event.playerId, `hacks ${playerName(event.targetPlayerId)}`, event.attackRoll, target?.hackLevel, event.succeeded, outcome);
+    }
+
+    function playerName(playerId: string): string {
+      return gameCoreStore.state()?.players.find(({ id }) => id === playerId)?.displayName ?? playerId;
+    }
+
     function handleEvents(events: readonly GameEngineEvent[]): void {
       for (const event of events) {
         switch (event.type) {
           case 'CyberAttackRejected':
             patchState(store, { cyberAttackRejectionReason: event.reason });
             break;
-          case 'HackResolved':
+          case 'HackResolved': {
+            const target = gameCoreStore.state()?.players.find(({ id }) => id === event.targetPlayerId);
+            const roll = describeRoll(event.attackRoll, target?.hackLevel);
             patchState(store, {
               cyberAttackRejectionReason: null,
               cyberAttackResultTone: 'info',
               cyberAttackResultMessage: event.succeeded
-                ? `Hack succeeded (rolled ${event.attackRoll}) — stole ${event.moneyStolen} money.`
-                : `Hack failed (rolled ${event.attackRoll}).`,
+                ? `Hack succeeded (${roll}) — stole ${event.moneyStolen} money.`
+                : `Hack failed (${roll}).`,
             });
+            showHackRoll(event);
             break;
-          case 'PoliticalInfluenceResolved':
+          }
+          case 'AiFreeCyberAttackResolved':
+            showHackRoll(event);
+            break;
+          case 'PoliticalInfluenceResolved': {
+            const roll = describeRoll(event.roll, gameCoreStore.economyConfig()?.politicalInfluenceThreshold);
             patchState(store, {
               cyberAttackRejectionReason: null,
               cyberAttackResultTone: event.succeeded ? 'info' : 'warning',
               cyberAttackResultMessage: !event.succeeded
-                ? `Political Influence failed (rolled ${event.roll}).`
+                ? `Political Influence failed (${roll}).`
                 : event.capturedRegion
-                  ? `Political Influence succeeded (rolled ${event.roll}) — region captured!`
-                  : `Political Influence succeeded (rolled ${event.roll}) — token placed.`,
+                  ? `Political Influence succeeded (${roll}) — region captured!`
+                  : `Political Influence succeeded (${roll}) — token placed.`,
             });
+            showRoll(
+              event.playerId,
+              `seeks influence in ${gameCoreStore.regions()[event.regionId]?.name ?? event.regionId}`,
+              event.roll,
+              gameCoreStore.economyConfig()?.politicalInfluenceThreshold,
+              event.succeeded,
+              !event.succeeded ? 'No token was placed.' : event.capturedRegion ? 'The region is captured!' : 'A token is placed.',
+            );
             break;
+          }
           case 'HackLevelUpgraded':
             patchState(store, {
               cyberAttackRejectionReason: null,
               cyberAttackResultTone: 'info',
               cyberAttackResultMessage: `Hack Level upgraded to ${event.hackLevel}.`,
+              cyberRoll: null,
+              isCyberDieTumbling: false,
             });
             break;
           case 'PhaseAdvanced':
           case 'TurnEnded':
-            patchState(store, { cyberAttackRejectionReason: null, cyberAttackResultMessage: null });
+            patchState(store, {
+              cyberAttackRejectionReason: null,
+              cyberAttackResultMessage: null,
+              cyberRoll: null,
+              isCyberDieTumbling: false,
+            });
             break;
           default:
             if (clearsAllRejectionBanners(event)) {
@@ -115,6 +177,10 @@ export const CyberAttackStore = signalStore(
       /** For a new or loaded game: forgets everything about the previous one. */
       reset(): void {
         patchState(store, initialState);
+      },
+      /** The die on screen came to rest: its result may be shown everywhere. */
+      settleCyberDie(): void {
+        patchState(store, { isCyberDieTumbling: false });
       },
       /**
        * Arms a click-to-hack: the map highlights the capital of every hostile,

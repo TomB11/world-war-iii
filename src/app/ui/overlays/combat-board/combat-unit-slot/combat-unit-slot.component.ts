@@ -1,23 +1,23 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
-import { DICE_SIDES } from '../../../../engine/constants/dice.constants';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { CombatDieRoll } from '../../../../models/region-combat.model';
 import { prefersReducedMotion } from '../../../../core/utils/reduced-motion.util';
 import { TUMBLE_DURATION_MS } from '../combat-board.constants';
+import { DieCubeComponent } from '../../../shared/die-cube/die-cube.component';
 import { UnitIconComponent } from '../../../shared/unit-icon/unit-icon.component';
 
 /**
- * One unit's icon + optional die-roll badge on the combat board — one of
+ * One unit's icon + the die it rolled on the combat board — one of
  * three shapes: a clickable "pick this one as a casualty" button
  * (still-alive units), an inert casualty slot (dead units, shown smaller and
  * grayscale via CSS), or an armed-missile placeholder (pulsing glow, no
- * roll badge, awaiting FireMissileCommand). Shared by both attacker/defender
+ * die, awaiting FireMissileCommand). Shared by both attacker/defender
  * columns' live/casualty rows and the armed-missile slot — previously five
  * near-identical blocks in CombatBoardComponent's template.
  */
 @Component({
   selector: 'wwiii-combat-unit-slot',
   standalone: true,
-  imports: [UnitIconComponent],
+  imports: [DieCubeComponent, UnitIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './combat-unit-slot.component.html',
   styleUrl: './combat-unit-slot.component.scss',
@@ -38,17 +38,24 @@ export class CombatUnitSlotComponent {
 
   readonly unitClick = output<void>();
 
-  /** Briefly true right after a fresh roll lands, driving a one-shot "pop" on the roll badge (CombatDieRoll is a new object every round, even when a unit rolls the same number twice, so reference inequality alone marks a new roll — see constructor). */
+  /** Briefly true right after a fresh roll lands, driving a one-shot "pop" on the die (CombatDieRoll is a new object every round, even when a unit rolls the same number twice, so reference inequality alone marks a new roll — see constructor). */
   protected readonly rollJustLanded = signal(false);
-  /** True while the die is still tumbling through random faces, before it settles on the real result. */
+  /** True while the die is still tumbling, before it settles on its result. */
   protected readonly rolling = signal(false);
-  /** The face currently shown on the badge: a random one while tumbling, the real result once landed. */
-  protected readonly shownValue = signal(1);
+  /** At most one; a list, so that every roll gets a fresh die to throw. */
+  protected readonly rolls = computed(() => {
+    const roll = this.rollInfo();
+    return roll ? [roll] : [];
+  });
+  protected readonly tumbleMs = TUMBLE_DURATION_MS;
+  protected readonly title = computed(() => {
+    const roll = this.rollInfo();
+    return roll && !this.rolling() ? `${this.unitName()}: rolled ${roll.roll}, ${roll.hit ? 'hit' : 'miss'}` : this.unitName();
+  });
   /** One-shot hit/miss effect on the whole slot, set the moment the die lands and cleared after it plays. */
   protected readonly outcomeFx = signal<'hit' | 'miss' | null>(null);
   private lastRollInfo: CombatDieRoll | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
-  private tumbleInterval: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.clearTimers());
@@ -61,13 +68,12 @@ export class CombatUnitSlotComponent {
     });
   }
 
-  /** Purely cosmetic: random faces never touch game state, the real (seeded) result is always what lands. */
+  /** Purely cosmetic: the result is already known, the die only takes its time to show it. */
   private playRoll(roll: CombatDieRoll): void {
     this.clearTimers();
     const land = (): void => {
       this.clearTimers();
       this.rolling.set(false);
-      this.shownValue.set(roll.roll);
       this.rollJustLanded.set(true);
       this.outcomeFx.set(roll.hit ? 'hit' : 'miss');
       this.timers.push(setTimeout(() => this.rollJustLanded.set(false), 420));
@@ -80,7 +86,6 @@ export class CombatUnitSlotComponent {
     this.rolling.set(true);
     this.rollJustLanded.set(false);
     this.outcomeFx.set(null);
-    this.tumbleInterval = setInterval(() => this.shownValue.set(1 + Math.floor(Math.random() * DICE_SIDES)), 70);
     this.timers.push(setTimeout(land, TUMBLE_DURATION_MS));
   }
 
@@ -89,9 +94,5 @@ export class CombatUnitSlotComponent {
       clearTimeout(timer);
     }
     this.timers = [];
-    if (this.tumbleInterval !== null) {
-      clearInterval(this.tumbleInterval);
-      this.tumbleInterval = null;
-    }
   }
 }

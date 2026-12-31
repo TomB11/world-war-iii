@@ -62,7 +62,35 @@ describe('CyberAttackStore', () => {
     cyberAttackStore.hack('p1', 'p2');
 
     expect(cyberAttackStore.cyberAttackRejectionReason()).toBeNull();
-    expect(cyberAttackStore.cyberAttackResultMessage()).toMatch(/^Hack (succeeded|failed)/);
+    expect(cyberAttackStore.cyberAttackResultMessage()).toMatch(/^Hack (succeeded|failed) \(rolled \d, needed 1–6\)/);
+  });
+
+  it('shows the die of a hack until the phase ends, holding its result back while it tumbles', async () => {
+    const { cyberAttackStore, gameCoreStore } = setup();
+    await gameCoreStore.initialize();
+
+    cyberAttackStore.hack('p1', 'p2');
+
+    expect(cyberAttackStore.cyberRoll()).toEqual(jasmine.objectContaining({ playerId: 'p1', needed: '1–6', succeeded: true }));
+    expect(cyberAttackStore.isCyberDieTumbling()).toBeTrue();
+
+    cyberAttackStore.settleCyberDie();
+    expect(cyberAttackStore.isCyberDieTumbling()).toBeFalse();
+
+    cyberAttackStore.reactToEvents([{ type: 'PhaseAdvanced', phase: 'attackMoves' }]);
+    expect(cyberAttackStore.cyberRoll()).toBeNull();
+  });
+
+  it("shows the die of an AI's free hack without a result message of its own", async () => {
+    const { cyberAttackStore, gameCoreStore } = setup();
+    await gameCoreStore.initialize();
+
+    cyberAttackStore.reactToEvents([
+      { type: 'AiFreeCyberAttackResolved', playerId: 'p2', targetPlayerId: 'p1', attackRoll: 5, succeeded: false, moneyStolen: 0 },
+    ]);
+
+    expect(cyberAttackStore.cyberRoll()).toEqual(jasmine.objectContaining({ roll: 5, succeeded: false }));
+    expect(cyberAttackStore.cyberAttackResultMessage()).toBeNull();
   });
 
   it('upgradeHackLevel succeeds and sets a result message', async () => {
@@ -99,6 +127,7 @@ describe('CyberAttackStore', () => {
     ]);
 
     expect(cyberAttackStore.cyberAttackResultTone()).toBe('warning');
+    expect(cyberAttackStore.cyberAttackResultMessage()).toBe('Political Influence failed (rolled 6, needed 1–3).');
   });
 
   it('armHack highlights only hostile capitals and toggles off on a second call', async () => {

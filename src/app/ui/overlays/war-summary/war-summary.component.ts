@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { SYNTHETIC_OWNER_NAMES } from '../../../core/constants/synthetic-owner-ids.constants';
 import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
+import { finalStandings } from '../../../engine/final-standings';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { VictoryStore } from '../../../state/victory/victory.store';
 
-/** The war in numbers: each faction's regions and losses, and the largest battle. */
+/** The war in numbers: each faction's final place, regions, money and losses, and the largest battle. */
 @Component({
   selector: 'wwiii-war-summary',
   standalone: true,
@@ -18,7 +19,7 @@ export class WarSummaryComponent {
 
   protected readonly turnNumber = computed(() => this.gameCoreStore.state()?.turnNumber ?? 0);
 
-  /** Victors first, then by how much land each faction holds. */
+  /** Best overall score first. */
   protected readonly rows = computed(() => {
     const state = this.gameCoreStore.state();
     if (!state) {
@@ -26,17 +27,14 @@ export class WarSummaryComponent {
     }
     const { regionsTaken, unitsLost } = state.warRecord;
     const winnerIds = this.victoryStore.winnerIds();
-    return state.players
-      .map(({ id }) => ({
-        id,
-        name: this.ownerName(id),
-        flagPath: getOwnerFlagPath(id),
-        isWinner: winnerIds.includes(id),
-        regionsHeld: Object.values(state.regions).filter(({ ownerId }) => ownerId === id).length,
-        regionsTaken: regionsTaken[id] ?? 0,
-        unitsLost: unitsLost[id] ?? 0,
-      }))
-      .sort((a, b) => Number(b.isWinner) - Number(a.isWinner) || b.regionsHeld - a.regionsHeld);
+    return finalStandings(state, this.gameCoreStore.factions()).map((standing) => ({
+      ...standing,
+      name: this.ownerName(standing.playerId),
+      flagPath: getOwnerFlagPath(standing.playerId),
+      isWinner: winnerIds.includes(standing.playerId),
+      regionsTaken: regionsTaken[standing.playerId] ?? 0,
+      unitsLost: unitsLost[standing.playerId] ?? 0,
+    }));
   });
 
   protected readonly largestBattle = computed(() => {
