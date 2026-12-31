@@ -44,4 +44,21 @@ describe('HackCommand', () => {
     expect(result.events[0]?.type).toBe('HackResolved');
     expect(result.state.players.find((p) => p.id === 'p1')?.hasUsedCyberAttackThisTurn).toBe(true);
   });
+
+  it("succeeds on the attacker's own Hack Level or less, whatever the target's level", () => {
+    for (let seed = 1; seed <= 100; seed += 1) {
+      const state = testState({
+        phase: 'cyberAttack',
+        activePlayerId: 'p1',
+        players: [player({ id: 'p1', treasury: 10, hackLevel: 3 }), player({ id: 'p2', treasury: 10, hackLevel: 1 })],
+        randomSeed: seed,
+      });
+      const [event] = new HackCommand('p1', 'p2', TEST_ECONOMY_CONFIG, {}).execute(state).events;
+      if (event?.type !== 'HackResolved') {
+        fail(`expected HackResolved, got ${event?.type}`);
+        return;
+      }
+      expect(event.succeeded).toBe(event.attackRoll <= 3);
+    }
+  });
 });

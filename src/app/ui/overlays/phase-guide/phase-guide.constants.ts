@@ -53,7 +53,7 @@ export const PHASE_GUIDES: Readonly<Record<GamePhase, PhaseGuideEntry>> = {
         image: 'assets/guide/cyber-attack-hack.jpg',
         alt: 'Enemy region marked green as a hacking target',
         title: 'Hack an enemy',
-        text: 'Click a green enemy region. Roll its owner’s hack level or less to steal money. The panel shows the numbers you need.',
+        text: 'Click a green enemy region. Roll your own hack level or less, then two more dice decide how much you steal. Raising your level makes every later hack easier.',
       },
       {
         image: 'assets/guide/cyber-attack-influence.jpg',

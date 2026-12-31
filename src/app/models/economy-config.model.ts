@@ -48,6 +48,8 @@ export interface EconomyConfig {
   readonly hackLevelUpgradeCost: number;
   /** Hack Level cannot be raised past this (PROJECT_RULES.md section 6). */
   readonly hackLevelMax: number;
+  /** How many d6 a successful hack rolls for the money it steals (PROJECT_RULES.md section 6). */
+  readonly hackLootDice: number;
   /** Treasury cost to convert one Infantry unit into an Airborne variant (PROJECT_RULES.md section 20). */
   readonly infantryAirborneUpgradeCost: number;
 }

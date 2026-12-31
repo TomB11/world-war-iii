@@ -32,7 +32,7 @@
           <span class="action-btn__icon">&gt;_</span>
           <span class="action-btn__label">
             Hack
-            <small>{{ commonHackLevel() === null ? 'Roll depends on target' : 'Roll ' + winningRolls(commonHackLevel() ?? 0) }}</small>
+            <small>Roll {{ winningRolls(player.hackLevel) }}</small>
           </span>
           <span class="action-btn__cost"><wwiii-bitcoin-icon /> {{ cost() }}</span>
         </button>
@@ -57,7 +57,12 @@
           (click)="attemptUpgradeHackLevel(player.id)"
         >
           <span class="action-btn__icon">▲</span>
-          <span class="action-btn__label">Raise hack level</span>
+          <span class="action-btn__label">
+            Raise hack level
+            @if (player.hackLevel < hackLevelMax()) {
+              <small>Then hack with {{ winningRolls(player.hackLevel + 1) }}</small>
+            }
+          </span>
           <span class="action-btn__cost"><wwiii-bitcoin-icon /> {{ hackUpgradeCost() }}</span>
         </button>
       </div>
@@ -65,18 +70,11 @@
       @if (armedHint(); as hint) {
         <p class="armed-hint">{{ hint }}</p>
       }
-      @if (armedKind() === 'hack' && hackTargets().length > 0) {
-        <p class="odds">To succeed, roll the target's hack level or less:</p>
-        <ul class="odds-list">
-          @for (target of hackTargets(); track target.id) {
-            <li>
-              <img [src]="target.flagPath" alt="" />
-              {{ target.name }}
-              <strong>{{ winningRolls(target.hackLevel) }}</strong>
-              ({{ winChancePercent(target.hackLevel) }}%)
-            </li>
-          }
-        </ul>
+      @if (armedKind() === 'hack') {
+        <p class="odds">
+          Roll your hack level or less to steal money: <strong>{{ winningRolls(player.hackLevel) }}</strong> ({{ winChancePercent(player.hackLevel) }}%).
+          {{ hackLootDice() }} more dice decide how much.
+        </p>
       } @else if (armedKind() === 'influence') {
         <p class="odds">
           Roll <strong>{{ winningRolls(influenceThreshold()) }}</strong> ({{ winChancePercent(influenceThreshold()) }}%) to place a token.

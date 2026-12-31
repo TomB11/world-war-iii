@@ -144,7 +144,11 @@ export const AiStore = signalStore(
       },
       /** Solo Command Mode only. A bonus hack outside the normal Cyber Attack cost/slot (Threat Track / Nightmare difficulty). */
       freeCyberAttack(playerId: string, targetPlayerId: string): void {
-        dispatchAndHandle(new AiFreeCyberAttackCommand(playerId, targetPlayerId, rules));
+        const economyConfig = gameCoreStore.economyConfig();
+        if (!economyConfig) {
+          return;
+        }
+        dispatchAndHandle(new AiFreeCyberAttackCommand(playerId, targetPlayerId, economyConfig, rules));
       },
       /** Solo Command Mode only. Resolves a Sabotage action against targetPlayerId, using targetRegionId (its richest region) for the "block one region's factory" effect. */
       aiSabotage(playerId: string, targetPlayerId: string, targetRegionId: string): void {

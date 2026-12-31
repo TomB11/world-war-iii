@@ -35,6 +35,7 @@ export interface AiPurchasePlan {
 
 export type AiCyberPlan =
   | { readonly action: 'hack'; readonly targetPlayerId: string }
+  | { readonly action: 'upgradeHackLevel' }
   | { readonly action: 'influence'; readonly targetRegionId: string }
   | { readonly action: 'sabotage'; readonly targetPlayerId: string; readonly targetRegionId: string };
 

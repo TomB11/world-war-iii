@@ -9,9 +9,9 @@ import { resolveHack } from './shared/hack-resolution';
 /**
  * Hacking (PROJECT_RULES.md section 6): during the Cyber Attack Phase,
  * spend economyConfig.cyberAttackCost (flat, regardless of outcome) to
- * roll a d6 against the target player's Hack Level. On a roll <= their
- * Hack Level, the hack succeeds: the target rolls a d6 too, and that many
- * money transfers from their treasury to the attacker's (clamped to what
+ * roll a d6 against the attacker's own Hack Level. On a roll <= that
+ * level, the hack succeeds: economyConfig.hackLootDice more d6 are
+ * rolled, and their sum transfers from their treasury to the attacker's (clamped to what
  * the target actually has).
  */
 export class HackCommand implements Command {
@@ -59,7 +59,7 @@ export class HackCommand implements Command {
       return reject(`Not enough treasury (have ${attacker.treasury}, need ${this.economyConfig.cyberAttackCost})`);
     }
 
-    const resolution = resolveHack(state.randomSeed, target.hackLevel, target.treasury);
+    const resolution = resolveHack(state.randomSeed, attacker.hackLevel, target.treasury, this.economyConfig.hackLootDice);
 
     const cost = this.economyConfig.cyberAttackCost;
     const nextPlayers = state.players.map((candidate) => {

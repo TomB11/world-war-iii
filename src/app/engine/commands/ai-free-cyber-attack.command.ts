@@ -1,6 +1,7 @@
 import { Command, CommandResult } from '../../interfaces/command';
 import { GameState } from '../../models/game-state.model';
 import { GameEngineEvent } from '../../interfaces/game-events';
+import { EconomyConfig } from '../../models/economy-config.model';
 import { RulesEngine } from '../rules-engine';
 import { resolveHack } from './shared/hack-resolution';
 
@@ -18,6 +19,7 @@ export class AiFreeCyberAttackCommand implements Command {
   constructor(
     private readonly playerId: string,
     private readonly targetPlayerId: string,
+    private readonly economyConfig: EconomyConfig,
     private readonly rules: RulesEngine = new RulesEngine(),
   ) {}
 
@@ -25,12 +27,13 @@ export class AiFreeCyberAttackCommand implements Command {
     if (this.playerId === this.targetPlayerId) {
       return { state, events: [] };
     }
+    const attacker = this.rules.getPlayer(state, this.playerId);
     const target = this.rules.getPlayer(state, this.targetPlayerId);
-    if (!target || !this.rules.getPlayer(state, this.playerId)) {
+    if (!attacker || !target) {
       return { state, events: [] };
     }
 
-    const resolution = resolveHack(state.randomSeed, target.hackLevel, target.treasury);
+    const resolution = resolveHack(state.randomSeed, attacker.hackLevel, target.treasury, this.economyConfig.hackLootDice);
 
     const nextPlayers = state.players.map((candidate) => {
       if (candidate.id === this.playerId) {

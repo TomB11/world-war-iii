@@ -19,25 +19,32 @@ function rivalsOf(context: AiContext): readonly PlayerState[] {
   );
 }
 
-/** Money a hack against this rival brings in on average, before its price. */
-export function expectedLoot(rival: PlayerState): number {
-  let average = 0;
-  for (let roll = 1; roll <= DICE_SIDES; roll += 1) {
-    average += Math.min(roll, rival.treasury) / DICE_SIDES;
-  }
-  return average * Math.min(1, rival.hackLevel / DICE_SIDES);
+/** Money a hack brings in on average, before its price: the hacker's level decides whether it works, the rival's wealth how much there is to take. */
+export function expectedLoot(hackLevel: number, rival: PlayerState, lootDice: number): number {
+  return averageLoot(rival.treasury, lootDice, 0) * Math.min(1, hackLevel / DICE_SIDES);
 }
 
-/** The rival a hack is expected to take the most from — wealth and weak security both count. */
+/** Average sum of the dice still to be rolled on top of `rolled`, never more than the treasury holds. */
+function averageLoot(treasury: number, diceLeft: number, rolled: number): number {
+  if (diceLeft === 0) {
+    return Math.min(rolled, treasury);
+  }
+  let average = 0;
+  for (let roll = 1; roll <= DICE_SIDES; roll += 1) {
+    average += averageLoot(treasury, diceLeft - 1, rolled + roll) / DICE_SIDES;
+  }
+  return average;
+}
+
+/** The richest rival: a hack is equally likely to work against each of them. */
 export function pickHackTarget(context: AiContext): string | null {
-  let best: { id: string; loot: number } | null = null;
+  let richest: PlayerState | null = null;
   for (const rival of rivalsOf(context)) {
-    const loot = expectedLoot(rival);
-    if (!best || loot > best.loot) {
-      best = { id: rival.id, loot };
+    if (!richest || rival.treasury > richest.treasury) {
+      richest = rival;
     }
   }
-  return best?.id ?? null;
+  return richest?.id ?? null;
 }
 
 /** The enemy region a free missile hurts most: worth a lot and actually holding units to hit. */
@@ -73,11 +80,11 @@ export function planCyberAction(context: AiContext): AiCyberPlan | null {
   const hackTargetId = pickHackTarget(context);
   const hackTarget = rivalsOf(context).find((rival) => rival.id === hackTargetId);
   if (hackTarget) {
-    const loot = expectedLoot(hackTarget) * (1 + context.strategy.cyber.stolenMoneyDenialFactor);
-    options.push({
-      plan: { action: 'hack', targetPlayerId: hackTarget.id },
-      value: loot * context.doctrine.cyberWeight * misjudgement(context, `hack:${hackTarget.id}`) - price,
-    });
+    const hackLevel = context.rules.getPlayer(context.state, context.playerId)?.hackLevel ?? 0;
+    options.push(
+      { plan: { action: 'hack', targetPlayerId: hackTarget.id }, value: hackValue(context, hackLevel, hackTarget) },
+      { plan: { action: 'upgradeHackLevel' }, value: hackUpgradeValue(context, hackTarget) },
+    );
   }
   const sabotage = context.canSabotage ? bestSabotage(context) : null;
   if (sabotage) {
@@ -88,6 +95,31 @@ export function planCyberAction(context: AiContext): AiCyberPlan | null {
     null,
   );
   return best?.plan ?? null;
+}
+
+/** What one hack at this level is worth, its price already paid. */
+function hackValue(context: AiContext, hackLevel: number, target: PlayerState): number {
+  const { economyConfig, strategy, doctrine } = context;
+  const loot = expectedLoot(hackLevel, target, economyConfig.hackLootDice) * (1 + strategy.cyber.stolenMoneyDenialFactor);
+  return loot * doctrine.cyberWeight * misjudgement(context, `hack:${target.id}`) - economyConfig.cyberAttackCost;
+}
+
+/**
+ * What the next Hack Level is worth as a step towards the highest one: the
+ * extra profit of the hacks to come, less everything the way there costs,
+ * spread over its steps. Units were bought before this phase, so it is only
+ * ever paid from what they left over.
+ */
+function hackUpgradeValue(context: AiContext, target: PlayerState): number {
+  const { economyConfig, strategy, rules, state, playerId } = context;
+  const player = rules.getPlayer(state, playerId);
+  const steps = economyConfig.hackLevelMax - (player?.hackLevel ?? economyConfig.hackLevelMax);
+  if (!player || steps <= 0 || player.treasury < economyConfig.hackLevelUpgradeCost) {
+    return 0;
+  }
+  const profitAt = (hackLevel: number): number => Math.max(0, hackValue(context, hackLevel, target));
+  const extraProfit = profitAt(economyConfig.hackLevelMax) - profitAt(player.hackLevel);
+  return (extraProfit * strategy.cyber.hackUpgradeHorizonTurns) / steps - economyConfig.hackLevelUpgradeCost;
 }
 
 /**

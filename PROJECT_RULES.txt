@@ -178,14 +178,16 @@ round (AdvancePhaseCommand) — not just documented behavior.
 ## HACKING
 
 Target an enemy player, then roll a d6. If the roll is less than or equal
-to the target's Hack Level (tracked per player, starts at 1), the attempt
-succeeds: the target rolls a d6 too, and that many money transfers
-straight from their treasury to the attacker's (clamped to whatever the
-target actually has — you can never take more than they own).
+to your own Hack Level (tracked per player, starts at 1), the attempt
+succeeds: economyConfig.hackLootDice more d6 are rolled (2 by default), and
+their sum transfers straight from the target's treasury to the attacker's
+(clamped to whatever the target actually has — you can never take more than they own). The target's Hack
+Level plays no part: a high level makes your own hacks easier, it neither
+protects you nor exposes you.
 
 The cyber attack panel shows, before anything is paid, which rolls succeed and
-how likely they are: against every rival for Hacking, and the one threshold for
-Political Influence. The result message repeats the roll and what was needed.
+how likely they are, for Hacking and for Political Influence. The result
+message repeats the roll and what was needed.
 The die itself is thrown on screen, for the player and for every AI faction whose
 turn is being watched, and its result is told only once it has landed.
 
@@ -1099,7 +1101,9 @@ highest difficulty, Nightmare (data/ai-difficulty.json "threatTrackEnabled",
   That value fades once a place is covered, so the army spreads out.
 - Cyber: the action with the best expected return. Influence finishes regions
   already started and leaves a teammate's region alone; hacking is used only
-  against a rival whose wealth and Hack Level make it pay; sabotage
+  against the richest rival, when its own Hack Level makes it pay; it
+  raises that level with money its purchases left over, when the hacks to come
+  are worth more than anything else it could do; sabotage
   (Nightmare only) hits the factories of the rival that threatens it most.
 - Difficulty also sets how far off the AI's own estimates can be: up to 35%
   on Easy, 12% on Normal, 5% on Hard and 0% on Nightmare.

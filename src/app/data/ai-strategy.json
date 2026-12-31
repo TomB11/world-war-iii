@@ -63,6 +63,7 @@
     "garrisonWorthFactor": 0.7,
     "rivalBlockFactor": 0.5,
     "stolenMoneyDenialFactor": 0.5,
+    "hackUpgradeHorizonTurns": 10,
     "sabotageFactoryWorth": 0.17,
     "sabotageThreatWeight": 0.1
   },

@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { BitcoinIconComponent } from '../../shared/bitcoin-icon/bitcoin-icon.component';
-import { getOwnerFlagPath } from '../../../core/utils/owner-flag.util';
 import { winChancePercent, winningRolls } from '../../../core/utils/winning-rolls.util';
 import { GameCoreStore } from '../../../state/core/game-core.store';
 import { CyberAttackStore } from '../../../state/cyber/cyber-attack.store';
@@ -22,6 +21,7 @@ export class CyberAttackPanelComponent {
   protected readonly isCyberAttackPhase = computed(() => this.gameCoreStore.state()?.phase === 'cyberAttack');
   protected readonly cost = computed(() => this.gameCoreStore.economyConfig()?.cyberAttackCost ?? 0);
   protected readonly hackUpgradeCost = computed(() => this.gameCoreStore.economyConfig()?.hackLevelUpgradeCost ?? 0);
+  protected readonly hackLootDice = computed(() => this.gameCoreStore.economyConfig()?.hackLootDice ?? 0);
   protected readonly hackLevelMax = computed(() => this.gameCoreStore.economyConfig()?.hackLevelMax ?? 0);
 
   /** 1..hackLevelMax, for rendering the Hack Level progress track as discrete pips. */
@@ -40,28 +40,6 @@ export class CyberAttackPanelComponent {
 
   protected readonly influenceThreshold = computed(() => this.gameCoreStore.economyConfig()?.politicalInfluenceThreshold ?? 0);
   protected readonly influenceMajority = computed(() => this.gameCoreStore.economyConfig()?.politicalInfluenceMajority ?? 0);
-
-  /** Every faction that can be hacked, with its Hack Level: the highest roll that still succeeds against it. */
-  protected readonly hackTargets = computed(() => {
-    const state = this.gameCoreStore.state();
-    if (!state) {
-      return [];
-    }
-    return state.players
-      .filter(({ id, isEliminated }) => !isEliminated && this.gameCoreStore.isHostileTo(id, state.activePlayerId))
-      .map(({ id, factionId, hackLevel }) => ({
-        id,
-        name: this.gameCoreStore.factions()[factionId]?.name ?? id,
-        flagPath: getOwnerFlagPath(id),
-        hackLevel,
-      }));
-  });
-
-  /** The roll a Hack needs, when it is the same against every rival. */
-  protected readonly commonHackLevel = computed<number | null>(() => {
-    const levels = new Set(this.hackTargets().map(({ hackLevel }) => hackLevel));
-    return levels.size === 1 ? [...levels][0] : null;
-  });
 
   /** Hint shown while a Hack/Influence is armed — what to click next, or why nothing is highlighted. */
   protected readonly armedHint = computed<string | null>(() => {

@@ -13,9 +13,9 @@ export interface PlayerState {
   /** Units purchased but not yet deployed (PROJECT_RULES.md section 26). */
   readonly reserve: readonly ReserveEntry[];
   /**
-   * Hack Level, 1-3 (PROJECT_RULES.md section 6). Display-only for now —
-   * the Cyber Attack Phase actions that let a player raise it are future
-   * work (IMPLEMENTATION_PLAN.md Phase 9).
+   * Hack Level (PROJECT_RULES.md section 6): the highest roll with which
+   * this player's own hacks succeed. Says nothing about how well they are
+   * protected against others.
    */
   readonly hackLevel: number;
   /**
