@@ -404,7 +404,7 @@ export class AiTurnService {
   }
 
   /**
-   * One Cyber Attack action at most: whichever of influence, hack or sabotage
+   * One Cyber Attack action at most: whichever of influence, hack, a higher Hack Level or sabotage
    * promises the best return this turn (planCyberAction), or none at all.
    */
   private *runCyberAttack(playerId: string): AiScript {
@@ -417,6 +417,9 @@ export class AiTurnService {
     switch (plan?.action) {
       case 'hack':
         yield* this.performHack(playerId, plan.targetPlayerId);
+        break;
+      case 'upgradeHackLevel':
+        yield* this.performHackLevelUpgrade(playerId);
         break;
       case 'influence':
         yield* this.performInfluence(playerId, plan.targetRegionId);
@@ -439,6 +442,14 @@ export class AiTurnService {
       kind: 'hack',
       message: `Hack against ${this.playerName(targetPlayerId)}: ${outcome}`,
       targetOwnerIds: [targetPlayerId],
+    }, AI_BEAT_MS.cyber);
+  }
+
+  private *performHackLevelUpgrade(playerId: string): AiScript {
+    this.cyberAttackStore.upgradeHackLevel(playerId);
+    yield* this.tell(playerId, {
+      kind: 'hack',
+      message: `${this.playerName(playerId)} raised its Hack Level to ${this.gameCoreStore.activePlayer()?.hackLevel ?? '?'}.`,
     }, AI_BEAT_MS.cyber);
   }
 

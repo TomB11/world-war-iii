@@ -93,6 +93,8 @@ export interface AiCyberTuning {
   readonly garrisonWorthFactor: number;
   readonly rivalBlockFactor: number;
   readonly stolenMoneyDenialFactor: number;
+  /** For how many turns of hacking a higher Hack Level is expected to pay back. */
+  readonly hackUpgradeHorizonTurns: number;
   readonly sabotageFactoryWorth: number;
   readonly sabotageThreatWeight: number;
 }
