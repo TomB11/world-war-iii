@@ -129,29 +129,6 @@
   }
 }
 
-.odds-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 6px 0 0;
-  padding: 0;
-  color: var(--wwiii-text-dim);
-  font-size: 13px;
-  list-style: none;
-
-  strong {
-    color: var(--wwiii-text);
-  }
-
-  img {
-    width: 20px;
-    height: 14px;
-    margin-right: 4px;
-    object-fit: cover;
-    vertical-align: -2px;
-  }
-}
-
 .hack-level-row {
   display: flex;
   align-items: center;

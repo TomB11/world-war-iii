@@ -10,7 +10,7 @@ function fakeInitialGameData(overrides: Partial<InitialGameData> = {}): InitialG
     gameState: testState({
       phase: 'cyberAttack',
       activePlayerId: 'p1',
-      players: [player({ id: 'p1', treasury: 10 }), player({ id: 'p2', treasury: 10, hackLevel: 6 })],
+      players: [player({ id: 'p1', treasury: 10, hackLevel: 6 }), player({ id: 'p2', treasury: 10 })],
       regions: { home: region({ id: 'home', ownerId: null, neighbors: [] }) },
       randomSeed: 1,
     }),
@@ -94,7 +94,9 @@ describe('CyberAttackStore', () => {
   });
 
   it('upgradeHackLevel succeeds and sets a result message', async () => {
-    const { cyberAttackStore, gameCoreStore } = setup();
+    const { cyberAttackStore, gameCoreStore } = setup(
+      fakeInitialGameData({ gameState: testState({ phase: 'cyberAttack', activePlayerId: 'p1', players: [player({ id: 'p1', treasury: 10 })] }) }),
+    );
     await gameCoreStore.initialize();
 
     cyberAttackStore.upgradeHackLevel('p1');

@@ -79,9 +79,13 @@ export const CyberAttackStore = signalStore(
     }
 
     function showHackRoll(event: HackResolvedEvent | AiFreeCyberAttackResolvedEvent): void {
-      const target = gameCoreStore.state()?.players.find(({ id }) => id === event.targetPlayerId);
       const outcome = event.succeeded ? `Stole ${event.moneyStolen} money.` : 'Nothing was stolen.';
-      showRoll(event.playerId, `hacks ${playerName(event.targetPlayerId)}`, event.attackRoll, target?.hackLevel, event.succeeded, outcome);
+      showRoll(event.playerId, `hacks ${playerName(event.targetPlayerId)}`, event.attackRoll, hackLevelOf(event.playerId), event.succeeded, outcome);
+    }
+
+    /** A hack succeeds on this roll or less. */
+    function hackLevelOf(playerId: string): number | undefined {
+      return gameCoreStore.state()?.players.find(({ id }) => id === playerId)?.hackLevel;
     }
 
     function playerName(playerId: string): string {
@@ -95,8 +99,7 @@ export const CyberAttackStore = signalStore(
             patchState(store, { cyberAttackRejectionReason: event.reason });
             break;
           case 'HackResolved': {
-            const target = gameCoreStore.state()?.players.find(({ id }) => id === event.targetPlayerId);
-            const roll = describeRoll(event.attackRoll, target?.hackLevel);
+            const roll = describeRoll(event.attackRoll, hackLevelOf(event.playerId));
             patchState(store, {
               cyberAttackRejectionReason: null,
               cyberAttackResultTone: 'info',

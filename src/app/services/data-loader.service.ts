@@ -300,6 +300,7 @@ export class DataLoaderService {
       teamVictoryStarCount: economy.teamVictoryStarCount,
       hackLevelUpgradeCost: economy.hackLevelUpgradeCost,
       hackLevelMax: economy.hackLevelMax,
+      hackLootDice: economy.hackLootDice,
       infantryAirborneUpgradeCost: economy.infantryAirborneUpgradeCost,
     };
 

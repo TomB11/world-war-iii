@@ -100,6 +100,7 @@ export const TEST_ECONOMY_CONFIG: EconomyConfig = {
   teamVictoryStarCount: 10,
   hackLevelUpgradeCost: 10,
   hackLevelMax: 3,
+  hackLootDice: 2,
   infantryAirborneUpgradeCost: 5,
 };
 

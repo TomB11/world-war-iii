@@ -30,5 +30,6 @@
   "teamVictoryStarCount": 15,
   "hackLevelUpgradeCost": 10,
   "hackLevelMax": 4,
+  "hackLootDice": 2,
   "infantryAirborneUpgradeCost": 5
 }
